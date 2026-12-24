@@ -2,18 +2,23 @@ import os
 import secrets
 import sqlite3
 import time
+import re
+from html import escape
+from urllib.parse import parse_qs
+from . import weather
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response, RedirectResponse
 
 app = FastAPI(openapi_url=None)
 PAGE = Path(__file__).with_name("index.html").read_text(encoding="utf8")
 lock = Lock()
 window = count = 0
+csrf = secrets.token_hex(24)
 
 
 def allowed():
@@ -32,7 +37,9 @@ async def guard(request: Request, call_next):
     h = request.headers
     if not allowed():
         return Response(status_code=429, headers={"Retry-After": "10"})
-    if "transfer-encoding" in h or h.get("content-length", "0") != "0":
+    limit = 512 if request.method == "POST" and request.url.path == "/" else 0
+    length = h.get("content-length", "0")
+    if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,4}", length) or int(length) > limit:
         return Response(status_code=413)
     if request.url.query:
         return Response(status_code=400)
@@ -66,12 +73,56 @@ def ping():
     return Response(body, media_type="text/plain")
 
 
-@app.get("/")
-def dashboard(request: Request):
+def authorized(request):
     key = os.getenv("RH_KEY", "")
-    if len(key) < 32 or not secrets.compare_digest(
+    return len(key) >= 32 and secrets.compare_digest(
         request.headers.get("x-retrohub-key", "").encode(), key.encode()
-    ):
+    )
+
+
+def weather_response():
+    result = weather.forecast()
+    if result.status_code == 200:
+        stats(len(result.body))
+    return result
+
+
+@app.get("/v1/weather")
+def protected_weather(request: Request):
+    return weather_response() if authorized(request) else Response(status_code=403)
+
+
+@app.api_route("/", methods=["GET", "POST"])
+async def dashboard(request: Request):
+    if not authorized(request):
         return Response(status_code=403)
+    choices = ""
+    code = ""
+    if request.method == "POST":
+        if request.headers.get("content-type") != "application/x-www-form-urlencoded":
+            return Response(status_code=415)
+        fields = parse_qs((await request.body()).decode("ascii", "replace"))
+        if fields.get("csrf") != [csrf]:
+            return Response(status_code=403)
+        code = fields.get("code", [""])[0].strip()
+        options = weather.places(code)
+        if not options:
+            choices = "<p role='alert'>Kein Treffer. Bitte prüfe die deutsche Postleitzahl.</p>"
+            code = ""
+        elif "place" in fields:
+            index = fields["place"][0]
+            if not index.isascii() or not index.isdigit() or int(index) >= len(options):
+                return Response(status_code=400)
+            weather.select(code, int(index))
+            return RedirectResponse("/", status_code=303)
+        else:
+            choices = f'<form method="post"><h3>Ort für {code} auswählen</h3>' + (
+                f'<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="code" value="{code}">')
+            for i, (name, state, lat, lon) in enumerate(options):
+                choices += f'<button class="place" name="place" value="{i}">{escape(name)} · {escape(state)} <b>Übernehmen →</b></button>'
+            choices += "</form>"
+    row = weather.current()
+    location = escape(row["code"]+" "+row["name"]) if row else "Noch kein Ort gewählt"
     hits, total, last = stats()
-    return HTMLResponse(PAGE.replace("@hits", str(hits)).replace("@total", str(total)).replace("@last", last))
+    page = PAGE.replace("@hits", str(hits)).replace("@total", str(total)).replace("@last", last)
+    return HTMLResponse(page.replace("@csrf", csrf).replace("@code", code).replace("@location", location).replace("@choices", choices))

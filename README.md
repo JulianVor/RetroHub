@@ -1,6 +1,22 @@
-# RetroHub 0.1.0
+# RetroHub 0.2.0
 
-Selbst gehosteter Verbindungstest für Java ME. Das W995 fordert per Tastendruck eine kleine öffentliche Testantwort an. 21 °C ist ein fester Prüfwert. Das Dashboard zählt erzeugte Antworten einschließlich abgebrochener Übertragungen. Keine Benutzerkonten, Telemetrie oder externen Dienste.
+## Wetter im heimischen WLAN
+
+Nach der Python-Einrichtung unten statt lan_test.py den folgenden Befehl ausführen. Die Beispieladressen durch die privaten IPv4-Adressen von PC und W995 ersetzen.
+
+```powershell
+.venv/Scripts/python local_weather.py 192.168.1.10 192.168.1.23
+```
+
+1. Am PC [lokales Dashboard](http://127.0.0.1:18767/) öffnen. Deutsche PLZ eingeben, **Ort suchen** wählen und den gewünschten Treffer mit **Übernehmen** speichern. Spätere Änderungen funktionieren genauso.
+2. Die neue JAR als Update installieren und vorhandene Anwendungsdaten behalten. Serveradresse wie beim WLAN-Test prüfen.
+3. **Wetter → Aktualisieren** abrufen. Die Ansicht zeigt zuerst die letzte gespeicherte Vorhersage, auch offline. Nach Ortswechsel erneut aktualisieren. Die fünf Tage beginnen heute. Die Prozentzahl ist die maximale Niederschlagswahrscheinlichkeit des Tages.
+
+Die lokale Vorschau nutzt HTTP ausschließlich auf Loopback für das Dashboard. Alle lokalen Benutzer dieses PCs können den Ort ändern. Nur auf einem vertrauenswürdigen PC einsetzen. Im WLAN gilt der IP-Filter für beide Handy-Endpunkte, der Ortsname ist im Klartext sichtbar. Keine Portweiterleitung. Der Testserver endet mit Strg+C im Terminal.
+
+Im Docker-Betrieb bleibt das Dashboard hinter HTTPS und Basic Auth. Der Wetterpfad ist dort ebenfalls geschützt. Das unsignierte MIDlet nutzt derzeit nur den lokalen WLAN-Testserver für Wetter. Keine öffentliche Freischaltung für den konfigurierten Ort.
+
+## Verbindungstest für Java ME Das W995 fordert per Tastendruck eine kleine öffentliche Testantwort an. 21 °C ist ein fester Prüfwert. Das Dashboard zählt erzeugte Antworten einschließlich abgebrochener Übertragungen. Der Verbindungstest benötigt keine externen Dienste.
 
 ## Erster Test am W995
 
@@ -17,7 +33,7 @@ python -m venv .venv
 4. Unter **Server einstellen** die vom PC ausgegebene Adresse mit Port 18766 speichern. Der voreingestellte Beispielhost ist ein Platzhalter. **Verbindung testen** wählen, WLAN auswählen und Netzzugriff für diesen Test erlauben. Erwartet werden 21 °C, 22 B und Laufzeit. Bei Timeout WLAN-Isolation und Firewall prüfen. Keine öffentliche Portweiterleitung einrichten.
 5. Unter Geräteinfo Plattform, Profile, freien Heap und nutzbare Fläche notieren. App neu starten und prüfen, ob die Adresse erhalten bleibt. Test mit ausgeschaltetem WLAN ohne Mobilfunk wiederholen. Fehlermeldung und Wartezeit protokollieren. Mit Strg+C den PC-Test beenden.
 
-Der WLAN-Test verwendet eine eigene lokale retrohub.sqlite und bietet kein Dashboard. Die IP-Filterung ist keine Authentifizierung. HTTP ausschließlich für diesen anonymen Test verwenden.
+Beide Startvarianten verwenden retrohub.sqlite. Nur local_weather.py bietet das PC-Dashboard. Die IP-Filterung ist keine Authentifizierung. HTTP ausschließlich für diesen anonymen Test verwenden.
 
 ## Build und Regression
 

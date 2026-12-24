@@ -12,13 +12,16 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     private Command exit = new Command("Ende", Command.EXIT, 1);
     private String base = "https://retrohub.example.org";
     private boolean busy;
+    private boolean gettingWeather;
+    private Command refresh = new Command("Aktualisieren", Command.OK, 1);
     private int bytes;
     private String last = "Noch kein Test";
 
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.1", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.2", List.IMPLICIT);
+        menu.append("Wetter", sky("Heiter"));
         menu.append("Verbindung testen", icon(0x02876f));
         menu.append("Server einstellen", icon(0x375ccd));
         menu.append("Geräteinfo", icon(0xc66717));
@@ -62,6 +65,14 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     public void commandAction(Command c, Displayable d) {
         if (c==exit) { notifyDestroyed(); return; }
         if (c==back) { show(menu); return; }
+        if (busy) return;
+        if (c==refresh) {
+            busy=true;
+            gettingWeather=true;
+            info("Wetter","Lade Vorhersage …");
+            new Thread(this).start();
+            return;
+        }
         if (c==save) {
             String s = edit.getString().trim();
             int p = s.startsWith("https://") ? 8 : s.startsWith("http://") ? 7 : 0;
@@ -76,9 +87,13 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             catch(Exception e) { info("Fehler","Speichern fehlgeschlagen"); }
             return;
         }
-        switch(menu.getSelectedIndex()) {
+        switch(menu.getSelectedIndex()-1) {
+        case -1:
+            weatherView(cache(null), "Gespeichert");
+            break;
         case 0:
             if (!busy) {
+                gettingWeather=false;
                 busy=true;
                 info("Verbindung","Teste " + base);
                 new Thread(this).start();
@@ -126,7 +141,137 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         } finally { h.close(); }
     }
 
+    private Image sky(String text) {
+        Image im=Image.createImage(26,26);
+        Graphics g=im.getGraphics();
+        g.setColor(0x227ac6);
+        g.fillRect(0,0,26,26);
+        g.setColor(0xffcc33);
+        if(text.indexOf("Klar")>=0 || text.indexOf("Heiter")>=0)
+            g.fillArc(10,2,14,14,0,360);
+        g.setColor(0xffffff);
+        if(text.indexOf("Klar")<0) {
+            g.fillArc(6,6,12,12,0,360);
+            g.fillRoundRect(2,11,22,7,6,6);
+        }
+        if(text.indexOf("regen")>=0 || text.indexOf("Regen")>=0 || text.indexOf("Schnee")>=0)
+            for(int i=6;i<24;i+=6) g.drawLine(i,20,i-2,23);
+        if(text.indexOf("Gewitter")>=0) {
+            g.setColor(0xffcc33);
+            g.fillTriangle(10,14,17,14,9,25);
+        }
+        return im;
+    }
+
+    static String decode(byte[] data) throws IOException {
+        if(data.length>512) throw new IOException();
+        String s=new String(data,"UTF-8");
+        int lines=0;
+        for(int i=0;i<s.length();i++) {
+            char ch=s.charAt(i);
+            if(ch=='\n') lines++;
+            else if(ch<32 || ch==0xfffd) throw new IOException();
+        }
+        if(!s.startsWith("W1 ") || lines!=9 || !s.endsWith("\n")) throw new IOException();
+        return s.substring(3);
+    }
+
+    static byte[] loadWeather(String host) throws IOException {
+        HttpConnection h=(HttpConnection)Connector.open(host+"/v1/weather",Connector.READ_WRITE,true);
+        try {
+            int status=h.getResponseCode();
+            if(status==404) return null;
+            if(status!=200 || h.getLength()>512) throw new IOException();
+            DataInputStream in=h.openDataInputStream();
+            try {
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                int ch;
+                while((ch=in.read())!=-1) {
+                    if(out.size()>=512) throw new IOException();
+                    out.write(ch);
+                }
+                if(h.getLength()>=0 && h.getLength()!=out.size()) throw new IOException();
+                return out.toByteArray();
+            } finally { in.close(); }
+        } finally { h.close(); }
+    }
+
+    // A single snapshot tied to the configured server.
+    private String cache(String value) {
+        try {
+            RecordStore db=RecordStore.openRecordStore("forecast",true);
+            try {
+                if(value!=null) {
+                    byte[] data=(base+"\n"+value).getBytes("UTF-8");
+                    if(db.getNumRecords()==0) db.addRecord(data,0,data.length);
+                    else db.setRecord(1,data,0,data.length);
+                    return value;
+                }
+                if(db.getNumRecords()>0) {
+                    String s=new String(db.getRecord(1),"UTF-8");
+                    if(s.startsWith(base+"\n")) return s.substring(base.length()+1);
+                }
+            } finally { db.closeRecordStore(); }
+        } catch(Exception ignored) {}
+        return null;
+    }
+
+    private void weatherView(String data,String state) {
+        Form f=new Form("Wetter");
+        if(data==null || data.length()==0) {
+            f.append(state.equals("Gespeichert") ? "Ort im Dashboard wählen, dann Aktualisieren." : state);
+        } else {
+            int pos=0;
+            for(int i=0;i<9;i++) {
+                int end=data.indexOf('\n',pos);
+                if(end<0) break;
+                String line=data.substring(pos,end);
+                if(i==0) f.setTitle(line);
+                if(i==1) f.append(state+"\n"+line+"\n");
+                if(i==2) { f.append(sky(line)); f.append(" "+line+"\n"); }
+                if(i==3) f.append(line+"\n\nMin/Max · Regenchance\n");
+                if(i>=4) f.append(line+"\n");
+                pos=end+1;
+            }
+            f.append("Open-Meteo · CC BY 4.0");
+        }
+        f.addCommand(back);
+        f.addCommand(refresh);
+        f.setCommandListener(this);
+        show(f);
+    }
+
+    private void updateWeather() {
+        String data=null, note;
+        int size=0;
+        try {
+            byte[] raw=loadWeather(base);
+            if(raw==null) {
+                cache("");
+                note="Ort im Dashboard wählen oder Server prüfen.";
+            } else {
+                data=decode(raw);
+                size=raw.length;
+                note=cache(data)==null ? "Speichern fehlgeschlagen" : "Stand";
+            }
+        } catch(Exception e) {
+            data=cache(null);
+            note=data==null || data.length()==0 ? "Abruf fehlgeschlagen" : "Alter Stand · Abruf fehlgeschlagen";
+        }
+        final String result=data, state=note;
+        final int received=size;
+        Display.getDisplay(this).callSerially(new Runnable() {
+            public void run() {
+                busy=false;
+                bytes+=received;
+                last="Wetter: "+received+" B";
+                if(Display.getDisplay(RetroHub.this).getCurrent()!=menu) weatherView(result,state);
+            }
+        });
+    }
+
     public void run() {
+        if(gettingWeather) { updateWeather(); return; }
         long t=System.currentTimeMillis();
         String result;
         try {

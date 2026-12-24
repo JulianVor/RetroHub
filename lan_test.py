@@ -4,7 +4,7 @@ from ipaddress import IPv4Address, IPv4Network
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
-from server.app import allowed, ping
+from server.app import allowed, ping, weather_response
 
 ranges = [IPv4Network(s) for s in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
@@ -20,6 +20,7 @@ def create(phone):
     app = FastAPI(openapi_url=None, redirect_slashes=False)
 
     @app.get("/v1/ping")
+    @app.get("/v1/weather")
     def test(request: Request):
         if request.client.host != phone or request.url.query:
             return Response(status_code=403)
@@ -27,9 +28,9 @@ def create(phone):
             return Response(status_code=413)
         if not allowed():
             return Response(status_code=429)
-        result = ping()
+        result = ping() if request.url.path == "/v1/ping" else weather_response()
         result.headers["Cache-Control"] = "no-store"
-        print("Testantwort erstellt, 22 Byte")
+        print(request.url.path, result.status_code, len(result.body))
         return result
 
     return app

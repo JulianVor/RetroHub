@@ -1,3 +1,9 @@
+# 0.2.0 · Wetter-Testversion
+
+- Lokale deutsche PLZ-Suche mit Ortsauswahl und dauerhaftem Wechsel im Dashboard
+- Aktuelle Wetterdaten und fünf Tage mit manueller Aktualisierung, lokaler Speicherung und 15 Minuten Servercache
+- Live-Test im Emulator mit 159 Byte Nutzdaten für Berlin. W995-Test der neuen Version offen.
+
 # 0.1.0 · Testversion
 
 - FastAPI, SQLite-Summenzähler, geschütztes Dashboard und isoliertes Compose-Projekt
@@ -8,7 +14,7 @@
 ## Roadmap
 
 - 0.1 hinter vorhandenem Caddy prüfen, echte Datenkosten erfassen.
-- 0.2 Wetter, RSS, Cache und Datensparmodus. Sichere Kopplung und Sicherheitsprüfung vor Texttransfer und Notizen.
+- 0.2 RSS und Datensparmodus. Sichere Kopplung und Sicherheitsprüfung vor Texttransfer und Notizen.
 - 0.3 Podcast-Feeds und Radio mit begrenztem Speicher.
 - 0.4 Aufgaben, KI, Kalender und Prüfung offizieller Messenger-Schnittstellen.
 - 1.0 Verwaltung, Updates, Wiederherstellungstests, Sicherheitsprüfung sowie weitere Geräte.

@@ -1,5 +1,13 @@
 # Technik und Grenzen
 
+## Wetter W1
+
+GET /v1/weather liefert höchstens 512 Byte UTF-8 mit neun LF-terminierten Zeilen. Auf W1 und ein Leerzeichen folgen Ortsname, lokale Modellzeit für Deutschland, Temperatur und Zustand, Wind und Niederschlag sowie fünf Tageszeilen. Die Tageszeilen enthalten Wochentag, Minimum/Maximum in °C, Wetterlage und maximale Regen- bzw. Schneewahrscheinlichkeit. Der Client übernimmt nur vollständige Antworten in seinen einzelnen RMS-Eintrag. 404 bedeutet fehlende Ortswahl, 409 einen zeitgleichen Wechsel und 503 eine Störung der Datenquelle. Bei Abruffehlern kann der alte Ort im gekennzeichneten Offline-Stand sichtbar bleiben.
+
+Die PLZ wird als Zeichenkette mit fünf Ziffern behandelt. Das Dashboard sendet Suche und Bestätigung getrennt per POST / mit CSRF-Token. Die Auswahl ersetzt den einzigen SQLite-Eintrag und verwirft dessen Cache. Erst der nächste Abruf sendet auf zwei Dezimalstellen gerundete Ortskoordinaten per HTTPS an [Open-Meteo](https://open-meteo.com/en/docs). 15 Minuten Cache, 30 Sekunden Pause nach Fehlern. Die freie Schnittstelle ist für nichtkommerzielle Nutzung vorgesehen, siehe [Bedingungen](https://open-meteo.com/en/terms).
+
+Ortsverzeichnis server/DE.zip unverändert von [GeoNames](https://download.geonames.org/export/zip/DE.zip), Stand des Downloads 24.12.2026. Wetterdaten von Open-Meteo gerundet, gekürzt und ins Deutsche übertragen. Beide unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Optionaler Live-Test nach dem Build mit python -m tests.weather_live und separater temporärer Datenbank.
+
 ## RH1
 
 GET /v1/ping ohne Parameter, Body, Cookies oder Schlüssel. Erfolg HTTP 200, text/plain, exakt 22 ASCII-Bytes einschließlich eines LF. Beispiel mit abschließendem Zeilenumbruch
@@ -24,9 +32,9 @@ Das Gerät meldete SonyEricssonW995/R1FA035, CLDC-1.1 und MIDP-2.1. Die Menülis
 
 ## Sicherheitsgrenzen
 
-RMS speichert nur die Basisadresse. Keine Zugangsdaten eingeben. Die überprüften API-JARs bieten java.util.Random, keine geprüfte SecureRandom- oder Schlüsselspeicher-API für diese Anwendung. Optionale Herstellererweiterungen und Zertifikatsspeicher sind am Gerät zu prüfen. HTTP kann mitgelesen, verändert und wiederholt werden. Der Zeitstempel bietet keinen Replay-Schutz. HTTPS hängt von der Geräteimplementierung ab. Bei Fehlern keine Zertifikatsprüfung umgehen. Keine privaten Daten, Kopplung, Kalender, Nachrichten oder TOTP vor separater Sicherheitsprüfung. Keine eigene Kryptografie.
+RMS speichert die Basisadresse und die letzte Wetteransicht. Keine Zugangsdaten eingeben. Die überprüften API-JARs bieten java.util.Random, keine geprüfte SecureRandom- oder Schlüsselspeicher-API für diese Anwendung. Optionale Herstellererweiterungen und Zertifikatsspeicher sind am Gerät zu prüfen. HTTP kann mitgelesen, verändert und wiederholt werden. Der Zeitstempel bietet keinen Replay-Schutz. HTTPS hängt von der Geräteimplementierung ab. Bei Fehlern keine Zertifikatsprüfung umgehen. Keine privaten Daten, Kopplung, Kalender, Nachrichten oder TOTP vor separater Sicherheitsprüfung. Keine eigene Kryptografie.
 
-SQLite hält einen Summensatz ohne IP oder Geräte-ID. Löschen der Statistik bei gestoppter Anwendung durch kontrolliertes Entfernen der eigenen Datenbank nach Sicherung und Freigabe. Keine ausgehenden Abrufe oder URL-Proxys. Uvicorn-Accesslog aus, auch am Proxy keine sensiblen Header oder URLs protokollieren. 60 Anfragen je festem 10-Sekunden-Fenster global bei einem Worker, keine Garantie gegen DoS. Bodies mit deklarierter Länge über null oder Transfer-Encoding abgewiesen. Vor öffentlichem Betrieb Proxy-Limits und Zugriffsschutz prüfen.
+SQLite speichert Wetterort, Vorhersage und einen Summensatz ohne IP oder Geräte-ID. Löschen der Statistik bei gestoppter Anwendung durch kontrolliertes Entfernen der eigenen Datenbank nach Sicherung und Freigabe. Ausgehende Abrufe nur an die feste Wetter-API, keine URL-Proxys. Uvicorn-Accesslog aus, auch am Proxy keine sensiblen Header oder URLs protokollieren. 60 Anfragen je festem 10-Sekunden-Fenster global bei einem Worker, keine Garantie gegen DoS. Dashboard-POST bis 512 Byte, sonst keine Bodies. Transfer-Encoding wird abgewiesen. Vor öffentlichem Betrieb Proxy-Limits und Zugriffsschutz prüfen.
 
 ## Neue Dienste
 
