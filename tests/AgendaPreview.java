@@ -20,6 +20,15 @@ public class AgendaPreview extends RetroHub {
                 {"","","Brötchen und frische Erdbeeren"},
                 {"","","Kaffeebohnen"},
                 {"","","Blumen"}});
+            for(int offset:new int[]{1,6}) {
+                String data="M\t202612\t"+offset+"\t24";
+                for(int i=1;i<=31;i++)
+                    data+=i==22?"\n3\tf18a52,52c2aa\tf18a52\t09:00 Frühstück\t52c2aa\t15:30 Besprechung":
+                          i%4==0?"\n1\t52c2aa\t52c2aa\tTermin":"\n0\t";
+                Image picture=Image.createImage(240,226);
+                new MonthView(null,data,22).draw(picture.getGraphics(),240,226);
+                save(picture,"month"+offset);
+            }
             System.out.println("AGENDA_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();
@@ -30,6 +39,10 @@ public class AgendaPreview extends RetroHub {
         Agenda screen=new Agenda(null,service,mode,title,rows,0,rows.length,1,null);
         Image img=Image.createImage(240,226);
         screen.draw(img.getGraphics(),240,226);
+        save(img,service);
+    }
+
+    private void save(Image img,String service) throws Exception {
         int[] rgb=new int[240*226];
         img.getRGB(rgb,0,240,0,0,240,226);
         BufferedImage out=new BufferedImage(240,226,BufferedImage.TYPE_INT_RGB);

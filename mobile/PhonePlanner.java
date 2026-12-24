@@ -18,6 +18,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private StringBuffer digits;
     private final Command next=new Command("Weiter",Command.OK,1);
     private Agenda list;
+    private MonthView grid;
+    private int focus;
+    private final Command calendarMonth=new Command("Monat",Command.SCREEN,1);
+    private final Command agenda=new Command("Agenda",Command.SCREEN,1);
     private String[][] rows;
     private long expiry;
 
@@ -40,6 +44,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     public void clear() {
+        grid=null;
         proof=null;
         if(scan!=null) { scan.stop(); scan=null; }
         if(link!=null) link.clear();
@@ -54,6 +59,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     public boolean open(String host,int choice) {
         if(busy) return false;
         if(!host.equals(base) || System.currentTimeMillis()>=expiry) clear();
+        grid=null;
         base=host;
         service=null;
         list=null;
@@ -158,6 +164,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
         if(busy) return;
         if(c==back) {
             if(d==code) { code.setString(""); code=null; digits=null; }
+            if(d==grid) { grid=null; display.setCurrent(home); return; }
+            if(grid!=null && (d==list || list==null)) { list=null; rows=null; show(grid); return; }
             if(d==list && !mode.equals("S")) { sources(); return; }
             if(d!=list && list!=null) display.setCurrent(list);
             else { list=null; rows=null; display.setCurrent(home); }
@@ -192,8 +200,20 @@ public final class PhonePlanner implements CommandListener,Runnable {
             message("Sitzung abgelaufen. Neu koppeln.");
         } else if(c==close) fetch("close");
         else if(c==finish) fetch("done "+rows[selected][0]);
+        else if(c==calendarMonth) month(0,0);
+        else if(c==agenda) { grid=null; reload(); }
         else if(c==calendars || c==lists) sources();
         else if(c==reload) reload();
+    }
+
+    void month(int value,int selectedDay) {
+        if(busy) return;
+        focus=selectedDay;
+        fetch("month "+value);
+    }
+
+    void day(int day) {
+        if(!busy) fetch("day "+day);
     }
 
     void reload() {
@@ -201,7 +221,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     void sources() {
-        if(!busy) fetch("sources");
+        if(busy) return;
+        if(grid!=null) { list=null; rows=null; show(grid); }
+        else fetch("sources");
     }
 
     void move(int absolute) {
@@ -229,7 +251,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         show(card);
     }
 
-    private static String[] split(String text,char delimiter) {
+    static String[] split(String text,char delimiter) {
         int count=1;
         for(int i=0;i<text.length();i++) if(text.charAt(i)==delimiter) count++;
         String[] parts=new String[count];
@@ -264,6 +286,11 @@ public final class PhonePlanner implements CommandListener,Runnable {
             proof=null;
             message(expiry==Long.MAX_VALUE ? "Gespeichert. Automatisch verbunden." : "Für 30 Minuten verbunden.");
         } else if(text.startsWith("E\t")) message(text.substring(2));
+        else if(text.startsWith("M\t")) {
+            grid=new MonthView(this,text,focus);
+            grid.addCommand(agenda);
+            show(grid);
+        }
         else if(text.equals("OK")) message("Aufgabe bei Google abgehakt.");
         else {
             String[] lines=split(text,'\n');
@@ -277,8 +304,11 @@ public final class PhonePlanner implements CommandListener,Runnable {
             boolean done=command.startsWith("done ");
             int cursor=done?selected:command.startsWith("window ")?target:0;
             list=new Agenda(this,service,mode,title,rows,start,total,cursor,done?"Bei Google abgehakt":null);
-            if(!mode.equals("S")) list.addCommand(service.equals("tasks")?lists:calendars);
-            list.addCommand(reload);
+            if(grid==null) {
+                if(service.equals("calendar")) list.addCommand(calendarMonth);
+                if(!mode.equals("S")) list.addCommand(service.equals("tasks")?lists:calendars);
+                list.addCommand(reload);
+            } else list.addCommand(agenda);
             show(list);
         }
     }

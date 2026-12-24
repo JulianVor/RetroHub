@@ -1,3 +1,8 @@
+# 0.2.8 · Monatsblatt
+
+- Kalenderfarben, Tagesvorschau und Tagesliste für die in Google ausgewählten Kalender
+- Wechsel zwischen Agenda und Monat mit der Raute bzw. dem Menü
+
 # 0.2.7 · Kalender und Aufgaben
 
 - Direkt zur Agenda und zur zuletzt verwendeten Liste, automatisches Nachladen und Rückkehr nach dem Abhaken

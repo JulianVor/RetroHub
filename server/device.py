@@ -1,6 +1,9 @@
 """W995 local sessions. All operations run under the dashboard session lock."""
 import secrets
 import struct
+import re
+from datetime import datetime
+from planner.google import BERLIN
 import segno
 from . import remember
 import time
@@ -148,6 +151,8 @@ def window(dev, start):
         else:
             when = "" if dev["mode"]=="T" and item.when=="Ohne Datum" else clean(item.when)
             line = ref+"\t"+when+"\t"+clean(item.title)
+            if dev["mode"]=="D":
+                line += "\t"+dev["day_colors"][start+len(refs)]
         size += len(line.encode())+1
         if size > 4550:
             break
@@ -175,6 +180,33 @@ def page(dev, number):
     return "\n".join(lines)
 
 
+def month_view(dev, api, value):
+    today = datetime.now(BERLIN)
+    first = (today.replace(day=1,hour=0,minute=0,second=0,microsecond=0) if value=="0"
+             else datetime.strptime(value,"%Y%m").replace(tzinfo=BERLIN))
+    if not 1900<=first.year<=2100:
+        raise ValueError()
+    stop = first.replace(year=first.year+first.month//12,month=first.month%12+1)
+    sources = api.sources("Kalender")
+    days = api.month(sources,first,stop)
+    now = today.day if first.date()==today.date().replace(day=1) else 0
+    lines=[f"M\t{first:%Y%m}\t{first.weekday()}\t{now}"]
+    for day in days:
+        colors={}
+        for _,_,src,_,_ in day:
+            colors[src.id]=src.color[1:] if re.fullmatch("#[0-9a-fA-F]{6}",src.color) else "4285f4"
+        fields=[str(len(day)),",".join(list(colors.values())[:4])]
+        for _,_,src,stamp,item in day[:2]:
+            label=clean(stamp+" "+item.title)
+            if len(label.encode())>44:
+                label=label.encode()[:41].decode("utf8","ignore")+"..."
+            fields.extend([colors[src.id],label])
+        lines.append("\t".join(fields))
+    dev.update(service="calendar",api=api,modern=True,sources=sources,mode="M",refs={},
+               month_days=days,month_number=first.month,issued=time.monotonic())
+    return "\n".join(lines)
+
+
 def operate(session,dev,command,config):
     if command=="pair" and not dev["verified"]:
         dev["proof"]="%06d"%secrets.randbelow(1000000)
@@ -189,13 +221,17 @@ def operate(session,dev,command,config):
     direct=command in ("open calendar","open tasks")
     if direct:
         command=command[5:]
-    service=command if command in ("calendar","tasks") else dev.get("service")
+    service="calendar" if command.startswith("month ") else (
+        command if command in ("calendar","tasks") else dev.get("service"))
     link=session.get("links",{}).get(service)
     if not link or not link["active"]:
         return "E\tAm PC Google-Dienst verbinden und für W995 freigeben."
     if dev["allowed"].get(service)!=link["uid"]:
         return "E\tAm PC unter Gerätefreigabe für W995 freigeben."
+    if command.startswith("month "):
+        return month_view(dev,api_for(config,link),command.split(" ",1)[1])
     if command==service:
+        dev.pop("month_days",None)
         kind="Tasks" if service=="tasks" else "Kalender"
         dev.pop("mode",None)
         api=api_for(config,link)
@@ -221,9 +257,19 @@ def operate(session,dev,command,config):
     action,arg=command.split(" ",1)
     if time.monotonic()-dev["issued"]>180:
         return "E\tAnsicht abgelaufen. Bitte neu öffnen."
-    if dev.get("modern") and action=="window":
+    if action=="day" and service=="calendar" and dev.get("month_days"):
+        day=int(arg)
+        if not 1<=day<=len(dev["month_days"]):
+            raise ValueError()
+        entries=dev["month_days"][day-1]
+        colors=[x[2].color[1:] if re.fullmatch("#[0-9a-fA-F]{6}",x[2].color) else "4285f4"
+                for x in entries]
+        dev.update(mode="D",rows=[x[-1] for x in entries],day_colors=colors,
+                   name=f'{day:02d}.{dev["month_number"]:02d}.')
+        return window(dev,0)
+    if dev.get("modern") and action=="window" and dev.get("mode")!="M":
         return window(dev,int(arg))
-    if action=="page":
+    if action=="page" and not dev.get("modern"):
         return page(dev,int(arg))
     item=dev["refs"][arg]
     if action=="list" and dev["mode"]=="S":

@@ -4,7 +4,7 @@ public final class Agenda extends Canvas {
     private final PhonePlanner owner;
     private final String[][] rows;
     private final String title;
-    private final boolean sources,tasks;
+    private final boolean sources,tasks,daily;
     private final Image icon;
     private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
     private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
@@ -21,6 +21,7 @@ public final class Agenda extends Canvas {
         this.total=total;
         this.note=note;
         this.index=Math.max(0,Math.min(rows.length-1,selected));
+        daily=mode.equals("D");
         sources=mode.equals("S");
         tasks=service.equals("tasks");
         icon=RetroHub.product(service);
@@ -28,7 +29,8 @@ public final class Agenda extends Canvas {
 
     protected void keyPressed(int key) {
         int action=getGameAction(key);
-        if(key==KEY_NUM0) { owner.reload(); return; }
+        if(key==KEY_POUND && !tasks && !daily) { owner.month(0,0); return; }
+        if(key==KEY_NUM0) { if(!daily) owner.reload(); return; }
         if(action==LEFT && !sources) { owner.sources(); return; }
         if(rows.length==0) return;
         if(action==FIRE || action==RIGHT) { owner.choose(index); return; }
@@ -83,6 +85,11 @@ public final class Agenda extends Canvas {
             if(focus) { g.setColor(0xffb345); g.fillRect(0,y,3,height-1); }
             String[] row=rows[i];
             int x=9;
+            if(daily) {
+                g.setColor(Integer.parseInt(row[3],16));
+                g.fillRoundRect(7,y+6,4,height-12,3,3);
+                x=16;
+            }
             if(tasks && !sources) {
                 g.setColor(focus?0xffffff:0x88b6df);
                 g.drawArc(9,y+height/2-5,10,10,0,360);
@@ -95,6 +102,7 @@ public final class Agenda extends Canvas {
                 label(g,normal,tasks?"Fällig "+sub:sub,x,ty+line,w-x-9,0xbce6ff);
         }
         String hint=rows.length==0?"0  Neu laden":sources?"OK  Auswählen":tasks?"OK  Aufgabe öffnen":"OK  Termin öffnen";
+        if(!tasks && !daily) hint="OK  Öffnen    #  Monat";
         label(g,normal,note==null?hint:note,8,bottom+3,w-16,note==null?0xaedaff:0x7affbb);
     }
 }

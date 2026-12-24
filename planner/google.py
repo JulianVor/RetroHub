@@ -22,6 +22,8 @@ class Source:
     id: str
     name: str
     primary: bool = False
+    color: str = "#4285f4"
+    selected: bool = True
 
 
 @dataclass(frozen=True)
@@ -100,11 +102,42 @@ class Planner:
     def sources(self, kind=None):
         lists = [Source("Tasks", x["id"], x.get("title") or "Ohne Titel")
                  for x in self.pages(TASK+"/users/@me/lists", fields="nextPageToken,items(id,title)")] if kind != "Kalender" else []
-        calendars = [Source("Kalender", x["id"], x.get("summaryOverride") or x.get("summary") or "Kalender", bool(x.get("primary")))
+        calendars = [Source("Kalender", x["id"], x.get("summaryOverride") or x.get("summary") or "Kalender", bool(x.get("primary")),
+                            x.get("backgroundColor") or "#4285f4", x.get("selected",True))
                      for x in self.pages(CAL+"/users/me/calendarList",
-                         fields="nextPageToken,items(id,summary,summaryOverride,accessRole,primary)")
+                         fields="nextPageToken,items(id,summary,summaryOverride,accessRole,primary,backgroundColor,selected)")
                      if x.get("accessRole") not in ("freeBusyReader", "none")] if kind != "Tasks" else []
         return calendars + lists
+
+    def month(self, sources, first, stop):
+        days = [[] for _ in range((stop-first).days)]
+        for source in sources:
+            if not source.selected:
+                continue
+            events = self.pages(CAL+"/calendars/"+segment(source.id)+"/events",
+                timeMin=first.isoformat(), timeMax=stop.isoformat(), singleEvents="true",
+                orderBy="startTime", timeZone="Europe/Berlin",
+                fields="nextPageToken,items(summary,start,end,status)")
+            for event in events:
+                if event.get("status")=="cancelled":
+                    continue
+                whole = "date" in event["start"]
+                if whole:
+                    a,b = [datetime.fromisoformat(event[k]["date"]).replace(tzinfo=BERLIN)
+                           for k in ("start","end")]
+                else:
+                    a,b = [datetime.fromisoformat(event[k]["dateTime"]).astimezone(BERLIN)
+                           for k in ("start","end")]
+                day = max(first,a.replace(hour=0,minute=0,second=0,microsecond=0))
+                title = event.get("summary") or "Belegt"
+                entry = Entry(title,event_time(event)+" · "+source.name)
+                while day < min(stop,b):
+                    stamp = "Ganztägig" if whole else "ab Vortag" if a<day else a.strftime("%H:%M")
+                    days[(day-first).days].append((not whole,a,source,stamp,entry))
+                    day += timedelta(days=1)
+        for day in days:
+            day.sort(key=lambda row: row[:2])
+        return days
 
     def load(self, source, week=0):
         self.visible.clear()
