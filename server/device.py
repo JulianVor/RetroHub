@@ -1,0 +1,163 @@
+"""W995 local sessions. All operations run under the dashboard session lock."""
+import secrets
+import struct
+import time
+from html import escape
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
+from google.auth.transport.requests import AuthorizedSession
+from google.oauth2.credentials import Credentials
+
+from planner.google import Planner
+
+AAD = b"RetroHub W995 /v1/sync 1"
+PAGE = 6
+
+
+def active(session):
+    dev = session.get("device")
+    if dev and time.monotonic() >= dev["expires"]:
+        session.pop("device")
+        return None
+    return dev
+
+
+def change(session, action, fields):
+    if not session["local"]:
+        raise PermissionError()
+    dev = active(session)
+    if action == "pair" and not dev:
+        session["device"] = dict(key=AESGCMSIV.generate_key(bit_length=128),
+            expires=time.monotonic()+300, counter=0, verified=False, attempts=0,
+            allowed={k:v["uid"] for k,v in session.get("links",{}).items() if v["active"]})
+    elif action == "revoke":
+        session.pop("device",None)
+    elif action == "verify" and dev and dev.get("proof") and not dev["verified"]:
+        dev["attempts"] += 1
+        if secrets.compare_digest(dev["proof"].encode(), fields.get("proof","").encode()):
+            dev["verified"] = True
+            dev.pop("proof")
+            dev["expires"] = time.monotonic()+1800
+            session["until"] = dev["expires"]
+        else:
+            session["notice"]="Prüfzahl falsch. Nach drei Fehlversuchen ist eine neue Kopplung nötig."
+            if dev["attempts"] >= 3:
+                session.pop("device")
+
+
+def panel(session):
+    if not session["local"]:
+        return ""
+    def button(action,label,more=""):
+        return (f'<form method="post" action="/integrations"><input type="hidden" name="csrf" value="{session["csrf"]}">'
+                f'<input type="hidden" name="service" value="device">{more}<button name="action" value="{action}">{label}</button></form>')
+    dev=active(session)
+    html='<article><h2>W995 · Private Sitzung</h2>'
+    if not dev:
+        html+='<p>Zuerst Google verbinden. Die Kopplung gibt dem Handy für 30 Minuten Zugriff auf die jetzt aktiven Dienste, einschließlich Abhaken bei Tasks. Ohne Konto ist nur ein Verbindungstest möglich.</p>'
+        html+=button("pair","W995 koppeln")
+    else:
+        names=", ".join("Kalender" if k=="calendar" else "Tasks" for k in dev["allowed"])
+        html+="<p>Freigabe für "+escape(names or "Verbindungstest ohne Google")+"</p>"
+        if dev["verified"]:
+            html+=f'<p>Verbunden · noch {(int(dev["expires"]-time.monotonic())+59)//60} Minuten</p>'
+        else:
+            digits=" ".join("%05d"%n for n in struct.unpack(">8H",dev["key"]))
+            if not dev.get("proof"):
+                html+='<p>Unter „W995 koppeln“ die 40 Ziffern blockweise eingeben. Je fünf Ziffern mit „Weiter“ bestätigen. Fünf Minuten gültig. Geheim halten, nicht fotografieren.</p><code>'+digits+'</code>'
+            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>')
+        html+=button("revoke","Sitzung widerrufen")
+    return html+"</article>"
+
+
+def api_for(config, link):
+    creds=Credentials(None,refresh_token=link["refresh"], token_uri=config["token_uri"],
+                      client_id=config["client_id"], client_secret=config["client_secret"])
+    return Planner(AuthorizedSession(creds,max_refresh_attempts=0))
+
+
+def clean(text):
+    return " ".join(text.split())[:150]
+
+
+def page(dev, number):
+    rows=dev["rows"]
+    start=number*PAGE
+    if number<0 or (number and start>=len(rows)):
+        raise ValueError()
+    dev["refs"]={}
+    lines=[f'{dev["mode"]}\t{number}\t{int(start+PAGE<len(rows))}\t{clean(dev["name"])}']
+    for item in rows[start:start+PAGE]:
+        ref=secrets.token_hex(12)
+        dev["refs"][ref]=item
+        if dev["mode"]=="S":
+            lines.append(ref+"\t"+clean(item.name))
+        else:
+            lines.append(ref+"\t"+clean(item.when)+"\t"+clean(item.title))
+    dev["issued"]=time.monotonic()
+    return "\n".join(lines)
+
+
+def operate(session,dev,command,config):
+    if command=="pair" and not dev["verified"]:
+        dev["proof"]="%06d"%secrets.randbelow(1000000)
+        return "P\t"+dev["proof"]
+    if not dev["verified"]:
+        return "E\tAm PC freigeben."
+    if command=="close":
+        session.pop("device",None)
+        return "OK"
+    service=command if command in ("calendar","tasks") else dev.get("service")
+    link=session["links"].get(service)
+    if not link or not link["active"] or dev["allowed"].get(service)!=link["uid"]:
+        return "E\tDienst im Dashboard verbinden und neu koppeln."
+    if command==service:
+        kind="Tasks" if service=="tasks" else "Kalender"
+        dev.pop("mode",None)
+        api=api_for(config,link)
+        dev.update(service=service,api=api,rows=api.sources(kind),name=kind,mode="S")
+        return page(dev,0)
+    action,arg=command.split(" ",1)
+    if time.monotonic()-dev["issued"]>180:
+        return "E\tAnsicht abgelaufen. Bitte neu öffnen."
+    if action=="page":
+        return page(dev,int(arg))
+    item=dev["refs"][arg]
+    if action=="list" and dev["mode"]=="S":
+        dev.update(source=item,rows=dev["api"].load(item),name=item.name,
+                   mode="T" if service=="tasks" else "C")
+        return page(dev,0)
+    if action=="done" and service=="tasks" and dev["mode"]=="T":
+        dev["refs"].clear()
+        dev.pop("mode")
+        dev["api"].complete(dev["source"],item)
+        return "OK"
+    raise ValueError()
+
+
+def receive(packet):
+    from .connections import sessions, lock, settings
+    if not 29<=len(packet)<=128 or packet[:4]!=b"RHQ1":
+        return None
+    counter=int.from_bytes(packet[4:12],"big")
+    with lock:
+        for session in list(sessions.values()):
+            if not session["local"] or session["until"]<=time.monotonic():
+                continue
+            dev=active(session)
+            if not dev or counter<=dev["counter"]:
+                continue
+            cipher=AESGCMSIV(dev["key"])
+            try:
+                raw=cipher.decrypt(packet[:12],packet[12:],AAD)
+            except InvalidTag:
+                continue
+            dev["counter"]=counter
+            try:
+                result=operate(session,dev,raw.decode("ascii"),settings(True))
+            except Exception:
+                result="E\tNicht bestätigt. Liste neu laden und prüfen."
+            nonce=b"RHA1"+packet[4:12]
+            return nonce+cipher.encrypt(nonce,result.encode("utf8"),AAD)
+    return None

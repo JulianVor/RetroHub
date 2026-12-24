@@ -1,8 +1,8 @@
-# RetroHub 0.2.2
+# RetroHub 0.2.3
 
 ## Kalender und Google Tasks
 
-Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender und Tasks einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Die W995-Menüs bleiben eine getrennte Offline-Demo. Der WLAN-Endpunkt liefert keine Google-Daten.
+Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender und Tasks einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Anschließend [W995 koppeln und synchronisieren](docs/Kopplung.md). Private Daten bleiben auf die verschlüsselte lokale Sitzung beschränkt.
 
 ## Wetter im heimischen WLAN
 
@@ -20,7 +20,9 @@ Die lokale Vorschau nutzt HTTP ausschließlich auf Loopback für das Dashboard. 
 
 Im Docker-Betrieb bleibt das Dashboard hinter HTTPS und Basic Auth. Der Wetterpfad ist dort ebenfalls geschützt. Das unsignierte MIDlet nutzt derzeit nur den lokalen WLAN-Testserver für Wetter. Keine öffentliche Freischaltung für den konfigurierten Ort.
 
-## Verbindungstest für Java ME Das W995 fordert per Tastendruck eine kleine öffentliche Testantwort an. 21 °C ist ein fester Prüfwert. Das Dashboard zählt erzeugte Antworten einschließlich abgebrochener Übertragungen. Der Verbindungstest benötigt keine externen Dienste.
+## Verbindungstest für Java ME
+
+Das W995 fordert per Tastendruck eine kleine öffentliche Testantwort an. 21 °C ist ein fester Prüfwert. Das Dashboard zählt erzeugte Antworten einschließlich abgebrochener Übertragungen. Der Verbindungstest benötigt keine externen Dienste.
 
 ## Erster Test am W995
 

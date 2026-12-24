@@ -1,0 +1,60 @@
+"""Run with python -m tests.sync_smoke. No Google credentials or external network."""
+import os
+import struct
+import subprocess
+import threading
+import time
+
+import uvicorn
+from tests.test_device import setup, Demo
+from server import connections as c, device as d
+from lan_test import create
+
+cp=os.pathsep.join(["build/microemulator-2.0.4.jar","dist/RetroHub.jar","build"])
+subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",cp,"-d","build","tests/SyncSmoke.java"],check=True)
+s=setup()
+s["device"]["key"]=struct.pack(">8H",*range(1,9))
+c.sessions={"test":s}
+demo=Demo()
+d.api_for=lambda *_:demo
+c.settings=lambda *_:None
+original=d.operate
+
+
+def operate(session,dev,command,config):
+    answer=original(session,dev,command,config)
+    if command=="pair":
+        d.change(s,"verify",{"proof":answer.split("\t")[1]})
+    return answer
+
+
+d.operate=operate
+import lan_test
+original_receive=lan_test.receive
+received=[]
+def corrupt_second(packet):
+    answer=original_receive(packet)
+    received.append(len(answer))
+    if len(received)==2:
+        return answer[:-1]+bytes([answer[-1]^1])
+    return answer
+
+lan_test.receive=corrupt_second
+server=uvicorn.Server(uvicorn.Config(create("127.0.0.1"),host="127.0.0.1",port=18770,access_log=False))
+thread=threading.Thread(target=server.run,daemon=True)
+thread.start()
+time.sleep(.4)
+assert server.started
+with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
+                       "org.microemu.app.Headless","SyncSmoke"],
+                      stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
+    try:
+        log=proc.communicate(timeout=5)[0]
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        log=proc.communicate()[0]
+    print(log.decode(errors="replace")[-1400:])
+    assert b"SYNC_OK" in log and demo.writes==[("b","0")]
+    print("Encrypted response sizes",received)
+server.should_exit=True
+thread.join()

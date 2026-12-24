@@ -5,6 +5,8 @@ from ipaddress import IPv4Address, IPv4Network
 import uvicorn
 from fastapi import FastAPI, Request, Response
 from server.app import allowed, ping, weather_response
+from server.device import receive
+from starlette.concurrency import run_in_threadpool
 
 ranges = [IPv4Network(s) for s in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
@@ -18,6 +20,21 @@ def private(value):
 
 def create(phone):
     app = FastAPI(openapi_url=None, redirect_slashes=False)
+
+    @app.post("/v1/sync")
+    async def sync(request: Request):
+        if request.client.host != phone or request.url.query or not allowed():
+            return Response(status_code=403)
+        h=request.headers
+        n=h.get("content-length","")
+        if "transfer-encoding" in h or not n.isdigit() or len(n)>3 or not 29<=int(n)<=128:
+            return Response(status_code=413)
+        if h.get("content-type")!="application/octet-stream":
+            return Response(status_code=415)
+        result=await run_in_threadpool(receive,await request.body())
+        if result is None:
+            return Response(status_code=403)
+        return Response(result,media_type="application/octet-stream",headers={"Cache-Control":"no-store"})
 
     @app.get("/v1/ping")
     @app.get("/v1/weather")

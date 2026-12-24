@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import urllib.request
 import zipfile
+import bc
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -23,14 +24,16 @@ def run(*args):
     subprocess.run(["java", "-jar", *args], check=True)
 
 classes = tempfile.TemporaryDirectory(dir="build")
+sources = tempfile.TemporaryDirectory(dir="build")
+library,license_text=bc.prepare(sources.name)
 run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-encoding","UTF-8","-bootclasspath",
-    os.pathsep.join(apis),"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PlannerDemo.java")
+    os.pathsep.join(apis),"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/DeviceLink.java",*library)
 run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre.jar",
     "-libraryjars",os.pathsep.join(apis),"-microedition","-dontshrink","-dontoptimize",
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.2.2
+MIDlet-Version: 0.2.3
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1
@@ -41,6 +44,7 @@ MIDlet-Permissions-Opt: javax.microedition.io.Connector.http,
 jar = Path("dist/RetroHub.jar")
 with zipfile.ZipFile("build/pre.jar") as src, zipfile.ZipFile(jar,"w") as out:
     out.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"),(attrs+"\n").replace("\n","\r\n"))
+    out.writestr(zipfile.ZipInfo("BC-LICENSE.txt"),license_text,zipfile.ZIP_DEFLATED)
     for name in sorted(src.namelist()):
         if name.endswith(".class"):
             data = src.read(name)

@@ -21,6 +21,7 @@ from google_auth_oauthlib.flow import Flow
 from starlette.concurrency import run_in_threadpool
 
 from planner.google import Planner, SCOPES
+from . import device
 
 LOCAL = "http://127.0.0.1:18767"
 CALLBACK = "/google/callback"
@@ -152,7 +153,7 @@ def render(session, config, content=""):
     note = escape(session.pop("notice",""))
     mode = "Lokale Vorschau · Verbindungen nur in dieser Browsersitzung" if session["local"] else "Private Serververbindungen"
     html = PAGE.replace("@mode",mode).replace("@notice",note).replace("@setup",setup).replace("@cards","".join(blocks))
-    return HTMLResponse(html.replace("@content",content))
+    return HTMLResponse(html.replace("@phone",device.panel(session)).replace("@content",content))
 
 
 def read_view(session, config, key, action, value, link):
@@ -217,6 +218,9 @@ def handle(session, path, params, fields):
     if fields.get("csrf")!=session["csrf"]:
         return Response(status_code=403)
     key,action,value=fields["service"],fields["action"],fields.get("value","")
+    if key=="device" and session["local"]:
+        device.change(session,action,fields)
+        return RedirectResponse("/integrations",status_code=303)
     links=grants(session)
     if key not in SERVICES:
         return Response(status_code=400)
@@ -234,6 +238,7 @@ def handle(session, path, params, fields):
         grants(session,links)
         for other in sessions.values():
             other.pop("view",None)
+        session.pop("device",None)
         return RedirectResponse("/integrations",status_code=303)
     if not config or not link["active"]:
         return Response(status_code=403)

@@ -1,3 +1,8 @@
+# 0.2.3 · Verschlüsselte W995-Sitzung
+
+- Einmalschlüssel, Prüfzahl, Widerruf und manuelle Synchronisation von Kalender und Tasks im lokalen WLAN
+- Emulator und Server mit simuliertem Google-Konto geprüft, echter Gerätetest ausstehend
+
 # Dashboard · Google-Verbindungen
 
 - Google Kalender und Google Tasks direkt im Dashboard verknüpfen, deaktivieren und lokal trennen
