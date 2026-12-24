@@ -267,11 +267,13 @@ def explain(status, reason=""):
     return f"ChatGPT antwortet gerade nicht ({reason or status})."
 
 
-def guide():
+def guide(search):
     return ("Du antwortest auf einem alten Tastenhandy mit 240 Pixel breitem Display. Antworte in der Sprache der Frage, knapp und "
             "vollständig, möglichst unter 800 Zeichen, außer es wird ausdrücklich mehr verlangt. Nur reiner Text: kein Markdown, "
-            "keine Tabellen, keine Emojis. Du hast keinen Internetzugriff. Sage es, wenn aktuelle Daten nötig wären. "
-            f"Heute ist der {datetime.now(BERLIN):%d.%m.%Y}.")
+            "keine Tabellen, keine Emojis. "+("Suche im Internet, sobald die Antwort von aktuellen "
+            "Daten abhängt, etwa Termine, Spielpläne, Preise oder Nachrichten. Nenne die Quelle nur kurz beim Namen, ohne Link. " if search else
+            "Du hast gerade keinen Internetzugriff. Sage es, wenn aktuelle Daten nötig wären. ")
+            +f"In Deutschland ist es jetzt {datetime.now(BERLIN):%d.%m.%Y, %H:%M} Uhr.")
 
 
 def context(turns):
@@ -285,16 +287,22 @@ def context(turns):
     return messages
 
 
-def stream(turn, messages, stale=None):
+def stream(turn, messages, stale=None, search=True):
     token = access(stale)
-    body = dict(model=store().get("model"), instructions=guide(), input=messages, store=False, stream=True)
+    body = dict(model=store().get("model"), instructions=guide(search), input=messages, store=False, stream=True)
+    if search:
+        body["tools"] = [dict(type="web_search")]
     if not body["model"]:
         raise Trouble("Im Dashboard zuerst ein Modell wählen.")
     end = time.monotonic()+SECONDS
     with http("POST", API+"/responses", json=body, stream=True, timeout=(10, 90), headers={
             "Authorization": "Bearer "+token, "Accept": "text/event-stream"}) as reply:
         if reply.status_code == 401 and stale is None:
-            return stream(turn, messages, token)
+            return stream(turn, messages, token, search)
+        if reply.status_code == 400 and search:
+            # Not every model and account may search. Answer without it then.
+            turn["offline"] = True
+            return stream(turn, messages, stale, False)
         if reply.status_code != 200:
             raise Trouble(explain(reply.status_code, code(reply.raw.read(20000, decode_content=True))))
         for line in reply.iter_lines(chunk_size=None):
@@ -311,13 +319,19 @@ def stream(turn, messages, stale=None):
                 if len(turn["a"]) > ANSWER:
                     turn["a"] = turn["a"][:ANSWER]
                     raise Trouble("Antwort gekürzt.")
+            elif kind == "response.web_search_call.in_progress":
+                turn["note"] = "Suche im Internet …"
             elif kind == "response.completed":
                 return None
             elif kind == "response.incomplete":
                 raise Trouble("Die Antwort ist unvollständig.")
             elif kind in ("response.failed", "error"):
                 error = (event.get("response") or {}).get("error") or event.get("error") or event
-                raise Trouble(explain(0, str(error.get("code") or "Fehler")))
+                reason = str(error.get("code") or "Fehler")
+                if search and not turn["a"] and reason == "subscription_sharing_unsupported_capability":
+                    turn["offline"] = True
+                    return stream(turn, messages, stale, False)
+                raise Trouble(explain(0, reason))
     raise Trouble("Die Verbindung zu ChatGPT ist abgebrochen.")
 
 
@@ -345,12 +359,16 @@ def ask(turns, question):
 
 def tidy(text):
     """Plain characters an old phone can draw."""
+    text = re.sub("\ue200.*?(\ue201|$)", "", text)  # Citation marks
+    text = re.sub(r"\[([^\]\n]+)\]\([^)\s]*(\)|$)", r"\1", text)
     text = text.replace("**", "").replace("\r", "").replace("\t", " ")
     return "".join(c for c in text if c == "\n" or c.isprintable() and c <= "\uffff" and not "\ufe00" <= c <= "\ufe0f")
 
 
 def lines(turn):
     found = [("Q", x) for x in tidy(turn["q"]).split("\n")]+[("A", x) for x in tidy(turn["a"]).strip().split("\n") if turn["a"]]
+    if turn.get("note") and not turn["a"] and turn["state"] == "busy":
+        found.append(("A", turn["note"]))
     return found+([("E", turn["error"])] if turn["error"] else [])
 
 
@@ -496,6 +514,8 @@ def act(action, fields):
         turn, messages = ask([], question)
         answer(turn, messages)
         text = f'<h2>{escape(question)}</h2><p class="answer">{escape(tidy(turn["a"]))}</p>' if turn["a"] else ""
+        if turn.get("offline"):
+            text += alert("Ohne Internet beantwortet: OpenAI erlaubt mit diesem Modell oder Konto keine Websuche. Probiere ein anderes Modell.")
         return text+(alert(turn["error"]) if turn["error"] else "")
     if action == "leave":
         return None if leave() else alert("In RetroHub abgemeldet. OpenAI hat das nicht bestätigt. Entferne RetroHub in den ChatGPT-Einstellungen.")

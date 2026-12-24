@@ -1,3 +1,8 @@
+# 0.6.1 · ChatGPT mit Websuche
+
+- ChatGPT sucht bei aktuellen Fragen im Internet. Erlaubt OpenAI das für Modell oder Konto nicht, antwortet es ohne Suche
+- Nur der Server ändert sich, die App 0.6.0 bleibt
+
 # 0.6.0 · ChatGPT
 
 - ChatGPT am W995 über den eigenen ChatGPT-Tarif, ohne API-Schlüssel. Anmeldung, Modellwahl und Testfrage im Dashboard

@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 from cryptography.hazmat.primitives.hashes import SHA256
 
-from server import chatgpt as g, connections as c, device as d
+from server import chatgpt as g, connections as c
 from tests.test_phone_server import pair, ui  # noqa: F401
 
 KEY = generate_private_key(65537, 2048)
@@ -32,7 +32,7 @@ class OpenAI:
 
     def __init__(self):
         self.seen, self.claims, self.scope, self.serial = [], {}, g.SCOPE, 0
-        self.refresh_error = self.failure = None
+        self.refresh_error = self.failure = self.no_search = None
         self.valid, self.gate = "", threading.Event()
         self.gate.set()
         self.events = [dict(type="response.output_text.delta", delta="**Hallo** "),
@@ -83,6 +83,8 @@ class OpenAI:
                     return self.reply(401, dict(detail="no"))
                 if outer.failure:
                     return self.reply(*outer.failure)
+                if outer.no_search and "tools" in body:
+                    return self.reply(400, dict(error=dict(code="subscription_sharing_unsupported_capability", param="tools")))
                 self.send_response(200)
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
@@ -154,7 +156,7 @@ def test_sign_in(web):
     assert "Hallo &lt;i&gt;" in page and "Hallo Wört\nzwei" in page
     body = ai.seen[-1][1]
     assert body["model"] == "m-2" and body["store"] is False and body["stream"] is True
-    assert set(body) == {"model", "instructions", "input", "store", "stream"}
+    assert set(body) == {"model", "instructions", "input", "store", "stream", "tools"}
     # Tokens are encrypted at rest and never shown.
     with sqlite3.connect(g.os.environ["RH_DB"]) as db:
         blob = db.execute("SELECT payload FROM chatgpt").fetchone()[0]
@@ -284,6 +286,33 @@ def test_phone(web):
     assert phone.send("chat").startswith("E\t") and "chat" not in c._phone["device"]
 
 
+def test_search(web):
+    ui, ai = web  # noqa: F811
+    connect(ui, ai)
+    phone = pair(ui, remember="yes")
+    ai.events.insert(0, dict(type="response.web_search_call.in_progress"))
+    ai.gate.clear()
+    phone.send("say 0 Wann spielt der HSV?")
+    phone.send("ask 1")
+    for _ in range(100):
+        if "Suche" in phone.send("chat"):
+            break
+        time.sleep(.02)
+    assert phone.send("chat").endswith("\nASuche im Internet …")
+    ai.gate.set()
+    assert "Suche" not in wait(phone)
+    assert ai.seen[-1][1]["tools"] == [dict(type="web_search")] and "Suche im Internet" in ai.seen[-1][1]["instructions"]
+    # Refused at once or within the stream: answered without search.
+    ai.no_search = True
+    page = post(ui, "test", q="x").text
+    assert "Hallo Wört" in page and "keine Websuche" in page
+    assert "tools" not in ai.seen[-1][1] and "keinen Internetzugriff" in ai.seen[-1][1]["instructions"]
+    ai.no_search = None
+    ai.events = [dict(type="response.failed", response=dict(error=dict(code="subscription_sharing_unsupported_capability")))]
+    count = len(ai.seen)
+    assert "Modell geht hier nicht" in post(ui, "test", q="x").text and len(ai.seen) == count+2
+
+
 def test_pages():
     text = "Ärger mit langen Wörtern "*700
     turn = dict(q="ß"*400, a="", error="")
@@ -299,4 +328,5 @@ def test_pages():
     solid = g.pages(dict(q="x", a="ü"*6000, error="Ende"))
     assert "".join(solid).count("ü") == 6000 and solid[-1].endswith("\nEEnde")
     assert g.tidy("a\tb😀\u2028**c**") == "a bc"
-    assert len(d.AAD)
+    assert g.tidy("Am 3.1. ([hsv.de](https://hsv.de/a?b=1)).\ue200cite\ue202turn0\ue201") == "Am 3.1. (hsv.de)."
+    assert g.tidy("Siehe [hsv.de](https://hs") == "Siehe hsv.de"
