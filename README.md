@@ -62,3 +62,7 @@ docker compose -f compose.yaml -f compose.local.yaml -p retrohub-test02 stop
 Der Smoke-Test startet einen Test-MIDlet als Unterklasse aus dem Klassenpfad mit der gebauten JAR, öffnet das Menü und ruft die echte Netzwerkfunktion auf. Er benötigt freie Loopback-Ports 18765 (Container) und 18766 (Messproxy). Der Test beendet die Emulator-JVM nach vier Sekunden. Installation, Tastendrücke, Java-Sicherheitsdialoge und Hersteller-TLS sind damit noch offen.
 
 [Betrieb, Sicherungen und Updates](docs/Betrieb.md) · [Protokoll, Messungen und Sicherheitsgrenzen](docs/Technik.md) · [Änderungen und Roadmap](CHANGELOG.md)
+
+## Lizenz
+
+Der eigene Code steht unter der [MIT-Lizenz](LICENSE). Davon ausgenommen sind Bestandteile Dritter: das Ortsverzeichnis server/DE.zip von [GeoNames](https://www.geonames.org/) unter CC BY 4.0 sowie Bouncy Castle und ZXing in der JAR, deren Lizenztexte dort beiliegen.
