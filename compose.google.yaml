@@ -1,0 +1,12 @@
+services:
+  app:
+    environment:
+      RH_ORIGIN: ${RH_ORIGIN:?HTTPS origin required}
+    secrets:
+      - google_client
+      - google_key
+secrets:
+  google_client:
+    file: ${RH_GOOGLE_CLIENT_FILE:?Google web client file required}
+  google_key:
+    file: ${RH_GOOGLE_KEY_FILE:?Fernet key file required}

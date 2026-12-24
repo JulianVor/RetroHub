@@ -37,17 +37,18 @@ async def guard(request: Request, call_next):
     h = request.headers
     if not allowed():
         return Response(status_code=429, headers={"Retry-After": "10"})
-    limit = 512 if request.method == "POST" and request.url.path == "/" else 0
+    limit = 512 if request.method == "POST" and request.url.path in ("/", "/integrations") else 0
     length = h.get("content-length", "0")
     if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,4}", length) or int(length) > limit:
         return Response(status_code=413)
-    if request.url.query:
+    if request.url.query and (request.url.path != "/google/callback" or len(request.url.query)>4096):
         return Response(status_code=400)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     if request.url.path == "/v1/ping":
         return response
     response.headers.update({
+        "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
     })
@@ -85,6 +86,10 @@ def weather_response():
     if result.status_code == 200:
         stats(len(result.body))
     return result
+
+
+from .connections import routes
+app.include_router(routes(authorized))
 
 
 @app.get("/v1/weather")

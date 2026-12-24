@@ -1,4 +1,8 @@
 *
 !requirements.txt
+!requirements-planner.txt
+!planner/google.py
+!planner/__init__.py
 !server
+**/*.json
 server/__pycache__

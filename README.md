@@ -2,7 +2,7 @@
 
 ## Kalender und Google Tasks
 
-Der [PC-Planer](docs/Google.md) nutzt einen eigenen Google-Desktop-Client. Die W995-Menüs sind eine getrennte Offline-Demo. Der WLAN-Server hat keinen Zugriff auf Google.
+Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender und Tasks einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Die W995-Menüs bleiben eine getrennte Offline-Demo. Der WLAN-Endpunkt liefert keine Google-Daten.
 
 ## Wetter im heimischen WLAN
 

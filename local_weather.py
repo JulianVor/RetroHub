@@ -12,10 +12,10 @@ from server.app import app
 
 async def desktop(scope, receive, send):
     headers = dict(scope["headers"])
-    if headers.get(b"host") != b"127.0.0.1:18767" or scope["path"] != "/":
+    if headers.get(b"host") != b"127.0.0.1:18767" or scope["path"] not in ("/", "/integrations", "/google/callback"):
         return await Response(status_code=403)(scope, receive, send)
     headers[b"x-retrohub-key"] = os.environ["RH_KEY"].encode()
-    await app(dict(scope, headers=list(headers.items())), receive, send)
+    await app(dict(scope, headers=list(headers.items()), retrohub_local=True), receive, send)
 
 
 if __name__ == "__main__":

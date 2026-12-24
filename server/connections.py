@@ -1,0 +1,291 @@
+"""Single operator HTTPS dashboard. Loopback preview keeps grants in browser-bound RAM."""
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import closing
+from datetime import date
+from html import escape
+from pathlib import Path
+from threading import RLock
+from urllib.parse import parse_qs
+
+from cryptography.fernet import Fernet
+from fastapi import APIRouter, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import AuthorizedSession
+from google_auth_oauthlib.flow import Flow
+from starlette.concurrency import run_in_threadpool
+
+from planner.google import Planner, SCOPES
+
+LOCAL = "http://127.0.0.1:18767"
+CALLBACK = "/google/callback"
+PAGE = Path(__file__).with_name("connections.html").read_text(encoding="utf8")
+SERVICES = {"calendar": ("Kalender", SCOPES[:2]), "tasks": ("Tasks", SCOPES[2:])}
+sessions = {}
+lock = RLock()
+
+
+def settings(local):
+    origin = LOCAL if local else os.getenv("RH_ORIGIN", "").rstrip("/")
+    if not local and not re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]+)?", origin):
+        return None
+    path = Path.home()/".retrohub"/"google.json" if local else Path("/run/secrets/google_client")
+    try:
+        if path.stat().st_size > 32768:
+            return None
+        web = json.loads(path.read_bytes())["web"]
+        if origin+CALLBACK not in web["redirect_uris"]:
+            return None
+        if not local:
+            cipher()
+        return dict(client_id=web["client_id"], client_secret=web["client_secret"],
+                    auth_uri="https://accounts.google.com/o/oauth2/auth",
+                    token_uri="https://oauth2.googleapis.com/token", redirect_uris=[origin+CALLBACK])
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def cipher():
+    return Fernet(Path("/run/secrets/google_key").read_bytes().strip())
+
+
+def grants(session, new=None):
+    if session["local"]:
+        if new is not None:
+            session["links"] = new
+        return session.get("links", {})
+    with closing(sqlite3.connect(os.getenv("RH_DB", "retrohub.sqlite"))) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS google_links(id INTEGER PRIMARY KEY, payload BLOB)")
+        if new is not None:
+            token = cipher().encrypt(json.dumps(new).encode())
+            db.execute("INSERT OR REPLACE INTO google_links VALUES(1,?)", (token,))
+            return new
+        row = db.execute("SELECT payload FROM google_links WHERE id=1").fetchone()
+        return json.loads(cipher().decrypt(row[0])) if row else {}
+
+
+def begin(config, key, session):
+    scopes = ["openid", "https://www.googleapis.com/auth/userinfo.email", *SERVICES[key][1]]
+    flow = Flow.from_client_config({"web":config}, scopes, autogenerate_code_verifier=True)
+    flow.redirect_uri = config["redirect_uris"][0]
+    url, state = flow.authorization_url(access_type="offline", prompt="select_account consent",
+                                         include_granted_scopes="false")
+    session["pending"] = (state, time.monotonic()+300, key, flow)
+    return RedirectResponse(url, status_code=303)
+
+
+def exchange(flow, code):
+    flow.fetch_token(code=code, timeout=12)
+    credentials = flow.credentials
+    if not set(flow.oauth2session.scope).issubset(credentials.granted_scopes or []):
+        raise PermissionError()
+    if not credentials.refresh_token:
+        raise PermissionError()
+    with AuthorizedSession(credentials) as client:
+        user = Planner(client).request("https://openidconnect.googleapis.com/v1/userinfo")
+    if not user.get("email_verified") or not user.get("email"):
+        raise PermissionError()
+    return dict(email=user["email"], linked=date.today().strftime("%d.%m.%Y"),
+                active=True, refresh=credentials.refresh_token, uid=secrets.token_hex(16))
+
+
+def callback(session, params):
+    pending = session.pop("pending", None)
+    if not pending or pending[1]<time.monotonic() or not secrets.compare_digest(
+            pending[0].encode(), params.get("state","").encode()):
+        return Response(status_code=403)
+    _, _, key, flow = pending
+    if params.get("code") and not params.get("error"):
+        link = exchange(flow, params["code"])
+        links = grants(session)
+        if key in links:
+            return Response(status_code=409)
+        links[key] = link
+        grants(session, links)
+    else:
+        session["notice"] = "Google-Anmeldung abgebrochen. Es wurde kein Konto verbunden."
+    return RedirectResponse("/integrations", status_code=303)
+
+
+def form(session, key, action, label, value="", style=""):
+    return (f'<form method="post" action="/integrations"><input type="hidden" name="csrf" value="{session["csrf"]}">'
+            f'<input type="hidden" name="service" value="{key}"><input type="hidden" name="value" value="{value}">'
+            f'<button class="{style}" name="action" value="{action}">{label}</button></form>')
+
+
+def render(session, config, content=""):
+    links = grants(session)
+    blocks = []
+    for key, (kind, _) in SERVICES.items():
+        link = links.get(key)
+        state = ("Aktiv" if link["active"] else "Pausiert") if link else "Nicht verbunden"
+        icon = "31" if key=="calendar" else "✓"
+        description = ("Termine für sieben Tage lesen. Deine Kalender bleiben unverändert." if key=="calendar"
+            else "Listen und offene Aufgaben ansehen. Abhaken erst nach Bestätigung. Google erteilt dafür Schreibzugriff auf Tasks.")
+        account = ""
+        if link:
+            account = f'<b>{escape(link["email"])}</b><p>Verknüpft am {link["linked"]}</p>'
+            buttons = form(session,key,"toggle","Deaktivieren" if link["active"] else "Aktivieren",link["uid"],"secondary")
+            buttons += form(session,key,"unlink","Trennen",link["uid"],"danger")
+            if link["active"]:
+                buttons = form(session,key,"open","Kalender öffnen" if key=="calendar" else "Listen öffnen",link["uid"])+buttons
+        elif config:
+            buttons = form(session,key,"connect","Mit Google verbinden")
+        else:
+            buttons = '<a href="#setup">Einrichtung anzeigen ↓</a>'
+        blocks.append(f'<article><div class="top"><i>{icon}</i><small>{state}</small></div>'
+                      f'<h2>Google {kind}</h2><p>{description}</p>{account}<section>{buttons}</section></article>')
+    setup = ""
+    if not config:
+        target = LOCAL+CALLBACK if session["local"] else escape(os.getenv("RH_ORIGIN","https://deine-domain.example"))+CALLBACK
+        dest = "im Benutzerordner unter .retrohub/google.json" if session["local"] else "als Docker-Secret google_client"
+        setup = f"""<article id="setup"><h2>Google einmalig einrichten</h2>
+        <p>Aktiviere die Calendar API und die Tasks API im eigenen Google-Projekt. Hinterlege dein Konto als Testnutzer.
+        Erstelle einen OAuth-Client vom Typ <b>Webanwendung</b> mit dieser Weiterleitungsadresse.</p>
+        <code>{target}</code><p>Speichere die heruntergeladene JSON-Datei {dest}. Lade diese Seite anschließend neu.</p>
+        <a href="https://console.cloud.google.com/auth/clients">Google Cloud Console öffnen ↗</a></article>"""
+    note = escape(session.pop("notice",""))
+    mode = "Lokale Vorschau · Verbindungen nur in dieser Browsersitzung" if session["local"] else "Private Serververbindungen"
+    html = PAGE.replace("@mode",mode).replace("@notice",note).replace("@setup",setup).replace("@cards","".join(blocks))
+    return HTMLResponse(html.replace("@content",content))
+
+
+def read_view(session, config, key, action, value, link):
+    uid = link["uid"]
+    def button(action,label,value):
+        return form(session,key,action,label,value)
+    if action=="open":
+        if uid!=value:
+            raise ValueError()
+        creds=Credentials(None,refresh_token=link["refresh"], token_uri=config["token_uri"],
+                          client_id=config["client_id"], client_secret=config["client_secret"])
+        api=Planner(AuthorizedSession(creds,max_refresh_attempts=0))
+        sources=api.sources(SERVICES[key][0])
+        view=dict(uid=uid,api=api,sources=sources,choices={})
+        session["view"]=view
+        html="<h2>Kalender auswählen</h2>" if key=="calendar" else "<h2>Aufgabenliste auswählen</h2>"
+        for source in sources:
+            ref=secrets.token_hex(12)
+            view["choices"][ref]=source
+            html+=button("load",escape(source.name),ref)
+        return html if sources else "<p>Keine Einträge gefunden.</p>"
+    view=session["view"]
+    if view["uid"]!=uid:
+        raise ValueError()
+    api=view["api"]
+    if action=="confirm":
+        task=view["tasks"][value]
+        view["confirm"]=value
+        return (f'<h2>Aufgabe wirklich abhaken?</h2><p>{escape(view["source"].name)} · {escape(task.title)}</p>'
+                +button("complete","Bei Google abhaken",value)+'<a href="/integrations">Abbrechen</a>')
+    if action=="complete":
+        if view.pop("confirm",None)!=value:
+            raise ValueError()
+        api.complete(view["source"],view["tasks"].pop(value))
+        session.pop("view")
+        session["notice"]="Aufgabe bei Google abgehakt."
+        return ""
+    if action!="load":
+        raise ValueError()
+    source=view["choices"][value]
+    entries=api.load(source)
+    view.update(source=source,tasks={},confirm=None)
+    html=f"<h2>{escape(source.name)}</h2>"
+    if key=="calendar":
+        html+="<p>Nächste sieben Tage · Berliner Zeit</p>"
+    for item in entries:
+        html+=f'<div class="row"><small>{escape(item.when)}</small><b>{escape(item.title)}</b>'
+        if item.task_id and item.etag:
+            ref=secrets.token_hex(12)
+            view["tasks"][ref]=item
+            html+=button("confirm","Abhaken …",ref)
+        html+="</div>"
+    return html if entries else html+"<p>Keine Einträge.</p>"
+
+
+def handle(session, path, params, fields):
+    config=settings(session["local"])
+    if path==CALLBACK:
+        return callback(session,params)
+    if fields is None:
+        return render(session,config)
+    if fields.get("csrf")!=session["csrf"]:
+        return Response(status_code=403)
+    key,action,value=fields["service"],fields["action"],fields.get("value","")
+    links=grants(session)
+    if key not in SERVICES:
+        return Response(status_code=400)
+    if action=="connect" and config and key not in links:
+        return begin(config,key,session)
+    link=links[key]
+    if action in ("toggle","unlink","remove") and value==link["uid"]:
+        if action=="unlink":
+            return render(session,config,"<h2>Verbindung lokal löschen?</h2><p>Google-Daten bleiben erhalten.</p>"
+                          +form(session,key,"remove","Verbindung löschen",value,"danger")+'<a href="/integrations">Abbrechen</a>')
+        if action=="toggle":
+            link["active"]=not link["active"]
+        else:
+            del links[key]
+        grants(session,links)
+        for other in sessions.values():
+            other.pop("view",None)
+        return RedirectResponse("/integrations",status_code=303)
+    if not config or not link["active"]:
+        return Response(status_code=403)
+    content=read_view(session,config,key,action,value,link)
+    if action=="complete":
+        return RedirectResponse("/integrations",status_code=303)
+    return render(session,config,content)
+
+
+def dispatch(request, fields):
+    local=request.scope.get("retrohub_local",False)
+    name="rh-preview" if local else "__Host-rh"
+    sid=request.cookies.get(name,"")
+    with lock:
+        now=time.monotonic()
+        for k in list(sessions):
+            if sessions[k]["until"]<now:
+                del sessions[k]
+        if sid not in sessions or sessions[sid]["local"]!=local:
+            if fields is not None or request.url.path==CALLBACK:
+                return Response(status_code=403)
+            if len(sessions)>=24:
+                sessions.pop(next(iter(sessions)))
+            sid=secrets.token_hex(32)
+            sessions[sid]=dict(local=local,csrf=secrets.token_hex(24))
+        session=sessions[sid]
+        session["until"]=now+1800
+        try:
+            response=handle(session,request.url.path,request.query_params,fields)
+        except Exception:
+            session.pop("view",None)
+            session["notice"]="Google-Anfrage fehlgeschlagen. Berechtigungen prüfen und Daten vor weiteren Änderungen neu laden."
+            if fields is None and request.url.path!=CALLBACK:
+                return Response("Verbindungsspeicher prüfen.",status_code=503)
+            response=RedirectResponse("/integrations",status_code=303)
+        response.set_cookie(name,sid,httponly=True,secure=not local,samesite="lax",path="/")
+        return response
+
+
+def routes(authorized):
+    router=APIRouter()
+
+    @router.api_route("/integrations",methods=["GET","POST"])
+    @router.get(CALLBACK)
+    async def connections(request: Request):
+        if not authorized(request):
+            return Response(status_code=403)
+        fields=None
+        if request.method=="POST":
+            if request.headers.get("content-type")!="application/x-www-form-urlencoded":
+                return Response(status_code=415)
+            fields={k:v[0] for k,v in parse_qs((await request.body()).decode("ascii","replace")).items()}
+        return await run_in_threadpool(dispatch,request,fields)
+
+    return router

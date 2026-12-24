@@ -1,3 +1,9 @@
+# Dashboard · Google-Verbindungen
+
+- Google Kalender und Google Tasks direkt im Dashboard verknüpfen, deaktivieren und lokal trennen
+- Kalender, Aufgabenlisten, Bestätigung vor dem Abhaken und verschlüsselte Speicherung im optionalen Serverbetrieb
+- Browsergebundene lokale Vorschau. Die echte Google-Anmeldung und die sichere W995-Anbindung sind offen.
+
 # 0.2.2 · Planer-Vorschau
 
 - Separates PC-Programm mit Google-OAuth, Sieben-Tage-Ansicht und Auswahl zwischen Kalendern und Aufgabenlisten.

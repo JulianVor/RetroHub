@@ -1,6 +1,30 @@
 # Google Kalender und Google Tasks
 
-## Eigene Anmeldung einrichten
+## Dashboard · empfohlen
+
+Die eigene RetroHub-Instanz benötigt einen Google-OAuth-Client. Ein bereits mit einem anderen Dienst verbundenes Konto gibt RetroHub keinen Zugriff.
+
+1. In der [Cloud Console](https://console.cloud.google.com/projectcreate) ein Projekt auswählen oder erstellen. [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) und [Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com) für die gewünschten Dienste aktivieren.
+2. Unter [Google Auth Platform](https://console.cloud.google.com/auth/overview) die App konfigurieren und bei externer Zielgruppe im Testbetrieb das eigene Konto als Testnutzer hinzufügen. Unter Datenzugriff openid und die folgenden Bereiche mit dem Präfix https://www.googleapis.com/auth/ eintragen. Beide Dienste nutzen userinfo.email für die Kontoanzeige. Der Kalender benötigt calendar.calendarlist.readonly und calendar.events.readonly. Für das Abhaken benötigt Tasks den Bereich tasks, der bei Google auch weitere Änderungen erlaubt.
+3. Unter [Clients](https://console.cloud.google.com/auth/clients) eine **Webanwendung** erstellen. Unter „Autorisierte Weiterleitungs-URIs“ exakt `http://127.0.0.1:18767/google/callback` für den PC eintragen. Für den Server die echte HTTPS-Domain mit demselben Pfad verwenden. Für getrennte Test- und Produktivumgebungen eigene Clients verwenden.
+4. Die heruntergeladene Web-Client-JSON auf dem PC als `%USERPROFILE%\.retrohub\google.json` außerhalb des Projekts speichern. Nur für den eigenen Benutzer zugänglich machen. Keine Schlüssel in den Chat kopieren.
+5. Bei laufendem local_weather.py im Browser [Konten und Dienste](http://127.0.0.1:18767/integrations) neu laden. Den gewünschten Dienst verbinden und bei Google bestätigen. Für den zweiten Dienst wiederholen. Über „Kalender öffnen“ oder „Listen öffnen“ die Quelle auswählen. Beim Abhaken die Liste und den Aufgabentitel prüfen. Google wird erst nach Bestätigung aktualisiert.
+
+Die Vorschau speichert Verbindungen im Arbeitsspeicher der lokalen Anwendung, an die Browsersitzung gebunden. Nach 30 Minuten Inaktivität oder einem Neustart erneut anmelden. Die [lokale HTTP-Ausnahme von Google](https://developers.google.com/identity/protocols/oauth2/web-server) gilt nur für die Loopback-Entwicklung. Nur am vertrauenswürdigen PC einsetzen. Im Google-Testbetrieb können [Refresh-Tokens nach sieben Tagen ablaufen](https://developers.google.com/identity/protocols/oauth2).
+
+**Deaktivieren** verhindert Abrufe. **Trennen** entfernt den gespeicherten Zugriff aus der Anwendung. Die Freigabe bei Google separat im [Google-Konto](https://myaccount.google.com/connections) widerrufen, wenn gewünscht. Das kann andere Dienste desselben Google-Projekts betreffen.
+
+## Selbst gehosteter Server
+
+Nur für einen Betreiber hinter dem authentifizierten HTTPS-Dashboard gemäß [Betriebsanleitung](Betrieb.md). Auch /google/callback und /integrations hinter Caddy schützen. Keine URL- oder Header-Protokollierung für OAuth. Ein einzelner Worker verwaltet den kurzlebigen Anmeldestatus und die Bestätigungen.
+
+Für das zusätzliche Compose-Profil RH_ORIGIN auf die vollständige HTTPS-Adresse ohne abschließenden Schrägstrich setzen. RH_GOOGLE_CLIENT_FILE und RH_GOOGLE_KEY_FILE sind absolute Pfade außerhalb des Repositorys zur Web-Client-JSON und zu einem separaten Fernet-Schlüssel. Schlüssel einmalig per `python -c "from cryptography.fernet import Fernet; open('google.key','xb').write(Fernet.generate_key())"` in einem privaten Verzeichnis mit restriktiven Rechten erzeugen. Beide Dateien nur für den Betreiber und die Container-UID 10001 lesbar bereitstellen. Optionales Setup mit `docker compose -f compose.yaml -f compose.google.yaml config --quiet` prüfen und dieselbe Dateikombination für den Betrieb verwenden.
+
+Die SQLite-Tabelle google_links enthält verschlüsselte Refresh-Tokens, E-Mail-Adressen, Verknüpfungsdaten und Aktivitätsstatus. Schlüssel getrennt vom Datenbankbackup sichern. Frühere Backups können noch getrennte Freigaben enthalten. Bei Verlust oder Kompromittierung bei Google widerrufen. Kein Hintergrundabgleich, keine Google-Routen auf dem Handy-Port.
+
+## Alternative · eigenständiger Desktop-Planer
+
+Nur für RetroHub-Planer.cmd gelten die folgenden Schritte. Der Desktop-Client und der Webclient sind verschiedene OAuth-Clienttypen.
 
 1. In der [Google Cloud Console](https://console.cloud.google.com/projectcreate) ein eigenes Projekt für RetroHub erstellen und auswählen.
 2. Im selben Projekt [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) und [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com) aktivieren.

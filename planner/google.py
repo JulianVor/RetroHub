@@ -96,13 +96,13 @@ class Planner:
             params["pageToken"] = token
         raise OverflowError()
 
-    def sources(self):
+    def sources(self, kind=None):
         lists = [Source("Tasks", x["id"], x.get("title") or "Ohne Titel")
-                 for x in self.pages(TASK+"/users/@me/lists", fields="nextPageToken,items(id,title)")]
+                 for x in self.pages(TASK+"/users/@me/lists", fields="nextPageToken,items(id,title)")] if kind != "Kalender" else []
         calendars = [Source("Kalender", x["id"], x.get("summaryOverride") or x.get("summary") or "Kalender")
                      for x in self.pages(CAL+"/users/me/calendarList",
                          fields="nextPageToken,items(id,summary,summaryOverride,accessRole)")
-                     if x.get("accessRole") not in ("freeBusyReader", "none")]
+                     if x.get("accessRole") not in ("freeBusyReader", "none")] if kind != "Tasks" else []
         return calendars + lists
 
     def load(self, source, week=0):
