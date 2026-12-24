@@ -271,6 +271,8 @@ def operate(session,dev,command,config):
         return result.body.decode("utf8") if result.status_code==200 else "E\tWetter nicht verfügbar."
     if command=="bus":
         return transit.board()
+    if command=="bus 2":
+        return transit.board(True)
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]

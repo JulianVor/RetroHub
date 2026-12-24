@@ -1,3 +1,8 @@
+# 0.3.2 · Linienfarben
+
+- Offizielle Linienfarben im Dashboard und am W995
+- Hamburger Schilder zusätzlich in hvv-Form: Sechseck, Rechteck, Pille und Fähre
+
 # 0.3.1 · hvv
 
 - Offizielle hvv-Schnittstelle als optionale zweite Quelle für Hamburg, mit RH_HVV_USER und RH_HVV_PASSWORD

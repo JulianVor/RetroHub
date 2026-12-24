@@ -29,9 +29,11 @@ public class AgendaPreview extends RetroHub {
                 new MonthView(null,data,22).draw(picture.getGraphics(),240,226);
                 save(picture,"month"+offset);
             }
-            String board="B\t16:27\nH\tErfurt, Anger\tok\ttransitous.org\n9\t16:27\t0\tL0\tErfurt, Daberstedt\n"
-                +"4\t16:34\t7\tL4\tErfurt, Bindersleben\n9\t16:42\t15\tX\tErfurt, Daberstedt\n"
-                +"SEV 51\t17:40\t73\tP\tErfurt, Hauptbahnhof\n9\t17:57\t90\tP\tNord\nH\tHbf\terror\thvv.de";
+            String board="B\t16:27\nH\tEißendorfer Pferdeweg (Nord)\tok\thvv.de\n"
+                +"141\t16:27\t0\tL0\tS Neugraben\te2001a,ffffff,h\n146\t16:34\t7\tL4\tAIRBUS\te2001a,ffffff,h\n"
+                +"641\t16:42\t15\tP\tS Harburg Rathaus\t000000,ffffff,h\nX30\t16:50\t23\tX\tBergedorf\t1a9628,ffffff,h\n"
+                +"H\tLandungsbrücken\tok\thvv.de\nU3\t16:30\t3\tL0\tBarmbek\tffdd00,000000,r\nS3\t16:32\t5\tL2\tPinneberg\t622181,ffffff,p\n"
+                +"62\t16:45\t18\tP\tFinkenwerder\t009dd1,ffffff,f\nSEV 9\t17:45\t78\tP\tErfurt, Hauptbahnhof\t";
             for(int page=0;page<2;page++) {
                 Image img=Image.createImage(240,226);
                 new Departures(null,board,page).draw(img.getGraphics(),240,226);

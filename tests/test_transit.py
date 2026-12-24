@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from server import app as s, device as d, transit as t
+from server import app as s, device as d, linestyle, transit as t
 
 STOP = "de-X_1::2"
 
@@ -13,7 +13,7 @@ def trip(line, way, to, minutes, late=None, **more):
     plan = datetime.now(timezone.utc)+timedelta(minutes=minutes, seconds=20)
     stamp = lambda x: x.isoformat().replace("+00:00", "Z")
     return dict(dict(agencyName="VB", routeShortName=line, directionId=way, headsign=to, mode="BUS",
-                     realTime=late is not None, cancelled=False, tripCancelled=False,
+                     realTime=late is not None, routeColor="0A0B0C" if line == "9" else None, cancelled=False, tripCancelled=False,
                      place=dict(departure=stamp(plan+timedelta(minutes=late or 0)), scheduledDeparture=stamp(plan))), **more)
 
 
@@ -25,6 +25,9 @@ def ui(monkeypatch, tmp_path):
     monkeypatch.setattr(s, "count", 0)
     monkeypatch.setattr(t, "cache", {})
     monkeypatch.setattr(t, "drafts", {})
+    monkeypatch.setattr(t, "looks", {})
+    monkeypatch.setattr(linestyle, "missing", {})
+    monkeypatch.setattr(linestyle, "fetch", lambda _: ["e2001a", "ffffff", "h"])
     trips = [trip("10", "0", "Nord", 9, 3), trip("9", "1", "Süd <B>", 4), trip("9", "1", "Depot", 50, 0),
              trip("9", "0", "Nord", 5), trip("10", "0", "Nord", 20, 0, cancelled=True), trip("9", "1", "Süd <B>", -8)]
 
@@ -51,7 +54,7 @@ def add(ui, lines=("1", "2")):
     r = act(ui, "search", q="Ort Platz")
     assert "Platz &lt;1&gt;" in r.text and "Fernbahnhof" not in r.text
     r = act(ui, "pick", token=token(r), i="0")
-    assert re.findall('class="badge">([^<]+)', r.text)[:3] == ["9", "9", "10"]
+    assert re.findall('class="badge[^>]*>([^<]+)', r.text)[:3] == ["9", "9", "10"]
     return act(ui, "save", token=token(r), line=list(lines))
 
 
@@ -66,6 +69,8 @@ def test_configure_and_board(ui, monkeypatch):
         ("9", "4", "P", "Süd <B>"), ("10", "12", "L3", "Nord"), ("10", "20", "X", "Nord"), ("9", "50", "L0", "Depot")]
     # Same text through the paired device.
     assert d.operate({}, dict(verified=True), "bus", None).startswith("B\t")
+    colours = {x.split("\t")[0]: x.split("\t")[5] for x in d.operate({}, dict(verified=True), "bus 2", None).split("\n")[2:]}
+    assert colours == {"9": "0a0b0c,ffffff,o", "10": ""}
     assert d.operate({}, dict(verified=False), "bus", None).startswith("E\t")
 
     r = act(ui, "edit", stop=STOP)
@@ -75,7 +80,7 @@ def test_configure_and_board(ui, monkeypatch):
 
     # Saved lines survive an edit while they do not run.
     monkeypatch.setattr(t, "directions", lambda _: [])
-    assert ' checked><b class="badge">9' in act(ui, "edit", stop=STOP).text
+    assert ' checked><b class="badge o" style="background:#0a0b0c;color:#ffffff">9' in act(ui, "edit", stop=STOP).text
 
     def broken(*_, **__):
         raise OSError()

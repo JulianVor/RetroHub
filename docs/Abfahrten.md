@@ -20,6 +20,12 @@ Transitous kann einzelne Linien auslassen. Seit dem 13.12.2026 fehlte dort zum B
 
 Ist nur der hvv eingerichtet, ist `RH_CONTACT` nicht erforderlich. Der hvv sperrt Zugänge mit durchschnittlich mehr als einem Aufruf pro Sekunde. RetroHub fragt nur beim Einrichten und beim Laden am Handy ab.
 
+## Linienfarben
+
+Transitous liefert für viele Städte die Farben der Verkehrsbetriebe. Für Hamburg fragt der Server den öffentlichen Symboldienst des hvv ab (cloud.geofox.de), dafür ist kein Zugang nötig. Übertragen wird nur die Liniennummer. Farbe und Form bleiben 30 Tage gespeichert, bei einem Ausfall gilt der letzte Stand. Ohne Angabe bleibt das Schild gelb.
+
+Farben am Handy brauchen App und Server ab 0.3.2. Zuerst den Server aktualisieren, dann die App. Ältere Apps laufen mit dem neuen Server ohne Farben weiter.
+
 ## Am W995
 
 **Abfahrten** zeigt pro Haltestelle bis zu acht Fahrten der nächsten 24 Stunden. Links und rechts wechseln die Haltestelle, hoch und runter blättern, 0 lädt neu. Die Minuten laufen ohne Netzverkehr weiter, abgefahrene Fahrten verschwinden. Nach drei Minuten erinnert die Fußzeile ans Neuladen. „Plan“ bedeutet keine Echtzeitdaten.
@@ -27,6 +33,8 @@ Ist nur der hvv eingerichtet, ist `RH_CONTACT` nicht erforderlich. Der hvv sperr
 ## Technik und Datenquelle
 
 server/transit.py ruft /api/v1/geocode und /api/v6/stoptimes von [Transitous](https://transitous.org/) ab. Abfahrten bleiben 30 Sekunden im Arbeitsspeicher, die Auswahl liegt in der SQLite-Tabelle transit. Das Handy sendet den Befehl bus über den verschlüsselten Endpunkt POST /v1/sync. Antwort ist höchstens 4500 Byte groß: `B`, Uhrzeit, dann je Haltestelle `H`, Name, ok oder error, Datenquelle und Zeilen mit Linie, erwarteter Zeit, Minuten, Status (`P` Plan, `L` mit Verspätung in Minuten, `X` Ausfall) und Ziel.
+
+`bus 2` ergänzt jede Zeile um Hintergrund, Schriftfarbe und Form (h Sechseck, r Rechteck, p Pille, f Fähre, o neutral), leer ohne Angabe. server/linestyle.py bestimmt die Werte.
 
 server/hvv.py ruft checkName und departureList der [Geofox-API](https://gti.geofox.de/) auf, signiert mit HMAC-SHA1 nach Vorgabe des Anbieters.
 

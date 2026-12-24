@@ -394,7 +394,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
                 // The server can reopen the last list automatically. Stay in the picker.
                 reply=link.send("open tasks");
                 if(reply.startsWith("T\t")) reply=link.send("sources");
-            } else reply=link.send(command);
+            } else reply=link.send(command.equals("bus")?"bus 2":command);
         }
         catch(Exception ex) {
             if(command.equals("pair")) clear();

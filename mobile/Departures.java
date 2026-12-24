@@ -38,9 +38,14 @@ public final class Departures extends Canvas {
             Vector found=new Vector();
             while(at<lines.length && !lines[at].startsWith("H\t")) {
                 String[] row=PhonePlanner.split(lines[at++],'\t');
-                if(row.length!=5) throw new IllegalArgumentException();
+                if(row.length!=5 && row.length!=6) throw new IllegalArgumentException();
                 Integer.parseInt(row[2]);
                 if(row[3].startsWith("L")) Integer.parseInt(row[3].substring(1));
+                if(row.length==6 && row[5].length()>0) {
+                    if(row[5].length()!=15) throw new IllegalArgumentException();
+                    colour(row,0);
+                    colour(row,7);
+                }
                 found.addElement(row);
             }
             rows[n]=new String[found.size()][];
@@ -68,6 +73,32 @@ public final class Departures extends Canvas {
 
     private int elapsed() {
         return (int)Math.max(0,(System.currentTimeMillis()-loaded)/60000);
+    }
+
+    private static int colour(String[] row,int at) {
+        return Integer.parseInt(row[5].substring(at,at+6),16);
+    }
+
+    private static boolean styled(String[] row) {
+        return row.length==6 && row[5].length()>0;
+    }
+
+    /** Official sign: hexagon for buses, rectangle, pill or ferry. */
+    private static void sign(Graphics g,char shape,int x,int y,int w,int h) {
+        int m=h/2;
+        if(shape=='h') {
+            g.fillRect(x+m,y,w-2*m,h);
+            g.fillTriangle(x,y+m,x+m,y,x+m,y+h-1);
+            g.fillTriangle(x+w-1,y+m,x+w-m-1,y,x+w-m-1,y+h-1);
+        } else if(shape=='f') {
+            g.fillRect(x+5,y,w-10,h);
+            g.fillTriangle(x,y,x+5,y,x+5,y+h-1);
+            g.fillTriangle(x+w-1,y,x+w-6,y,x+w-6,y+h-1);
+        } else if(shape=='r') g.fillRect(x,y,w,h);
+        else {
+            int arc=shape=='p'?h:8;
+            g.fillRoundRect(x,y,w,h,arc,arc);
+        }
     }
 
     /** Departed rows leave the board. */
@@ -132,17 +163,30 @@ public final class Departures extends Canvas {
         }
         int gone=elapsed(), badge=34;
         for(int i=0;i<now.size();i++)
-            badge=Math.max(badge,Math.min(66,bold.stringWidth(((String[])now.elementAt(i))[0])+8));
+        {
+            String[] row=(String[])now.elementAt(i);
+            boolean slanted=styled(row) && "hf".indexOf(row[5].charAt(14))>=0;
+            badge=Math.max(badge,Math.min(72,bold.stringWidth(row[0])+(slanted?line:8)));
+        }
         for(int i=first;i<now.size() && i<first+visible;i++) {
             String[] row=(String[])now.elementAt(i);
             int y=top+(i-first)*height, ty=y+(height-2*line)/2;
             boolean off=row[3].equals("X");
             g.setColor(i%2==0?0x1b2c45:0x15243b);
             g.fillRect(0,y,w,height-1);
-            g.setColor(off?0x5c6b80:0xffc650);
-            g.fillRoundRect(6,y+(height-line-6)/2,badge,line+6,8,8);
+            char shape=styled(row)?row[5].charAt(14):'o';
+            int back=styled(row)?colour(row,0):0xffc650, ink=styled(row)?colour(row,7):0x101c30;
+            if(off) { back=0x5c6b80; ink=0x101c30; }
+            int by=y+(height-line-6)/2;
+            // Dark signs such as black night buses need an edge on the dark board.
+            if(3*(back>>16&255)+6*(back>>8&255)+(back&255)<700) {
+                g.setColor(0x9fb4d0);
+                sign(g,shape,5,by-1,badge+2,line+8);
+            }
+            g.setColor(back);
+            sign(g,shape,6,by,badge,line+6);
             int lw=Math.min(badge-4,bold.stringWidth(row[0]));
-            label(g,bold,row[0],6+(badge-lw)/2,y+(height-line)/2,badge-4,0x101c30);
+            label(g,bold,row[0],6+(badge-lw)/2,y+(height-line)/2,badge-4,ink);
             int minutes=Integer.parseInt(row[2])-gone;
             String wait=off?"":minutes==0?"jetzt":minutes<60?minutes+" min":row[1];
             int ww=bold.stringWidth(wait), x=badge+13;

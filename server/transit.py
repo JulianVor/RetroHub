@@ -20,10 +20,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from planner.google import BERLIN
-from . import hvv
+from . import hvv, linestyle
 from .weather import NoRedirect
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 PAGE = Path(__file__).with_name("transit.html").read_text(encoding="utf8")
@@ -33,6 +33,7 @@ csrf = secrets.token_hex(24)
 lock = Lock()
 drafts = {}
 cache = {}
+looks = {}
 pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="retrohub-transit")
 
 
@@ -135,15 +136,17 @@ def directions(stop):
         for x in job.result():
             key = direction(x)
             if key[1]:
-                entry = found.setdefault(tuple(key), (x.get("mode"), Counter()))
+                entry = found.setdefault(tuple(key), (x, Counter()))
                 entry[1][clean(x.get("headsign") or x.get("tripTo", {}).get("name"))] += 1
-    rows = [dict(key=list(key), mode=MODES.get(mode, ""), to=[name for name, _ in heads.most_common(3)])
-            for key, (mode, heads) in found.items()]
+    lines = {key[1]: x for key, (x, _) in found.items()}
+    styles = dict(zip(lines, pool.map(linestyle.style, lines.values(), lines)))
+    rows = [dict(key=list(key), mode=MODES.get(x.get("mode"), ""), style=styles[key[1]],
+                 to=[name for name, _ in heads.most_common(3)]) for key, (x, heads) in found.items()]
     return sorted(rows, key=lambda r: (natural(r["key"][1]), r["key"]))
 
 
 def departures(stop):
-    """Next departures of the chosen directions as (time, delay or None, cancelled, line, destination)."""
+    """Next departures of the chosen directions as (time, delay or None, cancelled, line, destination, style)."""
     with lock:
         old = cache.get(stop["id"])
     if old and time.monotonic()-old[0] < 30:
@@ -155,7 +158,7 @@ def departures(stop):
                 cache.clear()
             cache[stop["id"]] = (time.monotonic(), found)
     chosen = {tuple(line["key"]) for line in stop["lines"]}
-    rows = {}
+    rows, styles = {}, {}
     for x in found:
         key = direction(x)
         if tuple(key) not in chosen:
@@ -166,12 +169,17 @@ def departures(stop):
         delay = round((when-plan).total_seconds()/60) if x.get("realTime") else None
         off = bool(x.get("cancelled") or x.get("tripCancelled") or place.get("cancelled"))
         to = clean(x.get("headsign") or x.get("tripTo", {}).get("name"), 40)
-        rows[(key[1], to, plan)] = (when, delay, off, key[1], to)
+        if key[1] not in styles:
+            styles[key[1]] = looks[(stop["id"], key[1])] = linestyle.style(x, key[1])
+        rows[(key[1], to, plan)] = (when, delay, off, key[1], to, styles[key[1]])
     return sorted(rows.values(), key=lambda r: (r[0], r[3], r[4]))
 
 
-def board():
-    """Phone view. B, clock, then per stop H, name, state followed by its departures."""
+def board(colours=False):
+    """Phone view. B, clock, then per stop H, name, state followed by its departures.
+
+    Apps before 0.3.2 reject rows with a sixth field, so colours are opt-in.
+    """
     saved = stops()
     if not saved:
         return "E\tIm Dashboard unter Abfahrten eine Haltestelle einrichten."
@@ -187,10 +195,10 @@ def board():
         except Exception:
             found, state = [], "error"
         rows = []
-        for when, delay, off, line, to in found[:MAX_ROWS]:
+        for when, delay, off, line, to, style in found[:MAX_ROWS]:
             mark = "X" if off else "P" if delay is None else f"L{delay}"
             minutes = max(0, int((when-now).total_seconds()//60))
-            rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}")
+            rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}"+("\t"+",".join(style or ()) if colours else ""))
         source = "hvv.de" if "station" in stop else "transitous.org"
         blocks.append((f"H\t{clean(stop['name'], 40)}\t{state}\t{source}", rows))
     for limit in range(MAX_ROWS, -1, -1):
@@ -215,6 +223,11 @@ def form(action, body, **fields):
     return f'<form method="post" action="/transit">{hidden}{body}</form>'
 
 
+def badge(line, style):
+    look = f' {style[2]}" style="background:#{style[0]};color:#{style[1]}' if style else ""
+    return f'<b class="badge{look}">{escape(line)}</b>'
+
+
 def choose(stop):
     """Checkbox form. Saved directions stay selected even if they do not run at the moment."""
     saved = next((s["lines"] for s in stops() if s["id"] == stop["id"]), [])
@@ -230,7 +243,7 @@ def choose(stop):
         agency, line, _ = o["key"]
         note = o["mode"]+(" · "+agency if several[(line, o["key"][2])] > 1 else "")
         body += (f'<label class="line"><input type="checkbox" name="line" value="{i}"{" checked" if o["key"] in picked else ""}>'
-                 f'<b class="badge">{escape(line)}</b><span>→ {escape(" / ".join(o["to"]))}<small>{escape(note)}</small></span></label>')
+                 f'{badge(line, o.get("style"))}<span>→ {escape(" / ".join(o["to"]))}<small>{escape(note)}</small></span></label>')
     body += '<button>Speichern</button> <a href="/transit">Abbrechen</a>'
     return form("save", body, token=draft(stop=stop, options=options))
 
@@ -285,7 +298,7 @@ def act(fields):
 def render(content=""):
     blocks = ""
     for i, stop in enumerate(stops()):
-        lines = "".join(f'<li><b class="badge">{escape(o["key"][1])}</b> → {escape(" / ".join(o["to"]))}</li>' for o in stop["lines"])
+        lines = "".join(f'<li>{badge(o["key"][1], o.get("style") or looks.get((stop["id"], o["key"][1])))} → {escape(" / ".join(o["to"]))}</li>' for o in stop["lines"])
         buttons = form("edit", '<button class="secondary">Linien ändern</button>', stop=stop["id"])
         if i:
             buttons += form("up", '<button class="secondary">Nach oben</button>', stop=stop["id"])

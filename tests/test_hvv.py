@@ -62,7 +62,7 @@ def test_select_and_board(geofox):
     names = re.findall(r'<span>([^<]+)<small>([^<]+)', r.text)
     assert names == [("Pferdeweg (Nord)", "Hamburg · Bus · hvv"), ("Platz &lt;1&gt;", "Ort · Bus · Transitous")]
     r = act(ui, "pick", token=token(r), i="0")
-    assert re.findall('class="badge">([^<]+)</b><span>→ ([^<]+)', r.text) == [
+    assert re.findall('class="badge h"[^>]*>([^<]+)</b><span>→ ([^<]+)', r.text) == [
         ("141", "Neugraben"), ("141", "Meckelfeld"), ("146", "AIRBUS")]
     r = act(ui, "save", token=token(r), line=["0", "2"])
     assert "www.hvv.de" in r.text.split("<footer>")[0]
@@ -71,6 +71,7 @@ def test_select_and_board(geofox):
     rows = [x.split("\t") for x in lines[2:]]
     assert [(r[0], r[3], r[4]) for r in rows] == [("141", "L2", "Neugraben"), ("146", "X", "AIRBUS")]
     assert int(rows[0][2]) in (6, 7)
+    assert t.board(True).split("\n")[2].endswith("\te2001a,ffffff,h")
     # Still editable, with the stored station.
     assert act(ui, "edit", stop="hvv:Master:1").text.count(" checked>") == 2
     t.cache.clear()

@@ -21,7 +21,7 @@ demo=Demo()
 d.api_for=lambda *_:demo
 c.settings=lambda *_:None
 original=d.operate
-d.transit.board=lambda:"B\t16:27\nH\tKöln\tok\n9\t16:31\t4\tL1\tDüsseldorf"
+d.transit.board=lambda colours=False:"B\t16:27\nH\tKöln\tok\n9\t16:31\t4\tL1\tDüsseldorf\te2001a,ffffff,h"
 from fastapi import Response
 d.weather.forecast=lambda curve:Response(("W2 Köln\n24.12.2026 12:00\n3 °C · Klar\n9 km/h · 0,0 mm\n"
     +"Fr 1/4° Regen 40%\n"*5+" ".join("%02d:3"%h for h in range(24))+"\n").encode())
