@@ -1,3 +1,9 @@
+# 0.2.2 · Planer-Vorschau
+
+- Separates PC-Programm mit Google-OAuth, Sieben-Tage-Ansicht und Auswahl zwischen Kalendern und Aufgabenlisten.
+- Google Tasks erst nach Bestätigung als erledigt markieren. Tests mit simulierten Antworten, echter Kontotest ausstehend.
+- W995 mit lokalen Beispielen, keine Übertragung privater Daten.
+
 # 0.2.1 · Wetteransicht
 
 - Eigene Java-ME-Zeichenfläche mit farbigen Tiefst- und Höchstwerten, Symbolen und Balken für die Niederschlagswahrscheinlichkeit

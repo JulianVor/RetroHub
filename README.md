@@ -1,4 +1,8 @@
-# RetroHub 0.2.1
+# RetroHub 0.2.2
+
+## Kalender und Google Tasks
+
+Der [PC-Planer](docs/Google.md) nutzt einen eigenen Google-Desktop-Client. Die W995-Menüs sind eine getrennte Offline-Demo. Der WLAN-Server hat keinen Zugriff auf Google.
 
 ## Wetter im heimischen WLAN
 

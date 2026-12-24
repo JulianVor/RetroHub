@@ -20,8 +20,10 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.2.1", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.2.2", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
+        menu.append("Kalender · Demo", icon(0x3461b5));
+        menu.append("Aufgaben · Demo", icon(0x138357));
         menu.append("Verbindung testen", icon(0x02876f));
         menu.append("Server einstellen", icon(0x375ccd));
         menu.append("Geräteinfo", icon(0xc66717));
@@ -87,9 +89,14 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             catch(Exception e) { info("Fehler","Speichern fehlgeschlagen"); }
             return;
         }
-        switch(menu.getSelectedIndex()-1) {
-        case -1:
+        switch(menu.getSelectedIndex()-3) {
+        case -3:
             weatherView(cache(null), "Gespeichert");
+            break;
+        case -2:
+        case -1:
+            if(planner==null) planner=new PlannerDemo(Display.getDisplay(this),menu);
+            planner.open(menu.getSelectedIndex()==1);
             break;
         case 0:
             if (!busy) {
@@ -117,6 +124,8 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         case 3: info("Diese Sitzung",last+"\nGültige Nutzdaten: "+bytes+" B");
         }
     }
+
+    private PlannerDemo planner;
 
     static boolean valid(byte[] b) throws IOException {
         if (b.length!=22) return false;

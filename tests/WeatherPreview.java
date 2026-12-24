@@ -17,9 +17,28 @@ public class WeatherPreview extends RetroHub {
             render(sample,226,"compact");
             render(sample,260,"weather");
             render(extreme,260,"winter");
+            javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+            PlannerDemo demo=new PlannerDemo(display,display.getCurrent());
+            demo.open(true);
+            demo.open(false);
+            javax.microedition.lcdui.List lists=(javax.microedition.lcdui.List)field(demo,"groups");
+            if(lists.size()!=3) throw new Exception("lists");
+            lists.setSelectedIndex(1,true);
+            demo.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,lists);
+            javax.microedition.lcdui.List tasks=(javax.microedition.lcdui.List)field(demo,"items");
+            if(!tasks.getString(0).endsWith("Fahrrad prüfen")) throw new Exception("wrong list");
+            demo.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,tasks);
+            demo.commandAction((javax.microedition.lcdui.Command)field(demo,"done"),null);
+            if(!((boolean[][])field(demo,"checked"))[1][0]) throw new Exception("completion");
             System.out.println("PREVIEW_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();
+    }
+
+    private Object field(Object demo,String name) throws Exception {
+        java.lang.reflect.Field field=demo.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(demo);
     }
 
     private void render(String data,int h,String name) throws Exception {
