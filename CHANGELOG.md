@@ -1,3 +1,7 @@
+# 0.5.2 · Kontakte-Symbol
+
+- Google-Symbol für Kontakte im Menü und in der Ansicht. Quelle [Kontakte](https://www.gstatic.com/images/branding/product/1x/contacts_2022_24dp.png)
+
 # 0.5.1 · In der Nähe überarbeitet
 
 - „In der Nähe“ steht jetzt bei den Abfahrten in den Optionen statt im Hauptmenü
