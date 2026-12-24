@@ -16,6 +16,10 @@ SCOPES = ["https://www.googleapis.com/auth/" + suffix for suffix in (
     "calendar.calendarlist.readonly", "calendar.events.readonly", "tasks")]
 
 
+PEOPLE = "https://people.googleapis.com/v1/people/me/connections"
+CONTACTS = "https://www.googleapis.com/auth/contacts.readonly"
+
+
 @dataclass(frozen=True)
 class Source:
     kind: str
@@ -108,6 +112,21 @@ class Planner:
                          fields="nextPageToken,items(id,summary,summaryOverride,accessRole,primary,backgroundColor,selected)")
                      if x.get("accessRole") not in ("freeBusyReader", "none")] if kind != "Tasks" else []
         return calendars + lists
+
+    def contacts(self):
+        fields = {"names": "displayName,givenName,middleName,familyName", "phoneNumbers": "value,type",
+                  "emailAddresses": "value,type", "organizations": "name,title",
+                  "addresses": "formattedValue,type,streetAddress,postalCode,city,country", "birthdays": "date"}
+        params = dict(pageSize=200, personFields=",".join(fields), sources="READ_SOURCE_TYPE_CONTACT",
+                      fields="nextPageToken,connections("+",".join(f"{k}({v})" for k, v in fields.items())+")")
+        rows = []
+        for _ in range(50):
+            page = self.request(PEOPLE, params=params)
+            rows += page.get("connections", [])
+            if not page.get("nextPageToken"):
+                return rows
+            params["pageToken"] = page["nextPageToken"]
+        raise OverflowError()
 
     def month(self, sources, first, stop):
         days = [[] for _ in range((stop-first).days)]

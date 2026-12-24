@@ -33,9 +33,9 @@ with zipfile.ZipFile(mm) as src,zipfile.ZipFile("build/video.jar","w") as out:
         name="javax/microedition/media/control/"+control+".class"
         out.writestr(name,src.read(name))
 apis.append("build/video.jar")
-# Signatures of the location API. The phone brings the real classes, the JAR does not contain these.
+# Signatures of the location and contact APIs. The phone brings the real classes, the JAR does not contain these.
 location=tempfile.TemporaryDirectory(dir="build")
-run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-bootclasspath",os.pathsep.join(apis),"-d",location.name,"mobile/jsr179")
+run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-bootclasspath",os.pathsep.join(apis),"-d",location.name,"mobile/jsr179","mobile/jsr75")
 apis.append(location.name)
 zx=bc.artifact("zxing-src.jar","922f2c8a57490000a0497c1d7434c828d04f0f3fd79663ccb99b46260c350f1f",
                maven+"com/google/zxing/core/1.7/core-1.7-sources.jar")
@@ -47,26 +47,26 @@ with zipfile.ZipFile(zx) as src:
             src.extract(name,sources.name)
 library,license_text=bc.prepare(sources.name)
 run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-encoding","UTF-8","-bootclasspath",
-    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/Agenda.java","mobile/MonthView.java","mobile/Departures.java","mobile/Position.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Snapshot.java","mobile/Qr.java",*library)
+    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/Agenda.java","mobile/MonthView.java","mobile/Departures.java","mobile/Position.java","mobile/AddressBook.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Snapshot.java","mobile/Qr.java",*library)
 run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre.jar",
     "-libraryjars",os.pathsep.join(apis),"-microedition","-dontshrink","-dontoptimize",
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.4.0
+MIDlet-Version: 0.5.0
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0
 MIDlet-Permissions-Opt: javax.microedition.io.Connector.http,
- javax.microedition.io.Connector.https,\n javax.microedition.media.control.VideoControl.getSnapshot,\n javax.microedition.location.Location
+ javax.microedition.io.Connector.https,\n javax.microedition.media.control.VideoControl.getSnapshot,\n javax.microedition.location.Location,\n javax.microedition.pim.ContactList.write
 """
 jar = Path("dist/RetroHub.jar")
 with zipfile.ZipFile("build/pre.jar") as src, zipfile.ZipFile(jar,"w") as out:
     out.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"),(attrs+"\n").replace("\n","\r\n"))
     out.writestr(zipfile.ZipInfo("BC-LICENSE.txt"),license_text,zipfile.ZIP_DEFLATED)
     out.writestr(zipfile.ZipInfo("ZXING-LICENSE.txt"),b"ZXing 1.7 - Copyright ZXing authors\n"+apache.read_bytes(),zipfile.ZIP_DEFLATED)
-    for icon in ("calendar.png","tasks.png","near.png"):
+    for icon in ("calendar.png","tasks.png","near.png","contacts.png"):
         out.writestr(zipfile.ZipInfo("icons/"+icon),Path("mobile",icon).read_bytes())
     for name in sorted(src.namelist()):
         if name.endswith(".class"):

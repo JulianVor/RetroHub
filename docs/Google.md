@@ -1,18 +1,30 @@
-# Google Kalender und Google Tasks
+# Google Kalender, Tasks und Kontakte
 
 ## Dashboard · empfohlen
 
 Die eigene RetroHub-Instanz benötigt einen Google-OAuth-Client. Ein bereits mit einem anderen Dienst verbundenes Konto gibt RetroHub keinen Zugriff.
 
-1. In der [Cloud Console](https://console.cloud.google.com/projectcreate) ein Projekt auswählen oder erstellen. [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) und [Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com) für die gewünschten Dienste aktivieren.
-2. Unter [Google Auth Platform](https://console.cloud.google.com/auth/overview) die App konfigurieren und bei externer Zielgruppe im Testbetrieb das eigene Konto als Testnutzer hinzufügen. Unter Datenzugriff openid und die folgenden Bereiche mit dem Präfix https://www.googleapis.com/auth/ eintragen. Beide Dienste nutzen userinfo.email für die Kontoanzeige. Der Kalender benötigt calendar.calendarlist.readonly und calendar.events.readonly. Für das Abhaken benötigt Tasks den Bereich tasks, der bei Google auch weitere Änderungen erlaubt.
+1. In der [Cloud Console](https://console.cloud.google.com/projectcreate) ein Projekt auswählen oder erstellen. [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) [Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com) und [People API](https://console.cloud.google.com/apis/library/people.googleapis.com) für die gewünschten Dienste aktivieren.
+2. Unter [Google Auth Platform](https://console.cloud.google.com/auth/overview) die App konfigurieren und bei externer Zielgruppe im Testbetrieb das eigene Konto als Testnutzer hinzufügen. Unter Datenzugriff openid und die folgenden Bereiche mit dem Präfix https://www.googleapis.com/auth/ eintragen. Alle Dienste nutzen userinfo.email für die Kontoanzeige. Der Kalender benötigt calendar.calendarlist.readonly und calendar.events.readonly. Für das Abhaken benötigt Tasks den Bereich tasks, der bei Google auch weitere Änderungen erlaubt. Die Kontakte benötigen contacts.readonly, also nur Lesezugriff.
 3. Unter [Clients](https://console.cloud.google.com/auth/clients) eine **Webanwendung** erstellen. Unter „Autorisierte Weiterleitungs-URIs“ exakt `http://127.0.0.1:18767/google/callback` für den PC eintragen. Für den Server die echte HTTPS-Domain mit demselben Pfad verwenden. Für getrennte Test- und Produktivumgebungen eigene Clients verwenden.
 4. Die heruntergeladene Web-Client-JSON auf dem PC als `%USERPROFILE%\.retrohub\google.json` außerhalb des Projekts speichern. Nur für den eigenen Benutzer zugänglich machen. Keine Schlüssel in den Chat kopieren.
-5. Bei laufendem local_weather.py im Browser [Konten und Dienste](http://127.0.0.1:18767/integrations) neu laden. Den gewünschten Dienst verbinden und bei Google bestätigen. Für den zweiten Dienst wiederholen. Über „Kalender öffnen“ oder „Listen öffnen“ die Quelle auswählen. Beim Abhaken die Liste und den Aufgabentitel prüfen. Google wird erst nach Bestätigung aktualisiert.
+5. Bei laufendem local_weather.py im Browser [Konten und Dienste](http://127.0.0.1:18767/integrations) neu laden. Den gewünschten Dienst verbinden und bei Google bestätigen. Für weitere Dienste wiederholen. Über „Kalender öffnen“ oder „Listen öffnen“ die Quelle auswählen. Beim Abhaken die Liste und den Aufgabentitel prüfen. Google wird erst nach Bestätigung aktualisiert.
 
 Ohne [dauerhafte Kopplung](Kopplung.md) speichert die Vorschau Verbindungen im Arbeitsspeicher der lokalen Anwendung, an die Browsersitzung gebunden. Nach 30 Minuten Inaktivität oder einem Neustart erneut anmelden. Die [lokale HTTP-Ausnahme von Google](https://developers.google.com/identity/protocols/oauth2/web-server) gilt nur für die Loopback-Entwicklung. Nur am vertrauenswürdigen PC einsetzen. Im Google-Testbetrieb können [Refresh-Tokens nach sieben Tagen ablaufen](https://developers.google.com/identity/protocols/oauth2).
 
 **Deaktivieren** verhindert Abrufe. **Trennen** entfernt den gespeicherten Zugriff aus der Anwendung. Die Freigabe bei Google separat im [Google-Konto](https://myaccount.google.com/connections) widerrufen, wenn gewünscht. Das kann andere Dienste desselben Google-Projekts betreffen.
+
+## Kontakte am W995
+
+1. People API im Google-Projekt aktivieren und den Bereich contacts.readonly unter Datenzugriff eintragen.
+2. Im Dashboard unter Konten und Dienste „Google Kontakte“ verbinden. „Kontakte öffnen“ prüft den Zugriff.
+3. Weiter unten bei „W995 · Gerätefreigabe“ die Kontakte freigeben. Eine neue Kopplung ist nicht nötig.
+4. Am W995 „Kontakte“ öffnen. Hoch und runter blättert, 2 bis 9 springt zu den Buchstaben der Taste, 1 zu Einträgen ohne Buchstaben am Anfang, 0 lädt neu. OK zeigt die Details.
+5. „Im Telefon speichern“ in den Optionen der Liste oder der Details legt den Kontakt im Telefonbuch an. Das Telefon fragt dafür nach der Erlaubnis.
+
+Übernommen werden Name, Nummern, E-Mail-Adressen, Firma, Position und Adresse, soweit das Telefonbuch Platz dafür hat. Die App nennt die Zahl der ausgelassenen Angaben. Ist ein Nummerntyp schon belegt, landet die Nummer unter einem freien Typ. Der Geburtstag wird nur angezeigt. Das ist eine einmalige Kopie ohne Abgleich. Die App liest das Telefonbuch nicht und erkennt deshalb vorhandene Einträge nicht. Nur ein zweites Speichern in derselben Sitzung verhindert sie.
+
+Der Server hält die Kontakte höchstens 30 Minuten zur Benutzung im Arbeitsspeicher und schreibt sie nicht auf die Festplatte. Zum Handy gehen sie verschlüsselt. Wer das entsperrte W995 hat, kann nach der Freigabe alle Kontakte sehen.
 
 ## Selbst gehosteter Server
 

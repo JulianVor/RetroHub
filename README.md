@@ -1,4 +1,4 @@
-# RetroHub 0.4.0
+# RetroHub 0.5.0
 
 Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen Server nutzen. Für den Server gilt [W995 mit dem Server verbinden](docs/Betrieb.md#w995-mit-dem-server-verbinden), auch unterwegs und ohne PC.
 
@@ -6,9 +6,9 @@ Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen S
 
 Haltestellen, Linien und Richtungen im Dashboard wählen und am gekoppelten W995 ansehen. Einrichtung und Datenquelle unter [Abfahrten](docs/Abfahrten.md).
 
-## Kalender und Google Tasks
+## Kalender, Google Tasks und Kontakte
 
-Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender und Tasks einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Anschließend [W995 koppeln und synchronisieren](docs/Kopplung.md). Optional bleibt das W995 nach dem Neustart gekoppelt. Die automatische Freigabe erfordert Windows und einen vertrauenswürdigen PC.
+Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender, Tasks und Kontakte einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Anschließend [W995 koppeln und synchronisieren](docs/Kopplung.md). Optional bleibt das W995 nach dem Neustart gekoppelt. Die automatische Freigabe erfordert Windows und einen vertrauenswürdigen PC.
 
 ## Wetter im heimischen WLAN
 

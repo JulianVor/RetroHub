@@ -20,6 +20,11 @@ public class AgendaPreview extends RetroHub {
                 {"","","Brötchen und frische Erdbeeren"},
                 {"","","Kaffeebohnen"},
                 {"","","Blumen"}});
+            render("contacts","K","Kontakte",new String[][]{
+                {"0","+49 170 1234567","Anna Beispiel"},
+                {"1","040 123456","Bäckerei Muster"},
+                {"2","carl@example.org","Carl Test"},
+                {"3","","Dora"}});
             render("near","N","Umkreis 100 m (±12 m)",new String[][]{
                 {"0","12 m · Bus","Eißendorfer Pferdeweg (Nord)"},
                 {"1","64 m · Bus","An der Eiche"},

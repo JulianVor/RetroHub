@@ -26,12 +26,13 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.4.0", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.5.0", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Kalender", product("calendar"));
         menu.append("Aufgaben", product("tasks"));
         menu.append("Abfahrten", Departures.icon());
         menu.append("In der Nähe", product("near"));
+        menu.append("Kontakte", product("contacts"));
         menu.addCommand(openOptions);
         parent=menu;
         options=new List("Optionen",List.IMPLICIT);

@@ -20,13 +20,17 @@ from google.auth.transport.requests import AuthorizedSession
 from google_auth_oauthlib.flow import Flow
 from starlette.concurrency import run_in_threadpool
 
-from planner.google import Planner, SCOPES
-from . import device, remember
+from planner.google import CONTACTS, Planner, SCOPES
+from . import contacts, device, remember
 
 LOCAL = "http://127.0.0.1:18767"
 CALLBACK = "/google/callback"
 PAGE = Path(__file__).with_name("connections.html").read_text(encoding="utf8")
-SERVICES = {"calendar": ("Kalender", SCOPES[:2]), "tasks": ("Tasks", SCOPES[2:])}
+SERVICES = {"calendar": ("Kalender", SCOPES[:2]), "tasks": ("Tasks", SCOPES[2:]),
+            "contacts": ("Kontakte", [CONTACTS])}
+CARDS = {"calendar": ("31", "Termine für sieben Tage lesen. Deine Kalender bleiben unverändert.", "Kalender öffnen"),
+         "tasks": ("✓", "Listen und offene Aufgaben ansehen. Abhaken erst nach Bestätigung. Google erteilt dafür Schreibzugriff auf Tasks.", "Listen öffnen"),
+         "contacts": ("@", "Kontakte lesen und auf Wunsch einzeln im Telefonbuch des W995 anlegen. Bei Google bleibt alles unverändert.", "Kontakte öffnen")}
 sessions = {}
 lock = RLock()
 
@@ -148,16 +152,14 @@ def render(session, config, content=""):
     for key, (kind, _) in SERVICES.items():
         link = links.get(key)
         state = ("Aktiv" if link["active"] else "Pausiert") if link else "Nicht verbunden"
-        icon = "31" if key=="calendar" else "✓"
-        description = ("Termine für sieben Tage lesen. Deine Kalender bleiben unverändert." if key=="calendar"
-            else "Listen und offene Aufgaben ansehen. Abhaken erst nach Bestätigung. Google erteilt dafür Schreibzugriff auf Tasks.")
+        icon, description, opening = CARDS[key]
         account = ""
         if link:
             account = f'<b>{escape(link["email"])}</b><p>Verknüpft am {link["linked"]}</p>'
             buttons = form(session,key,"toggle","Deaktivieren" if link["active"] else "Aktivieren",link["uid"],"secondary")
             buttons += form(session,key,"unlink","Trennen",link["uid"],"danger")
             if link["active"]:
-                buttons = form(session,key,"open","Kalender öffnen" if key=="calendar" else "Listen öffnen",link["uid"])+buttons
+                buttons = form(session,key,"open",opening,link["uid"])+buttons
         elif config:
             buttons = form(session,key,"connect","Mit Google verbinden")
         else:
@@ -169,7 +171,7 @@ def render(session, config, content=""):
         target = LOCAL+CALLBACK if session["local"] else escape(os.getenv("RH_ORIGIN","https://deine-domain.example"))+CALLBACK
         dest = "im Benutzerordner unter .retrohub/google.json" if session["local"] else "als Docker-Secret google_client"
         setup = f"""<article id="setup"><h2>Google einmalig einrichten</h2>
-        <p>Aktiviere die Calendar API und die Tasks API im eigenen Google-Projekt. Hinterlege dein Konto als Testnutzer.
+        <p>Aktiviere Calendar API, Tasks API und People API für die gewünschten Dienste im eigenen Google-Projekt. Hinterlege dein Konto als Testnutzer.
         Erstelle einen OAuth-Client vom Typ <b>Webanwendung</b> mit dieser Weiterleitungsadresse.</p>
         <code>{target}</code><p>Speichere die heruntergeladene JSON-Datei {dest}. Lade diese Seite anschließend neu.</p>
         <a href="https://console.cloud.google.com/auth/clients">Google Cloud Console öffnen ↗</a></article>"""
@@ -189,6 +191,13 @@ def read_view(session, config, key, action, value, link):
         creds=Credentials(None,refresh_token=link["refresh"], token_uri=config["token_uri"],
                           client_id=config["client_id"], client_secret=config["client_secret"])
         api=Planner(AuthorizedSession(creds,max_refresh_attempts=0))
+        if key=="contacts":
+            try:
+                rows=contacts.load(api)
+            except Exception as error:
+                return f"<p>{escape(contacts.trouble(error))}</p>"
+            return f"<h2>{len(rows)} Kontakte</h2>"+"".join(
+                f'<div class="row"><b>{escape(p["name"])}</b><small>{escape(next((v[2] for v in p["lines"] if v[0] in "TE"),""))}</small></div>' for p in rows)
         sources=api.sources(SERVICES[key][0])
         view=dict(uid=uid,api=api,sources=sources,choices={})
         session["view"]=view

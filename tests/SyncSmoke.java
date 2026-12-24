@@ -67,6 +67,82 @@ public class SyncSmoke extends RetroHub {
         if(display.getCurrent()!=home) throw new Exception("near home");
     }
 
+    private static void press(Agenda list,int key) { list.keyPressed(key); }
+
+    private static String text(javax.microedition.lcdui.Displayable d) {
+        javax.microedition.lcdui.Form f=(javax.microedition.lcdui.Form)d;
+        String all="";
+        for(int i=0;i<f.size();i++) all+=((javax.microedition.lcdui.StringItem)f.get(i)).getText()+"|";
+        return all;
+    }
+
+    private Agenda moved(PhonePlanner p,Agenda old,int position) throws Exception {
+        javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+        for(int n=0;n<150;n++) {
+            if(display.getCurrent() instanceof Agenda) {
+                Agenda now=(Agenda)display.getCurrent();
+                if(now.offset()+now.selection()==position && !((Boolean)field(p,"busy",null)).booleanValue()) return now;
+            }
+            Thread.sleep(20);
+        }
+        throw new Exception("position "+position);
+    }
+
+    private String wait(String start) throws Exception {
+        javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+        for(int n=0;n<150;n++) {
+            if(display.getCurrent() instanceof javax.microedition.lcdui.Form && text(display.getCurrent()).startsWith(start)) return text(display.getCurrent());
+            Thread.sleep(20);
+        }
+        throw new Exception("expected "+start);
+    }
+
+    /** Scroll, jump by letter, details, save from details and from the list. */
+    private void contacts(DeviceLink link,String host) throws Exception {
+        javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+        javax.microedition.lcdui.Displayable home=new javax.microedition.lcdui.Form("Menü");
+        PhonePlanner p=new PhonePlanner(display);
+        field(p,"link",link);
+        field(p,"base",host);
+        field(p,"expiry",Long.valueOf(Long.MAX_VALUE));
+        System.setProperty("microedition.pim.version","1.0");
+        javax.microedition.lcdui.Command back=(javax.microedition.lcdui.Command)field(p,"back",null);
+        javax.microedition.lcdui.Command store=(javax.microedition.lcdui.Command)field(p,"store",null);
+        p.open(host,PhonePlanner.CONTACTS,home);
+        Agenda list=(Agenda)await(display,Agenda.class);
+        press(list,'2'); list=moved(p,list,20);
+        press(list,'2'); list=moved(p,list,40);
+        press(list,'2'); list=moved(p,list,0);
+        press(list,'3'); press(list,'1'); list=moved(p,list,0);
+        press(list,'6'); list=moved(p,list,60);
+        for(int i=59;i>=55;i--) { press(list,list.getKeyCode(javax.microedition.lcdui.Canvas.UP)); list=moved(p,list,i); }
+        press(list,'9'); list=moved(p,list,80);
+        press(list,list.getKeyCode(javax.microedition.lcdui.Canvas.DOWN)); list=moved(p,list,80);
+        press(list,list.getKeyCode(javax.microedition.lcdui.Canvas.FIRE));
+        if(!wait("Zoë Groß|").equals("Zoë Groß|+49 (0)170 1|040/22|33|z@example.org|Firma|Chefin|Weg 1, Ort|")) throw new Exception("card");
+        javax.microedition.pim.PIM.denied=true;
+        p.commandAction(store,display.getCurrent());
+        wait("Zugriff auf das Telefonbuch wurde nicht");
+        javax.microedition.pim.PIM.denied=false;
+        p.commandAction(back,display.getCurrent());
+        list=moved(p,list,80);
+        p.commandAction(store,list);
+        if(wait("Im Telefon gespeichert: Zoë Groß").indexOf("gepasst: 2 Angaben")<0) throw new Exception("lost");
+        String saved=javax.microedition.pim.PIM.saved.toString();
+        if(!saved.equals("[{100/8=[null, null, Weg 1, Ort, null, null, null], 103/8=z@example.org, 106/0=[Groß, Zoë, null, null, null], 109/0=Firma, 115/16=+491701, 115/8=04022}]"))
+            throw new Exception(saved);
+        p.commandAction(back,display.getCurrent());
+        list=moved(p,list,80);
+        p.commandAction(store,list);
+        wait("Diesen Kontakt hast du");
+        if(javax.microedition.pim.PIM.saved.size()!=1) throw new Exception("twice");
+        p.commandAction(back,display.getCurrent());
+        list=moved(p,list,80);
+        p.commandAction(back,list);
+        Thread.sleep(80);
+        if(display.getCurrent()!=home) throw new Exception("contacts home");
+    }
+
     public void startApp() {
         super.startApp();
         // Off the event thread, because the screens change through it.
@@ -109,6 +185,7 @@ public class SyncSmoke extends RetroHub {
             if(link.send("list "+cal.substring(cal.indexOf('\n')+1).substring(0,24)).indexOf("Termin")==-1)
                 throw new Exception("calendar");
             near(link,host);
+            contacts(link,host);
             if(!link.send("close").equals("OK")) throw new Exception("close");
             System.out.println("SYNC_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }

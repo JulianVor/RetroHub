@@ -15,15 +15,29 @@ from lan_test import create
 
 cp=os.pathsep.join(["build/microemulator-2.0.4.jar","dist/RetroHub.jar","build","build/gps"])
 os.makedirs("build/gps",exist_ok=True)
-stubs=Path("mobile/jsr179")
-fake=Path("tests/location")
-subprocess.run(["javac","--release","8","-d","build/gps",*map(str,fake.rglob("*.java")),
-                *(str(p) for p in stubs.rglob("*.java") if p.name!="LocationProvider.java")],check=True)
+stubs=[*Path("mobile/jsr179").rglob("*.java"),*Path("mobile/jsr75").rglob("*.java")]
+fakes=[*Path("tests/location").rglob("*.java"),*Path("tests/pim").rglob("*.java")]
+subprocess.run(["javac","--release","8","-d","build/gps",*map(str,fakes),
+                *(str(p) for p in stubs if p.name not in [f.name for f in fakes])],check=True)
 subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",cp,"-d","build","tests/SyncSmoke.java"],check=True)
 s=setup()
 s["device"]["key"]=struct.pack(">8H",*range(1,9))
 c.sessions={"test":s}
 demo=Demo()
+# Allowed after the pairing in setup, like a later grant.
+s["links"]["contacts"]=dict(active=True,uid="k")
+s["device"]["allowed"]["contacts"]="k"
+
+
+def person(name,number,**more):
+    return dict(names=[dict(displayName=name,givenName=name)],phoneNumbers=[dict(value=number,type="mobile")],**more)
+
+
+demo.contacts=lambda:[person("%s %02d"%(c,i),"0%d"%i) for c in ("Anna","Bert","Carl","Olga") for i in range(20)]+[dict(
+    names=[dict(displayName="Zoë Groß",givenName="Zoë",familyName="Groß")],
+    phoneNumbers=[dict(value=v,type=t) for v,t in (("+49 (0)170 1","mobile"),("040/22","work"),("33","homeFax"))],
+    emailAddresses=[dict(value="z@example.org",type="work")],organizations=[dict(name="Firma",title="Chefin")],
+    addresses=[dict(type="home",formattedValue="Weg 1, Ort",streetAddress="Weg 1",city="Ort",country="DE")])]
 d.api_for=lambda *_:demo
 c.settings=lambda *_:None
 original=d.operate
@@ -80,11 +94,11 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
                        "org.microemu.app.Headless","SyncSmoke"],
                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
     try:
-        log=proc.communicate(timeout=5)[0]
+        log=proc.communicate(timeout=20)[0]
     except subprocess.TimeoutExpired:
         proc.kill()
         log=proc.communicate()[0]
-    print(log.decode(errors="replace")[-1400:])
+    print(log.decode(errors="replace")[-1400:],"SYNC_OK" if b"SYNC_OK" in log else "SYNC_FAILED")
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
     assert asked==[(53.45877,-9.95655,12)]
     print("Encrypted response sizes",received)

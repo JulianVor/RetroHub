@@ -1,3 +1,9 @@
+# 0.5.0 · Google Kontakte
+
+- Google-Kontakte am W995 durchblättern, per Zifferntaste zum Buchstaben springen und Details ansehen
+- Einzelne Kontakte über die Optionen im Telefonbuch des W995 anlegen
+- Nur lesender Zugriff bei Google, eigene Freigabe im Dashboard
+
 # 0.4.0 · In der Nähe
 
 - Neuer Menüpunkt „In der Nähe“: Haltestellen im Umkreis per GPS finden und alle Abfahrten ansehen

@@ -4,13 +4,14 @@ public final class Agenda extends Canvas {
     private final PhonePlanner owner;
     private final String[][] rows;
     private final String title;
-    private final boolean sources,tasks,daily,near;
+    private final boolean sources,tasks,daily,near,people;
     private final Image icon;
     private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
     private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
     private final int start,total;
     private int index,first;
     private String note;
+    private String letters="";
 
     public Agenda(PhonePlanner owner,String service,String mode,String title,String[][] rows,
                   int start,int total,int selected,String note) {
@@ -25,24 +26,60 @@ public final class Agenda extends Canvas {
         sources=mode.equals("S");
         tasks=service.equals("tasks");
         near=mode.equals("N");
+        people=mode.equals("K");
         icon=RetroHub.product(service);
     }
+
+    /** First position per letter, such as A0B12. */
+    void letters(String value) { letters=value; }
+
+    /** Keys 2 to 9 step through their letters like in the phone book, 1 through the rest. */
+    private void jump(int key) {
+        String[] groups={"#","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ"};
+        String group=groups[key-KEY_NUM1];
+        int target=-1,best=99,now=-1;
+        for(int pass=0;pass<2;pass++) for(int i=0;i<letters.length();) {
+            int step=group.indexOf(letters.charAt(i++)), at=0;
+            while(i<letters.length() && Character.isDigit(letters.charAt(i))) at=at*10+letters.charAt(i++)-'0';
+            int end=i<letters.length()?next(i):total;
+            if(pass==0) { if(at<=start+index && start+index<end) now=step; }
+            else if(step>=0) {
+                int wait=(step-now-1+group.length())%group.length();
+                if(wait<best) { best=wait; target=at; }
+            }
+        }
+        if(target>=0) go(target);
+    }
+
+    private int next(int i) {
+        int at=0;
+        for(i++;i<letters.length() && Character.isDigit(letters.charAt(i));i++) at=at*10+letters.charAt(i)-'0';
+        return at;
+    }
+
+    private void go(int absolute) {
+        note=null;
+        int next=absolute-start;
+        if(next<0 || next>=rows.length) owner.move(absolute);
+        else { index=next; repaint(); }
+    }
+
+    int offset() { return start; }
 
     int selection() { return index; }
 
     protected void keyPressed(int key) {
+        if(people && key>=KEY_NUM1 && key<=KEY_NUM9) { jump(key); return; }
         int action=getGameAction(key);
-        if(key==KEY_POUND && !tasks && !daily && !near) { owner.month(0,0); return; }
+        if(key==KEY_POUND && !tasks && !daily && !near && !people) { owner.month(0,0); return; }
         if(key==KEY_NUM0) { if(!daily) owner.reload(); return; }
-        if(action==LEFT && !sources && !near) { owner.sources(); return; }
+        if(action==LEFT && !sources && !near && !people) { owner.sources(); return; }
         if(rows.length==0) return;
         if(action==FIRE || action==RIGHT) { owner.choose(index); return; }
         if(action!=DOWN && action!=UP) return;
         int next=index+(action==UP?-1:1);
         if(start+next<0 || start+next>=total) return;
-        note=null;
-        if(next<0 || next>=rows.length) owner.move(start+next);
-        else { index=next; repaint(); }
+        go(start+next);
     }
 
     protected void keyRepeated(int key) {
@@ -79,7 +116,7 @@ public final class Agenda extends Canvas {
         first=Math.min(first,index);
         first=Math.max(first,index-visible+1);
         if(rows.length==0)
-            label(g,normal,sources?"Keine Listen verfügbar":tasks?"Alles erledigt":"Keine Termine in 7 Tagen",10,top+18,w-20,0xd1e8ff);
+            label(g,normal,sources?"Keine Listen verfügbar":people?"Keine Kontakte gefunden":tasks?"Alles erledigt":"Keine Termine in 7 Tagen",10,top+18,w-20,0xd1e8ff);
         for(int i=first;i<rows.length && i<first+visible;i++) {
             int y=top+(i-first)*height;
             boolean focus=i==index;
@@ -107,6 +144,7 @@ public final class Agenda extends Canvas {
         String hint=rows.length==0?"0  Neu laden":sources?"OK  Auswählen":tasks?"OK  Aufgabe öffnen":"OK  Termin öffnen";
         if(tasks && rows.length>0) hint=sources?"Liste auswählen":"Aufgabe auswählen";
         if(!tasks && !daily) hint=sources?"OK  Öffnen    #  Monat":"0  Neu laden";
+        if(people && rows.length>0) hint="OK  Details    2-9  Buchstabe";
         if(near) hint="OK  Abfahrten    0  Neu suchen";
         label(g,normal,note==null?hint:note,8,bottom+3,w-16,note==null?0xaedaff:0x7affbb);
     }

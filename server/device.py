@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import remember, transit, weather
+from . import contacts, remember, transit, weather
 import time
 from html import escape
 
@@ -20,6 +20,8 @@ from starlette.concurrency import run_in_threadpool
 
 from planner.google import Planner
 
+LABELS = {"calendar": ("Kalender", "Termine lesen"), "tasks": ("Tasks", "Aufgaben lesen und abhaken"),
+          "contacts": ("Kontakte", "Kontakte lesen")}
 AAD = b"RetroHub W995 /v1/sync 1"
 PAGE = 6
 
@@ -43,7 +45,7 @@ def change(session, action, fields):
     elif action == "grant" and dev and dev["verified"]:
         key = fields.get("target")
         link = session.get("links", {}).get(key)
-        if (key not in ("calendar", "tasks") or not link or not link["active"]
+        if (key not in LABELS or not link or not link["active"]
                 or key in dev["allowed"] or fields.get("uid") != link["uid"]
                 or not dev.get("grant_id") or fields.get("device_id") != dev["grant_id"]):
             session["notice"] = "Freigabe nicht mehr gültig. Bitte neu laden."
@@ -87,6 +89,8 @@ def drop(session, service):
         remember.save(session, dict(dev, allowed=allowed))
     dev["allowed"] = allowed
     dev.get("previews", {}).pop(service, None)
+    if service=="contacts":
+        dev.pop("people", None)
 
 
 def panel(session):
@@ -99,7 +103,7 @@ def panel(session):
         html+='<p>Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf Wetter, Abfahrten und die jetzt aktiven Google-Dienste, einschließlich Abhaken bei Tasks. Google-Dienste lassen sich auch später freigeben.</p>'
         html+=button("pair","W995 koppeln")
     else:
-        names=", ".join("Kalender" if k=="calendar" else "Tasks" for k in dev["allowed"])
+        names=", ".join(LABELS[k][0] for k in dev["allowed"])
         html+="<p>Freigabe für "+escape(names or "Wetter und Abfahrten ohne Google")+"</p>"
         if dev.get("remembered"):
             html+='<p>Verbunden · automatisch nach Neustart. Bei Verlust sofort widerrufen.</p>'
@@ -113,18 +117,17 @@ def panel(session):
                 html+='<details><summary>40 Ziffern manuell eingeben</summary><code>'+digits+'</code></details>'
             guard=("Windows schützt Schlüssel und Google-Zugänge. Dieser Browser bleibt angemeldet." if session["local"]
                    else "Der Server speichert den Schlüssel verschlüsselt.")
-            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label><input type="checkbox" name="remember" value="yes"> Dauerhaft verbinden (ab 0.2.4). Jeder mit entsperrtem Handy kann zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel. '+guard+'</label>')
+            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label><input type="checkbox" name="remember" value="yes"> Dauerhaft verbinden (ab 0.2.4). Jeder mit entsperrtem Handy kann auf die freigegebenen Dienste zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel. '+guard+'</label>')
         if dev["verified"]:
             if "grant_id" not in dev:
                 dev["grant_id"] = secrets.token_hex(16)
-            for key, label in (("calendar","Kalender"), ("tasks","Tasks")):
+            for key, (label, access) in LABELS.items():
                 if key in dev["allowed"]:
                     continue
                 link = session.get("links", {}).get(key)
                 if not link or not link["active"]:
                     html += f"<p>Google {label} oben verbinden und anschließend hier freigeben.</p>"
                     continue
-                access = "Termine lesen" if key=="calendar" else "Aufgaben lesen und abhaken"
                 html += f'<p>{escape(link["email"])} · {access}</p>'
                 html += button("grant", label+" für W995 freigeben",
                     f'<input type="hidden" name="target" value="{key}">'
@@ -251,6 +254,15 @@ def warm(session, dev, config):
     return "OK"
 
 
+def locked(session, dev, service):
+    link=session.get("links",{}).get(service)
+    if not link or not link["active"]:
+        return "E\tAm PC Google-Dienst verbinden und für W995 freigeben."
+    if dev["allowed"].get(service)!=link["uid"]:
+        return "E\tAm PC unter Gerätefreigabe für W995 freigeben."
+    return None
+
+
 def operate(session,dev,command,config):
     if command=="pair" and not dev["verified"]:
         dev["proof"]="%06d"%secrets.randbelow(1000000)
@@ -285,6 +297,9 @@ def operate(session,dev,command,config):
         found=dev.get("near",[])
         i=int(command[5:])
         return transit.compose([found[i]],True,30) if i<len(found) else "E\tBitte Haltestellen neu suchen."
+    if re.fullmatch("contacts( new)?|(people|person) [0-9]{1,5}",command):
+        link=session.get("links",{}).get("contacts")
+        return locked(session,dev,"contacts") or contacts.command(dev,command,link["uid"],lambda:api_for(config,link))
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]
@@ -294,10 +309,9 @@ def operate(session,dev,command,config):
     service="calendar" if command.startswith("month ") else (
         command if command in ("calendar","tasks") else dev.get("service"))
     link=session.get("links",{}).get(service)
-    if not link or not link["active"]:
-        return "E\tAm PC Google-Dienst verbinden und für W995 freigeben."
-    if dev["allowed"].get(service)!=link["uid"]:
-        return "E\tAm PC unter Gerätefreigabe für W995 freigeben."
+    error=locked(session,dev,service)
+    if error:
+        return error
     # Only the first opening may consume a preview. Explicit refreshes and edits bypass it.
     if command==service or command.startswith(("month ","done ","list ")):
         job=dev.get("previews",{}).pop(service,None)
