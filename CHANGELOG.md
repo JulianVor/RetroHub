@@ -1,3 +1,9 @@
+# 0.5.1 · In der Nähe überarbeitet
+
+- „In der Nähe“ steht jetzt bei den Abfahrten in den Optionen statt im Hauptmenü
+- Die Ortung zeigt laufend an, was das GPS gerade macht, und nennt bei Fehlern die Ursache
+- Ein höchstens zwei Minuten alter Standort wird sofort verwendet
+
 # 0.5.0 · Google Kontakte
 
 - Google-Kontakte am W995 durchblättern, per Zifferntaste zum Buchstaben springen und Details ansehen

@@ -42,13 +42,19 @@ public class SyncSmoke extends RetroHub {
         javax.microedition.lcdui.Command back=(javax.microedition.lcdui.Command)field(p,"back",null);
         System.setProperty("microedition.location.version","1.0");
         javax.microedition.location.LocationProvider.blocked=true;
-        p.open(host,PhonePlanner.NEAR,home);
-        Thread.sleep(80);
+        javax.microedition.lcdui.Command nearby=(javax.microedition.lcdui.Command)field(p,"nearby",null);
+        p.open(host,PhonePlanner.BUS,home);
+        Departures own=(Departures)await(display,Departures.class);
+        p.commandAction(nearby,own);
+        wait("GPS läuft");
+        wait("Suche Standort, Satelliten: 7");
         p.commandAction(back,display.getCurrent());
         Thread.sleep(80);
-        if(display.getCurrent()!=home) throw new Exception("near cancel");
+        if(display.getCurrent()!=own) throw new Exception("near cancel");
+        for(int n=0;n<100 && javax.microedition.location.LocationProvider.active;n++) Thread.sleep(20);
+        if(javax.microedition.location.LocationProvider.active) throw new Exception("GPS still on");
         javax.microedition.location.LocationProvider.blocked=false;
-        p.open(host,PhonePlanner.NEAR,home);
+        p.commandAction(nearby,own);
         Agenda list=(Agenda)await(display,Agenda.class);
         list.keyPressed(list.getKeyCode(javax.microedition.lcdui.Canvas.LEFT));
         list.keyPressed(javax.microedition.lcdui.Canvas.KEY_POUND);
@@ -64,7 +70,13 @@ public class SyncSmoke extends RetroHub {
         if(display.getCurrent()!=list || list.selection()!=1) throw new Exception("near list");
         p.commandAction(back,list);
         Thread.sleep(80);
-        if(display.getCurrent()!=home) throw new Exception("near home");
+        if(display.getCurrent()!=own) throw new Exception("near home");
+        p.commandAction((javax.microedition.lcdui.Command)field(p,"reload",null),own);
+        for(int n=0;n<100 && display.getCurrent()==own;n++) Thread.sleep(20);
+        if(!"bus".equals(field(p,"command",null)) || !(display.getCurrent() instanceof Departures)) throw new Exception("own reload");
+        p.commandAction(back,display.getCurrent());
+        Thread.sleep(80);
+        if(display.getCurrent()!=home) throw new Exception("menu");
     }
 
     private static void press(Agenda list,int key) { list.keyPressed(key); }

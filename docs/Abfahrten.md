@@ -12,10 +12,10 @@ Die Linienauswahl entsteht aus den aktuellen Fahrten und dem nächsten Werktag a
 
 ## In der Nähe
 
-Der Menüpunkt „In der Nähe“ bestimmt am W995 per GPS den Standort und listet die Haltestellen im Umkreis. OK zeigt alle Linien und Richtungen einer Haltestelle, Zurück führt zur Liste. Taste 0 sucht neu.
+Am W995 „Abfahrten“ öffnen und in den Optionen „In der Nähe“ wählen. Die App bestimmt per GPS den Standort und listet die Haltestellen im Umkreis. OK zeigt alle Linien und Richtungen einer Haltestelle, Zurück führt zur Liste und von dort zu den gespeicherten Haltestellen. Taste 0 sucht neu.
 
 - Den Umkreis legt das Dashboard unter Abfahrten fest: 50 bis 1000 m, anfangs 100 m. Entfernungen sind Luftlinie.
-- Das Telefon fragt nach der Erlaubnis für den Standort. Die erste Ortung kann bis zu zwei Minuten dauern, in Gebäuden klappt sie oft nicht.
+- Das Telefon fragt nach der Erlaubnis für den Standort. Während der Ortung stehen Zustand, Sekunden und, falls das Telefon sie meldet, die sichtbaren Satelliten auf dem Bildschirm. Nach drei Minuten bricht die Suche ab. In Gebäuden klappt sie oft nicht. Ein höchstens zwei Minuten alter Standort gilt sofort.
 - Ist GPS ungenauer als der Umkreis, fehlen eventuell Haltestellen. Die App zeigt die Genauigkeit an.
 - Der Standort geht verschlüsselt an den Server und wird dort nicht gespeichert. Transitous oder hvv erhalten ihn auf etwa 100 m gerundet. Die gefundenen Haltestellen bleiben nur im Arbeitsspeicher.
 
