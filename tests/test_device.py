@@ -72,6 +72,36 @@ def test_private_sync(monkeypatch):
     assert "device" not in s
 
 
+def test_agenda(monkeypatch):
+    class AgendaDemo(Demo):
+        def sources(self,kind):
+            return [Source(kind,"a","A",kind=="Kalender"),Source(kind,"b","B")]
+
+        def load(self,src):
+            if src.kind=="Kalender":
+                return [Entry("Termin","Heute")]
+            return [Entry("Aufgabe "+str(i),"Ohne Datum",str(i),"etag") for i in range(32)]
+
+    s=setup()
+    dev=s["device"]
+    dev["verified"]=True
+    demo=AgendaDemo()
+    monkeypatch.setattr(d,"api_for",lambda *_:demo)
+    def call(command):
+        return d.operate(s,dev,command,None)
+    assert call("open calendar").startswith("C\t0\t1\tA")
+    assert call("sources").startswith("S")
+    lists=call("open tasks")
+    first=call("list "+lists.splitlines()[2].split("\t")[0])
+    assert len(first.splitlines())==25 and "Ohne Datum" not in first
+    second=call("window 21")
+    ref=second.splitlines()[4].split("\t")[0]
+    updated=call("done "+ref)
+    assert updated.startswith("T\t21\t31\tB") and "Aufgabe 24" not in updated
+    assert demo.writes==[("b","24")]
+    assert call("open tasks").startswith("T\t0\t32\tB")
+
+
 def test_pair_limits():
     s=setup()
     s["device"]["proof"]="123456"

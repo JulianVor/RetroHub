@@ -1,3 +1,20 @@
+# 0.2.7 · Kalender und Aufgaben
+
+- Direkt zur Agenda und zur zuletzt verwendeten Liste, automatisches Nachladen und Rückkehr nach dem Abhaken
+- Google-Symbole im Handy-Menü und in den Ansichten. Quellen [Kalender](https://www.gstatic.com/images/branding/product/1x/calendar_2020q4_24dp.png) und [Tasks](https://www.gstatic.com/images/branding/product/1x/tasks_24dp.png)
+- Der Server unterstützt auch die bisherige JAR.
+
+# 0.2.6 · Kameraaufnahme
+
+- Standardaufnahme und gemeldete MMAPI-Formate, zusätzlicher Fotomodus
+- Prüfung der Bildabmessungen vor dem Dekodieren und reduzierte Graustufenauflösung bei VGA
+- K2 zeigt Kamerameldung und angebotene Formate
+
+# 0.2.5 · QR-Scanner
+
+- Alternative Aufnahmeformate, Kontrastauswertung und gespiegelte Bilder
+- Fehlercodes K1 bis K5 und Emulatorprüfung mit synthetischen JPEG-Bildern
+
 # 0.2.4 · W995 dauerhaft koppeln
 
 - Lokaler QR-Code und manuelle Eingabe, Freigabe per Prüfzahl

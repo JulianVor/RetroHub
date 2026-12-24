@@ -43,13 +43,13 @@ with zipfile.ZipFile(zx) as src:
             src.extract(name,sources.name)
 library,license_text=bc.prepare(sources.name)
 run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-encoding","UTF-8","-bootclasspath",
-    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Qr.java",*library)
+    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/Agenda.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Snapshot.java","mobile/Qr.java",*library)
 run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre.jar",
     "-libraryjars",os.pathsep.join(apis),"-microedition","-dontshrink","-dontoptimize",
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.2.4
+MIDlet-Version: 0.2.7
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1
@@ -62,6 +62,8 @@ with zipfile.ZipFile("build/pre.jar") as src, zipfile.ZipFile(jar,"w") as out:
     out.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"),(attrs+"\n").replace("\n","\r\n"))
     out.writestr(zipfile.ZipInfo("BC-LICENSE.txt"),license_text,zipfile.ZIP_DEFLATED)
     out.writestr(zipfile.ZipInfo("ZXING-LICENSE.txt"),b"ZXing 1.7 - Copyright ZXing authors\n"+apache.read_bytes(),zipfile.ZIP_DEFLATED)
+    for icon in ("calendar.png","tasks.png"):
+        out.writestr(zipfile.ZipInfo("icons/"+icon),Path("mobile",icon).read_bytes())
     for name in sorted(src.namelist()):
         if name.endswith(".class"):
             data = src.read(name)

@@ -9,7 +9,9 @@ final class Scan extends Canvas implements CommandListener,Runnable {
     private VideoControl video;
     private boolean ready,stopped;
 
-    Scan(PhonePlanner owner) {
+    private final boolean photo;
+    Scan(PhonePlanner owner,boolean photo) {
+        this.photo=photo;
         this.owner=owner;
         addCommand(new Command("Zurück",Command.BACK,1));
         setCommandListener(this);
@@ -27,7 +29,7 @@ final class Scan extends Canvas implements CommandListener,Runnable {
     }
 
     public synchronized void commandAction(Command c,Displayable d) {
-        if(c!=shoot) { stop(); owner.scanned(null,false); }
+        if(c!=shoot) { stop(); owner.scanned(null,null); }
         else if(ready && !stopped) {
             ready=false;
             removeCommand(shoot);
@@ -43,9 +45,10 @@ final class Scan extends Canvas implements CommandListener,Runnable {
     }
 
     public void run() {
+        String phase="K1 · Kamerastart";
         try {
             if(player==null) {
-                Player p=Manager.createPlayer("capture://video");
+                Player p=Manager.createPlayer(photo?"capture://image":"capture://video");
                 synchronized(this) {
                     if(stopped) { p.close(); return; }
                     player=p;
@@ -63,16 +66,47 @@ final class Scan extends Canvas implements CommandListener,Runnable {
                 }
                 return;
             }
-            byte[] data=video.getSnapshot("encoding=jpeg&width=320&height=240");
-            player.close();
-            if(data.length>100000) throw new IllegalArgumentException();
-            finish(Qr.read(data));
-        } catch(Throwable ex) { finish(null); }
+            phase="K2 · Aufnahmeformat";
+            String formats=System.getProperty("video.snapshot.encodings");
+            byte[] data;
+            try {
+                data=Snapshot.take(video,formats);
+            } catch(MediaException ex) {
+                String info=formats==null?"keine Formate":formats.substring(0,Math.min(96,formats.length()));
+                finish(null,(photo?"K2 Foto":"K2 Video")+" · "+ex.getMessage()+"\n"+info);
+                return;
+            }
+            synchronized(this) {
+                if(stopped) return;
+                player.close();
+                player=null;
+                video=null;
+            }
+            phase="K3 · Bildformat";
+            Image image=Qr.image(data);
+            data=null;
+            String size=image.getWidth()+"x"+image.getHeight();
+            phase="K4 · QR "+size;
+            try {
+                finish(Qr.decode(image),null);
+            } catch(com.google.zxing.ReaderException ex) {
+                finish(null,phase+" · Nicht lesbar. Code am PC vergrößern. Weißen Rand ganz im Bild lassen.");
+            } catch(IllegalArgumentException ex) {
+                finish(null,"K5 · Kein gültiger RetroHub-Code.");
+            }
+        } catch(SecurityException ex) {
+            finish(null,phase+" · Kamerazugriff erlauben.");
+        } catch(OutOfMemoryError ex) {
+            finish(null,phase+" · Zu wenig Speicher. App neu starten.");
+        } catch(Throwable ex) {
+            String name=ex.getClass().getName();
+            finish(null,phase+" · "+name.substring(name.lastIndexOf('.')+1));
+        }
     }
 
-    private synchronized void finish(String value) {
+    private synchronized void finish(String value,String error) {
         if(stopped) return;
         stop();
-        owner.scanned(value,true);
+        owner.scanned(value,error);
     }
 }

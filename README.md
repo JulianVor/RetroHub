@@ -1,4 +1,4 @@
-# RetroHub 0.2.4
+# RetroHub 0.2.7
 
 ## Kalender und Google Tasks
 

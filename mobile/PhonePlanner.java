@@ -10,11 +10,14 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private DeviceLink link;
     private String base,service,command,mode,title;
     private boolean busy;
-    private int page,selected;
+    private int selected,target;
+    private final Command calendars=new Command("Kalender",Command.SCREEN,1);
+    private final Command lists=new Command("Listen",Command.SCREEN,1);
+    private final Command reload=new Command("Neu laden",Command.SCREEN,2);
     private TextBox code;
     private StringBuffer digits;
     private final Command next=new Command("Weiter",Command.OK,1);
-    private List list;
+    private Agenda list;
     private String[][] rows;
     private long expiry;
 
@@ -32,7 +35,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private void message(String text) {
         Form f=new Form("Privater Planer");
         f.append(text);
-        if(link!=null) f.addCommand(close);
+        if(link!=null && service==null) f.addCommand(close);
         show(f);
     }
 
@@ -52,6 +55,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         if(busy) return false;
         if(!host.equals(base) || System.currentTimeMillis()>=expiry) clear();
         base=host;
+        service=null;
         list=null;
         rows=null;
         if(link==null) {
@@ -60,13 +64,13 @@ public final class PhonePlanner implements CommandListener,Runnable {
                 if(link!=null) expiry=Long.MAX_VALUE;
             } catch(Exception ex) { message("Speicherfehler."); return true; }
         }
-        if(link==null) options(false);
+        if(link==null) options();
         else if(proof!=null) showProof();
         else if(choice==3) {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else {
             service=choice==1 ? "calendar" : "tasks";
-            fetch(service);
+            reload();
         }
         return true;
     }
@@ -76,19 +80,27 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private Scan scan;
     private String proof;
 
-    private void options(boolean failed) {
-        methods=new List(failed?"Scan fehlgeschlagen":"W995 koppeln",List.IMPLICIT);
+    private void options() {
+        methods=new List("W995 koppeln",List.IMPLICIT);
         methods.append("QR scannen",null);
+        methods.append("QR im Fotomodus",null);
         methods.append("Ziffern eingeben",null);
         show(methods);
     }
 
-    void scanned(final String value,final boolean tried) {
+    private void scanError(String detail) {
+        Alert a=new Alert("QR-Scan",detail,null,AlertType.WARNING);
+        a.setTimeout(Alert.FOREVER);
+        display.setCurrent(a,methods);
+    }
+
+    void scanned(final String value,final String error) {
         display.callSerially(new Runnable() {
             public void run() {
                 if(scan==null) return;
                 scan=null;
-                if(value==null) options(tried);
+                if(error!=null) scanError(error);
+                else if(value==null) options();
                 else connect(value);
             }
         });
@@ -101,7 +113,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
             code=null;
             expiry=System.currentTimeMillis()+1800000L;
             fetch("pair");
-        } catch(Exception ex) { clear(); options(true); }
+        } catch(Exception ex) { clear(); scanError("K5 · Schlüssel ungültig oder Gerätespeicher nicht verfügbar."); }
     }
 
     private void showProof() {
@@ -113,12 +125,12 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     private void method() {
-        if(methods.getSelectedIndex()==0) {
+        if(methods.getSelectedIndex()<2) {
             try {
-                scan=new Scan(this);
+                scan=new Scan(this,methods.getSelectedIndex()==1);
                 display.setCurrent(scan);
                 new Thread(scan).start();
-            } catch(Throwable ex) { scan=null; options(true); }
+            } catch(Throwable ex) { scan=null; scanError("K1 · Kamera nicht verfügbar."); }
         } else {
             digits=new StringBuffer(40);
             code=new TextBox("Block 1/8 · 5 Ziffern","",5,TextField.NUMERIC|TextField.PASSWORD);
@@ -131,7 +143,12 @@ public final class PhonePlanner implements CommandListener,Runnable {
         busy=true;
         command=cmd;
         Form f=new Form("RetroHub");
-        f.append("Verschlüsselte Anfrage …");
+        if(cmd.startsWith("window ") && list!=null) {
+            new Thread(this).start();
+            return;
+        }
+        f.append(cmd.startsWith("done ")?"Aufgabe wird abgehakt …":service==null?"Verbindung …":
+                 service.equals("tasks")?"Lade Aufgaben …":"Lade Kalender …");
         f.setCommandListener(this);
         display.setCurrent(f);
         new Thread(this).start();
@@ -141,6 +158,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         if(busy) return;
         if(c==back) {
             if(d==code) { code.setString(""); code=null; digits=null; }
+            if(d==list && !mode.equals("S")) { sources(); return; }
             if(d!=list && list!=null) display.setCurrent(list);
             else { list=null; rows=null; display.setCurrent(home); }
             return;
@@ -174,23 +192,41 @@ public final class PhonePlanner implements CommandListener,Runnable {
             message("Sitzung abgelaufen. Neu koppeln.");
         } else if(c==close) fetch("close");
         else if(c==finish) fetch("done "+rows[selected][0]);
-        else if(d==list) {
-            int i=list.getSelectedIndex();
-            if(i<0) return;
-            if(i>=rows.length) {
-                fetch("page "+(list.getString(i).startsWith("+") ? page+1 : page-1));
-            } else if(mode.equals("S")) fetch("list "+rows[i][0]);
-            else {
-                selected=i;
-                Form card=new Form(mode.equals("T") ? "Aufgabe" : "Termin");
-                card.append(title+"\n"+rows[i][1]+"\n\n"+rows[i][2]);
-                if(mode.equals("T")) {
-                    card.append("\n\nBei Google als erledigt markieren?");
-                    card.addCommand(finish);
-                }
-                show(card);
-            }
+        else if(c==calendars || c==lists) sources();
+        else if(c==reload) reload();
+    }
+
+    void reload() {
+        if(!busy) fetch("open "+service);
+    }
+
+    void sources() {
+        if(!busy) fetch("sources");
+    }
+
+    void move(int absolute) {
+        if(busy) return;
+        int offset=Math.max(0,absolute-3);
+        target=absolute-offset;
+        fetch("window "+offset);
+    }
+
+    void choose(int i) {
+        if(busy || rows==null || i>=rows.length) return;
+        if(mode.equals("S")) { fetch("list "+rows[i][0]); return; }
+        selected=i;
+        boolean task=mode.equals("T");
+        Form card=new Form(task?"Aufgabe":"Termin");
+        StringItem name=new StringItem(null,rows[i][2]);
+        name.setFont(Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_MEDIUM));
+        card.append(name);
+        if(rows[i][1].length()>0) card.append("\n"+(task?"Fällig ":"")+rows[i][1]);
+        card.append("\n"+title);
+        if(task) {
+            card.append("\n\nBei Google abhaken?");
+            card.addCommand(finish);
         }
+        show(card);
     }
 
     private static String[] split(String text,char delimiter) {
@@ -233,20 +269,16 @@ public final class PhonePlanner implements CommandListener,Runnable {
             String[] lines=split(text,'\n');
             String[] header=split(lines[0],'\t');
             mode=header[0];
-            page=Integer.parseInt(header[1]);
+            int start=Integer.parseInt(header[1]);
+            int total=Integer.parseInt(header[2]);
             title=header[3];
-            if(lines.length==1) { message("Keine Einträge · "+title); return; }
             rows=new String[lines.length-1][];
-            list=new List(title,List.IMPLICIT);
-            list.setFitPolicy(Choice.TEXT_WRAP_ON);
-            for(int i=0;i<rows.length;i++) {
-                String[] row=split(lines[i+1],'\t');
-                rows[i]=row;
-                list.append(row.length==2 ? row[1] : row[1]+" · "+row[2],null);
-            }
-            if(header[2].equals("1")) list.append("+ Weitere",null);
-            if(page>0) list.append("- Vorige",null);
-            list.addCommand(close);
+            for(int i=0;i<rows.length;i++) rows[i]=split(lines[i+1],'\t');
+            boolean done=command.startsWith("done ");
+            int cursor=done?selected:command.startsWith("window ")?target:0;
+            list=new Agenda(this,service,mode,title,rows,start,total,cursor,done?"Bei Google abgehakt":null);
+            if(!mode.equals("S")) list.addCommand(service.equals("tasks")?lists:calendars);
+            list.addCommand(reload);
             show(list);
         }
     }

@@ -35,6 +35,23 @@ def change(session, action, fields):
             allowed={k:v["uid"] for k,v in session.get("links",{}).items() if v["active"]})
     elif action == "revoke":
         remember.revoke(session)
+    elif action == "grant" and dev and dev["verified"]:
+        key = fields.get("target")
+        link = session.get("links", {}).get(key)
+        if (key not in ("calendar", "tasks") or not link or not link["active"]
+                or key in dev["allowed"] or fields.get("uid") != link["uid"]
+                or not dev.get("grant_id") or fields.get("device_id") != dev["grant_id"]):
+            session["notice"] = "Freigabe nicht mehr gültig. Bitte neu laden."
+            return
+        allowed = dict(dev["allowed"], **{key: link["uid"]})
+        if dev.get("remembered"):
+            try:
+                remember.save(session, dict(dev, allowed=allowed))
+            except Exception:
+                session["notice"] = "Freigabe nicht gespeichert. Windows-Speicher prüfen."
+                return
+        dev["allowed"] = allowed
+        session["notice"] = "Dienst auf dem W995 freigegeben."
     elif action == "verify" and dev and dev.get("proof") and not dev["verified"]:
         dev["attempts"] += 1
         if secrets.compare_digest(dev["proof"].encode(), fields.get("proof","").encode()):
@@ -80,6 +97,22 @@ def panel(session):
                 html+='<p>Am W995 „W995 koppeln“ und „QR scannen“ wählen. Fünf Minuten gültig. Code geheim halten.</p>'+qr
                 html+='<details><summary>40 Ziffern manuell eingeben</summary><code>'+digits+'</code></details>'
             html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label><input type="checkbox" name="remember" value="yes"> Dauerhaft verbinden (ab 0.2.4). Jeder mit entsperrtem Handy kann zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel, Windows schützt Schlüssel und Google-Zugänge. Dieser Browser bleibt angemeldet.</label>')
+        if dev["verified"]:
+            if "grant_id" not in dev:
+                dev["grant_id"] = secrets.token_hex(16)
+            for key, label in (("calendar","Kalender"), ("tasks","Tasks")):
+                if key in dev["allowed"]:
+                    continue
+                link = session.get("links", {}).get(key)
+                if not link or not link["active"]:
+                    html += f"<p>Google {label} oben verbinden und anschließend hier freigeben.</p>"
+                    continue
+                access = "Termine lesen" if key=="calendar" else "Aufgaben lesen und abhaken"
+                html += f'<p>{escape(link["email"])} · {access}</p>'
+                html += button("grant", label+" für W995 freigeben",
+                    f'<input type="hidden" name="target" value="{key}">'
+                    f'<input type="hidden" name="uid" value="{link["uid"]}">'
+                    f'<input type="hidden" name="device_id" value="{dev["grant_id"]}">')
         html+=button("revoke","Sitzung widerrufen")
     return html+"</article>"
 
@@ -92,6 +125,36 @@ def api_for(config, link):
 
 def clean(text):
     return " ".join(text.split())[:150]
+
+
+def load_source(dev, source):
+    rows = dev["api"].load(source)
+    dev.setdefault("last", {})[dev["service"]] = source.id
+    dev.update(source=source, rows=rows, name=source.name,
+               mode="T" if dev["service"]=="tasks" else "C")
+
+
+def window(dev, start):
+    rows = dev["rows"]
+    if start < 0 or (start and start >= len(rows)):
+        raise ValueError()
+    lines = [f'{dev["mode"]}\t{start}\t{len(rows)}\t{clean(dev["name"])}']
+    size = len(lines[0].encode())
+    refs = {}
+    for item in rows[start:start+24]:
+        ref = secrets.token_hex(12)
+        if dev["mode"]=="S":
+            line = ref+"\t"+clean(item.name)
+        else:
+            when = "" if dev["mode"]=="T" and item.when=="Ohne Datum" else clean(item.when)
+            line = ref+"\t"+when+"\t"+clean(item.title)
+        size += len(line.encode())+1
+        if size > 4550:
+            break
+        refs[ref] = item
+        lines.append(line)
+    dev.update(refs=refs, issued=time.monotonic(), offset=start)
+    return "\n".join(lines)
 
 
 def page(dev, number):
@@ -123,30 +186,59 @@ def operate(session,dev,command,config):
     if command=="close":
         remember.revoke(session)
         return "OK"
+    direct=command in ("open calendar","open tasks")
+    if direct:
+        command=command[5:]
     service=command if command in ("calendar","tasks") else dev.get("service")
-    link=session["links"].get(service)
-    if not link or not link["active"] or dev["allowed"].get(service)!=link["uid"]:
-        return "E\tDienst im Dashboard verbinden und neu koppeln."
+    link=session.get("links",{}).get(service)
+    if not link or not link["active"]:
+        return "E\tAm PC Google-Dienst verbinden und für W995 freigeben."
+    if dev["allowed"].get(service)!=link["uid"]:
+        return "E\tAm PC unter Gerätefreigabe für W995 freigeben."
     if command==service:
         kind="Tasks" if service=="tasks" else "Kalender"
         dev.pop("mode",None)
         api=api_for(config,link)
         dev.update(service=service,api=api,rows=api.sources(kind),name=kind,mode="S")
+        dev["modern"]=direct
+        if direct:
+            sources=dev["rows"]
+            last=dev.get("last",{}).get(service)
+            choice=next((x for x in sources if x.id==last),None)
+            if choice is None and not last and service=="calendar":
+                choice=next((x for x in sources if x.primary),None)
+            if choice is None and len(sources)==1:
+                choice=sources[0]
+            dev["sources"]=sources
+            dev["name"]="Listen" if service=="tasks" else "Kalender"
+            if choice:
+                load_source(dev,choice)
+            return window(dev,0)
         return page(dev,0)
+    if command=="sources" and dev.get("modern"):
+        dev.update(rows=dev["sources"],mode="S",name="Listen" if service=="tasks" else "Kalender")
+        return window(dev,0)
     action,arg=command.split(" ",1)
     if time.monotonic()-dev["issued"]>180:
         return "E\tAnsicht abgelaufen. Bitte neu öffnen."
+    if dev.get("modern") and action=="window":
+        return window(dev,int(arg))
     if action=="page":
         return page(dev,int(arg))
     item=dev["refs"][arg]
     if action=="list" and dev["mode"]=="S":
-        dev.update(source=item,rows=dev["api"].load(item),name=item.name,
-                   mode="T" if service=="tasks" else "C")
+        load_source(dev,item)
+        if dev.get("modern"):
+            return window(dev,0)
         return page(dev,0)
     if action=="done" and service=="tasks" and dev["mode"]=="T":
         dev["refs"].clear()
         dev.pop("mode")
         dev["api"].complete(dev["source"],item)
+        if dev.get("modern"):
+            dev["rows"].remove(item)
+            dev["mode"]="T"
+            return window(dev,min(dev["offset"],max(0,len(dev["rows"])-1)))
         return "OK"
     raise ValueError()
 

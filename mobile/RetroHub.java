@@ -20,10 +20,10 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.2.4", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.2.7", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
-        menu.append("Kalender", icon(0x3461b5));
-        menu.append("Aufgaben", icon(0x138357));
+        menu.append("Kalender", product("calendar"));
+        menu.append("Aufgaben", product("tasks"));
         menu.append("W995 koppeln", icon(0x533489));
         menu.append("Verbindung testen", icon(0x02876f));
         menu.append("Server einstellen", icon(0x375ccd));
@@ -32,6 +32,11 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         menu.addCommand(exit);
         menu.setCommandListener(this);
         show(menu);
+    }
+
+    static Image product(String name) {
+        try { return Image.createImage("/icons/"+name+".png"); }
+        catch(IOException missing) { return null; }
     }
 
     private Image icon(int color) {
