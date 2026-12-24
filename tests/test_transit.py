@@ -60,7 +60,7 @@ def test_configure_and_board(ui, monkeypatch):
     assert "Süd &lt;B&gt; / Depot" in add(ui).text
     lines = t.board().split("\n")
     assert re.fullmatch(r"B\t\d\d:\d\d", lines[0])
-    assert lines[1] == "H\tPlatz <1>\tok"
+    assert lines[1] == "H\tPlatz <1>\tok\ttransitous.org"
     rows = [x.split("\t") for x in lines[2:]]
     assert [(r[0], r[2], r[3], r[4]) for r in rows] == [
         ("9", "4", "P", "Süd <B>"), ("10", "12", "L3", "Nord"), ("10", "20", "X", "Nord"), ("9", "50", "L0", "Depot")]
@@ -81,7 +81,7 @@ def test_configure_and_board(ui, monkeypatch):
         raise OSError()
     monkeypatch.setattr(t, "fetch", broken)
     t.cache.clear()
-    assert t.board().split("\n")[1:] == ["H\tPlatz <1>\terror"]
+    assert t.board().split("\n")[1:] == ["H\tPlatz <1>\terror\ttransitous.org"]
     assert "nicht erreichbar" in act(ui, "search", q="Ort Platz").text
     act(ui, "remove", stop=STOP)
     assert t.stops() == []

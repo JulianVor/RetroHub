@@ -1,3 +1,8 @@
+# 0.3.1 · hvv
+
+- Offizielle hvv-Schnittstelle als optionale zweite Quelle für Hamburg, mit RH_HVV_USER und RH_HVV_PASSWORD
+- Die Abfahrtstafel am W995 nennt die Datenquelle
+
 # 0.3.0 · Abfahrten
 
 - Haltestellen, Linien und Fahrtrichtungen im Dashboard auswählen, Abfahrten mit Verspätung und Ausfällen am W995 ansehen

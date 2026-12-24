@@ -1,4 +1,4 @@
-"""Operator-selected departures. Germany-wide timetable and realtime data from Transitous."""
+"""Operator-selected departures. Germany-wide from Transitous, Hamburg optionally from hvv."""
 import json
 import os
 import re
@@ -20,12 +20,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from planner.google import BERLIN
+from . import hvv
 from .weather import NoRedirect
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 PAGE = Path(__file__).with_name("transit.html").read_text(encoding="utf8")
+HVV = '<p>Daten: <a href="https://www.hvv.de/">www.hvv.de</a></p>'
 MAX_STOPS, MAX_LINES, MAX_ROWS = 6, 40, 8
 csrf = secrets.token_hex(24)
 lock = Lock()
@@ -72,12 +74,30 @@ def clean(text, size=80):
 
 
 def search(text):
+    """hvv results first. One failing source must not hide the other."""
+    jobs = []
+    if hvv.account():
+        jobs.append((" · hvv", pool.submit(hvv.search, text)))
+    if contact():
+        jobs.append((" · Transitous" if jobs else "", pool.submit(transitous, text)))
+    found, failure = [], None
+    for label, job in jobs:
+        try:
+            found += [dict(s, name=clean(s["name"]), area=clean(s["area"]), modes=s["modes"]+label) for s in job.result()]
+        except Exception as e:
+            failure = failure or e
+    if failure and (not found or isinstance(failure, hvv.Denied)):
+        raise failure
+    return found
+
+
+def transitous(text):
     found = []
     for m in fetch("v1/geocode", text=text, type="STOP", language="de"):
         modes = [MODES[x] for x in MODES if x in m.get("modes", [])]
         if m.get("type") == "STOP" and modes:
             area = next((a["name"] for a in m.get("areas", []) if a.get("default")), "")
-            found.append(dict(id=m["id"], name=clean(m["name"]), area=clean(area), modes=", ".join(modes)))
+            found.append(dict(id=m["id"], name=m["name"], area=area, modes=", ".join(modes)))
     return found[:8]
 
 
@@ -104,9 +124,12 @@ def directions(stop):
     while day.weekday() > 4:
         day += timedelta(days=1)
     times = [day.replace(hour=h, minute=0, second=0, microsecond=0) for h in (7, 16)]
-    jobs = [pool.submit(events, stop, n=60, window=7200)]
-    jobs += [pool.submit(events, stop, n=60, window=5400,
-                         time=t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")) for t in times]
+    if "station" in stop:
+        jobs = [pool.submit(hvv.departures, stop["station"], start, minutes, 300) for start, minutes in hvv.samples(times)]
+    else:
+        jobs = [pool.submit(events, stop["id"], n=60, window=7200)]
+        jobs += [pool.submit(events, stop["id"], n=60, window=5400,
+                             time=t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")) for t in times]
     found = {}
     for job in jobs:
         for x in job.result():
@@ -126,7 +149,7 @@ def departures(stop):
     if old and time.monotonic()-old[0] < 30:
         found = old[1]
     else:
-        found = events(stop["id"], n=60, window=7200)
+        found = hvv.upcoming(stop["station"]) if "station" in stop else events(stop["id"], n=60, window=7200)
         with lock:
             if len(cache) >= 2*MAX_STOPS:
                 cache.clear()
@@ -152,8 +175,8 @@ def board():
     saved = stops()
     if not saved:
         return "E\tIm Dashboard unter Abfahrten eine Haltestelle einrichten."
-    if not contact():
-        return "E\tAuf dem Server fehlt RH_CONTACT für die Fahrplandaten."
+    if not contact() and not hvv.account():
+        return "E\tAuf dem Server fehlt der Zugang zu Fahrplandaten."
     jobs = [pool.submit(departures, stop) for stop in saved]
     now = datetime.now(timezone.utc)
     blocks = []
@@ -168,7 +191,8 @@ def board():
             mark = "X" if off else "P" if delay is None else f"L{delay}"
             minutes = max(0, int((when-now).total_seconds()//60))
             rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}")
-        blocks.append((f"H\t{clean(stop['name'], 40)}\t{state}", rows))
+        source = "hvv.de" if "station" in stop else "transitous.org"
+        blocks.append((f"H\t{clean(stop['name'], 40)}\t{state}\t{source}", rows))
     for limit in range(MAX_ROWS, -1, -1):
         text = "\n".join([f"B\t{now.astimezone(BERLIN):%H:%M}",
                           *(line for head, rows in blocks for line in (head, *rows[:limit]))])
@@ -194,7 +218,7 @@ def form(action, body, **fields):
 def choose(stop):
     """Checkbox form. Saved directions stay selected even if they do not run at the moment."""
     saved = next((s["lines"] for s in stops() if s["id"] == stop["id"]), [])
-    options = directions(stop["id"])
+    options = directions(stop)
     known = [o["key"] for o in options]
     options = [line for line in saved if line["key"] not in known]+options
     if not options:
@@ -232,7 +256,7 @@ def act(fields):
             return "<p role='alert'>Auswahl abgelaufen. Bitte neu suchen.</p>"
         if action == "pick":
             found = data["stops"][int(fields["i"][0])]
-            return choose(dict(id=found["id"], name=found["name"]))
+            return choose({k: found[k] for k in ("id", "name", "station") if k in found})
         lines = [data["options"][int(i)] for i in dict.fromkeys(fields.get("line", []))]
         if not 1 <= len(lines) <= MAX_LINES:
             return f"<p role='alert'>Bitte 1 bis {MAX_LINES} Richtungen auswählen.</p>"+choose(data["stop"])
@@ -249,7 +273,7 @@ def act(fields):
     saved = stops()
     at = next(i for i, s in enumerate(saved) if s["id"] == fields["stop"][0])
     if action == "edit":
-        return choose(dict(id=saved[at]["id"], name=saved[at]["name"]))
+        return choose({k: v for k, v in saved[at].items() if k != "lines"})
     if action == "up" and at:
         saved[at-1:at+1] = saved[at], saved[at-1]
     elif action == "remove":
@@ -266,10 +290,10 @@ def render(content=""):
         if i:
             buttons += form("up", '<button class="secondary">Nach oben</button>', stop=stop["id"])
         buttons += form("remove", '<button class="danger">Entfernen</button>', stop=stop["id"])
-        blocks += f'<article><h2>{escape(stop["name"])}</h2><ul>{lines}</ul><div class="row">{buttons}</div></article>'
+        blocks += f'<article><h2>{escape(stop["name"])}</h2>{HVV if "station" in stop else ""}<ul>{lines}</ul><div class="row">{buttons}</div></article>'
     find = form("search", '<label for="q">Haltestelle mit Ort</label><div class="row"><input id="q" type="text" name="q" '
                 'required minlength="3" maxlength="80" placeholder="z. B. Erfurt Anger"><button>Suchen</button></div>')
-    if not contact():
+    if not contact() and not hvv.account():
         find = ("<p role='alert'>Einmalig einrichten: Der Fahrplandienst Transitous verlangt eine Kontaktangabe. Trage in der .env "
                 "<b>RH_CONTACT</b> mit einer E-Mail-Adresse oder Webseite ein und starte die App neu. "
                 "Die Angabe wird bei jeder Abfrage an Transitous übertragen.</p>")
@@ -286,6 +310,8 @@ def handle(fields):
         content = act(fields)
     except (KeyError, IndexError, StopIteration):
         content = "<p role='alert'>Auswahl nicht mehr gültig. Bitte neu suchen.</p>"
+    except hvv.Denied:
+        content = "<p role='alert'>Der hvv hat den Zugang abgelehnt. RH_HVV_USER und RH_HVV_PASSWORD in der .env prüfen.</p>"
     except (OSError, ValueError, TypeError):
         content = "<p role='alert'>Fahrplandaten gerade nicht erreichbar. Bitte gleich noch einmal versuchen.</p>"
     return RedirectResponse("/transit", status_code=303) if content is None else render(content)

@@ -1,0 +1,109 @@
+"""Hamburg departures from the official hvv interface (Geofox GTI, API version 63).
+
+Results use the same shape as Transitous stop times, so transit.py treats both alike.
+"""
+import base64
+import hashlib
+import hmac
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener
+
+from planner.google import BERLIN
+from .weather import NoRedirect
+
+API = "https://gti.geofox.de/gti/public/"
+PREFIX = "hvv:"
+SERVICES = ["BUS", "UBAHN", "SBAHN", "AKN", "FAEHRE"]
+LABELS = {"bus": "Bus", "u": "U-Bahn", "s": "S-Bahn", "a": "AKN", "f": "Fähre"}
+
+
+class Denied(ValueError):
+    pass
+
+
+def account():
+    user = os.getenv("RH_HVV_USER", "").strip()
+    password = os.getenv("RH_HVV_PASSWORD", "")
+    return (user, password) if user and password and user.isascii() and user.isprintable() else None
+
+
+def call(method, **payload):
+    if not account():
+        raise Denied("RH_HVV_USER")
+    user, password = account()
+    # The signature covers exactly the bytes that are sent.
+    body = json.dumps(dict(version=63, language="de", **payload), ensure_ascii=False).encode()
+    signature = base64.b64encode(hmac.new(password.encode(), body, hashlib.sha1).digest()).decode()
+    request = Request(API+method, data=body, headers={
+        "Content-Type": "application/json;charset=UTF-8", "Accept": "application/json", "User-Agent": "RetroHub",
+        "geofox-auth-type": "HmacSHA1", "geofox-auth-user": user, "geofox-auth-signature": signature})
+    try:
+        with build_opener(NoRedirect).open(request, timeout=8) as r:
+            raw = r.read(4_000_001)
+    except HTTPError as e:
+        if e.code in (401, 403):
+            raise Denied(str(e.code)) from None
+        raise
+    if len(raw) > 4_000_000:
+        raise ValueError("size")
+    data = json.loads(raw)
+    if data.get("returnCode") != "OK":
+        raise ValueError(str(data.get("returnCode"))[:40])
+    return data
+
+
+def lookup(**name):
+    data = call("checkName", theName=dict(type="STATION", **name), maxList=8, allowTypeSwitch=False)
+    return [x for x in data.get("results", []) if x.get("type") == "STATION" and x.get("id") and x.get("name")]
+
+
+def search(text):
+    found = lookup(name=text)
+    city, _, rest = text.partition(" ")
+    if not found and rest:
+        found = lookup(name=rest, city=city.rstrip(","))
+    return [dict(id=PREFIX+x["id"], name=x.get("combinedName") or x["name"], area=x.get("city") or "",
+                 modes=", ".join(LABELS[s] for s in LABELS if s in x.get("serviceTypes", [])),
+                 station={k: x[k] for k in ("id", "name", "city", "combinedName", "type") if x.get(k)})
+            for x in found[:8]]
+
+
+def mode(line):
+    kind = line.get("type", {}).get("simpleType")
+    if kind == "TRAIN":
+        return "SUBWAY" if line["name"].startswith("U") else "SUBURBAN"
+    return {"BUS": "BUS", "SHIP": "FERRY"}.get(kind)
+
+
+def departures(station, start, minutes, limit):
+    start = start.astimezone(BERLIN).replace(second=0, microsecond=0)
+    data = call("departureList", station=station, maxList=limit, maxTimeOffset=minutes, useRealtime=True,
+                time=dict(date=f"{start:%d.%m.%Y}", time=f"{start:%H:%M}"), serviceTypes=SERVICES)
+    found = []
+    for x in data.get("departures", []):
+        line = x["line"]
+        way = next((v for v in (x.get("directionId"), line.get("directionId"), x.get("direction")) if v is not None), "")
+        if mode(line) is None or "timeOffset" not in x:
+            continue
+        # Offsets are real minutes, so add them in UTC. Delay is in seconds.
+        plan = start.astimezone(timezone.utc)+timedelta(minutes=x["timeOffset"])
+        found.append(dict(agencyName="hvv", routeShortName=line["name"], directionId=way, mode=mode(line),
+                          headsign=line.get("direction"), realTime=x.get("delay") is not None, cancelled=x.get("cancelled", False),
+                          place=dict(departure=(plan+timedelta(seconds=x.get("delay") or 0)).isoformat(),
+                                     scheduledDeparture=plan.isoformat())))
+    return found
+
+
+def upcoming(station):
+    now = datetime.now(timezone.utc)
+    found = departures(station, now, 120, 500)
+    # Quiet stops and nights: look for the next day's first departures too.
+    return found if len(found) >= 40 else departures(station, now, 1440, 60)
+
+
+def samples(times):
+    """One request each: now, two daytime samples and the night bus hour."""
+    return [(datetime.now(timezone.utc), 120)]+[(t, 90) for t in times]+[(times[0]-timedelta(hours=5, minutes=30), 90)]

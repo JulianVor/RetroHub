@@ -9,6 +9,7 @@ public final class Departures extends Canvas {
     private final String clock;
     private final String[] names;
     private final boolean[] failed;
+    private final String[] source;
     private final String[][][] rows;
     private final long loaded=System.currentTimeMillis();
     private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
@@ -26,12 +27,14 @@ public final class Departures extends Canvas {
         if(stops==0) throw new IllegalArgumentException();
         names=new String[stops];
         failed=new boolean[stops];
+        source=new String[stops];
         rows=new String[stops][][];
         int at=1;
         for(int n=0;n<stops;n++) {
             String[] head=PhonePlanner.split(lines[at++],'\t');
             names[n]=head[1];
             failed[n]=!head[2].equals("ok");
+            source[n]=head.length>3?"  "+head[3]:"";
             Vector found=new Vector();
             while(at<lines.length && !lines[at].startsWith("H\t")) {
                 String[] row=PhonePlanner.split(lines[at++],'\t');
@@ -155,7 +158,7 @@ public final class Departures extends Canvas {
             }
             label(g,normal,row[1]+"  "+state,x,ty+line,w-x-9,color);
         }
-        String hint="Stand "+clock+(gone>2?" · 0 Neu laden":names.length>1?"   < >  Haltestelle":"   0  Neu laden");
+        String hint="Stand "+clock+(gone>2?" · 0 Neu laden":source[page]+(names.length>1?"  < >":"  0 Neu"));
         label(g,normal,note==null?hint:note,8,bottom+3,w-16,note!=null || gone>2?0xffb345:0xaedaff);
     }
 
