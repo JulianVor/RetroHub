@@ -1,0 +1,29 @@
+# Technik und Grenzen
+
+## RH1
+
+GET /v1/ping ohne Parameter, Body, Cookies oder Schlüssel. Erfolg HTTP 200, text/plain, exakt 22 ASCII-Bytes einschließlich eines LF. Beispiel mit abschließendem Zeilenumbruch
+
+```
+RH1 OK 1700000000 21C
+```
+
+Zehn Dezimalstellen Unixzeit in Sekunden. Nur die feste Zeichenfolge 21C ist in v1 gültig. Der Client prüft Länge, Version, Status, Ziffern und Abschluss. Fehler einschließlich 429 und Teilantworten ergeben keinen gültigen Messwert. Manuelle Wiederholung, nur ein laufender Versuch. Connector fordert Timeout-Ausnahmen an, die Wartezeit bestimmt die Laufzeitumgebung. Zurück bricht blockierende Netzwerkaufrufe nicht ab. Keine Hintergrundabfragen. Serverstatistik zählt erzeugte Antworten, Clientstatistik gültige Antworten pro Sitzung.
+
+## Messprotokoll
+
+- Beispiel oben mit Python 3.13 gemessen. Text 22 B, gzip 36 B, binär mit struct.pack('>3sBIb', b'RH1', 0, 1700000000, 21) 9 B. 13 B Ersparnis rechtfertigen hier kein weiteres Format.
+- MicroEmulator 2.0.4 über lokalen TCP-Relay an Docker Desktop. 400 ms zusätzliche Latenz, Antwort in 40-Byte-Blöcken alle 10 ms. Erst 113 B Anfrage und 310 B Antwort, nach Kürzung der Header 113 + 164 = 277 B inklusive Nutzdaten. Zweiter Versuch um sechs Bytes gekürzt, korrekt verworfen. Ein falsches Versionspräfix wird abgelehnt.
+- Docker stats nach dem Test 35,38 MiB / 256 MiB, 0,19 % CPU als Momentaufnahme. JAR 5060 B. Kein Lasttest. W995-Heap, Akkulaufzeit und echter Funkverkehr offen. Für die nächste Messung auf einem isolierten Testnetz am Gateway nur den Testfluss erfassen, beide Richtungen inklusive DNS, Verbindungsaufbau, Wiederholungen und Abschluss getrennt von HTTP zählen. TLS und Funkprotokolle sind im lokalen Ergebnis nicht enthalten.
+
+## Sicherheitsgrenzen
+
+RMS speichert nur die Basisadresse. Keine Zugangsdaten eingeben. Die überprüften API-JARs bieten java.util.Random, keine geprüfte SecureRandom- oder Schlüsselspeicher-API für diese Anwendung. Optionale Herstellererweiterungen und Zertifikatsspeicher sind am Gerät zu prüfen. HTTP kann mitgelesen, verändert und wiederholt werden. Der Zeitstempel bietet keinen Replay-Schutz. HTTPS hängt von der Geräteimplementierung ab. Bei Fehlern keine Zertifikatsprüfung umgehen. Keine privaten Daten, Kopplung, Kalender, Nachrichten oder TOTP vor separater Sicherheitsprüfung. Keine eigene Kryptografie.
+
+SQLite hält einen Summensatz ohne IP oder Geräte-ID. Löschen der Statistik bei gestoppter Anwendung durch kontrolliertes Entfernen der eigenen Datenbank nach Sicherung und Freigabe. Keine ausgehenden Abrufe oder URL-Proxys. Uvicorn-Accesslog aus, auch am Proxy keine sensiblen Header oder URLs protokollieren. 60 Anfragen je festem 10-Sekunden-Fenster global bei einem Worker, keine Garantie gegen DoS. Bodies mit deklarierter Länge über null oder Transfer-Encoding abgewiesen. Vor öffentlichem Betrieb Proxy-Limits und Zugriffsschutz prüfen.
+
+## Neue Dienste
+
+Für einen weiteren Dienst unter server/ einen eigenen FastAPI-APIRouter mit versioniertem Pfad erstellen, in server/app.py per app.include_router registrieren und mit TestClient testen. Modul-ID, Name, Icon, Einstellungen, Rechte, Cache-Limit, Offline-Regel, Mindestversion und Bytebudget im Modul dokumentieren. Solange keine Autorisierung existiert, nur öffentliche Testdaten ausliefern. Für RH1 ist der Vertrag fest im Client implementiert. Für 0.2 sind generische Textlisten mit Cursor geplant, komplexe Bedienung erfordert eine neue JAR.
+
+Referenzen für [HTTP-Verbindungen](https://docs.oracle.com/javame/config/cldc/ref-impl/midp2.0/jsr118/javax/microedition/io/HttpConnection.html), [Timeout-Anforderung](https://docs.oracle.com/javame/config/cldc/ref-impl/midp2.0/jsr118/javax/microedition/io/Connector.html) und [Java-ME-Preverification](https://www.guardsquare.com/manual/configuration/usage).
