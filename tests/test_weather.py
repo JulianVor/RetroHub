@@ -50,6 +50,33 @@ def test_select(ui, monkeypatch):
     assert w.current()["code"]=="01067"
 
 
+def test_temperature_curve(ui, monkeypatch):
+    from datetime import datetime, timedelta
+    data=sample(0,0)
+    data["daily"]["time"].append("2026-12-29")
+    for key in w.DAILY:
+        data["daily"][key].append(2)
+    start=datetime(2026,12,24)
+    data["hourly"]=dict(time=[(start+timedelta(hours=i)).isoformat() for i in range(48)],
+                        temperature_2m=[i-22 for i in range(48)])
+    calls=[]
+    def fetch(*args):
+        calls.append(True)
+        return data
+    monkeypatch.setattr(w,"fetch",fetch)
+    w.select("10115",0)
+    phone=TestClient(create("192.168.1.23"),client=("192.168.1.23",80))
+    old=phone.get("/v1/weather").content
+    assert old.startswith(b"W1 ") and old.splitlines()[4].startswith(b"Do ")
+    body=phone.get("/v1/weather",headers={"X-RetroHub-Weather":"2"}).content
+    lines=body.splitlines()
+    assert len(body)<=512 and len(lines)==10 and body.startswith(b"W2 ")
+    assert lines[4].startswith(b"Fr ") and lines[8].startswith(b"Di ")
+    points=lines[9].split()
+    assert len(points)==24 and points[0]==b"13:-9" and points[11]==b"00:2" and points[-1]==b"12:14"
+    assert len(calls)==1
+
+
 def test_outage(ui, monkeypatch):
     w.select("10115",0)
     monkeypatch.setattr(w,"fetch",lambda *a: {})

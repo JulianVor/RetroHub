@@ -81,8 +81,8 @@ def authorized(request):
     )
 
 
-def weather_response():
-    result = weather.forecast()
+def weather_response(curve=False):
+    result = weather.forecast(curve)
     if result.status_code == 200:
         stats(len(result.body))
     return result
@@ -94,7 +94,7 @@ app.include_router(routes(authorized))
 
 @app.get("/v1/weather")
 def protected_weather(request: Request):
-    return weather_response() if authorized(request) else Response(status_code=403)
+    return weather_response(request.headers.get("x-retrohub-weather")=="2") if authorized(request) else Response(status_code=403)
 
 
 @app.api_route("/", methods=["GET", "POST"])

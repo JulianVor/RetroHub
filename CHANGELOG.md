@@ -1,3 +1,25 @@
+# 0.2.16 · Agenda
+
+- Links „Monat“, mittig „Details“, rechts „Zurück“. Die Taste 0 lädt die Agenda neu.
+
+# 0.2.15 · Kalendersteuerung
+
+- Im Monatsblatt links „Agenda“, mittig „Termine“, rechts „Zurück“.
+
+# 0.2.14 · Aufgabensteuerung
+
+- Links „Neu laden“, mittig „Öffnen“ oder „Details“, rechts „Zurück“. Die Listenübersicht bleibt beim Neuladen geöffnet.
+
+# 0.2.13 · Temperaturverlauf
+
+- 24 Stunden als gelbe Kurve mit Uhrzeiten und Temperaturen
+- Drei sichtbare Tage ab morgen, zwei weitere per Steuerkreuz. W1 bleibt für ältere Clients verfügbar.
+
+# 0.2.12 · Startabruf
+
+- Optionaler einmaliger Wetterabruf und parallele Vorbereitung der freigegebenen Google-Ansichten bei dauerhafter Kopplung
+- Manuelles Neuladen umgeht vorbereitete Google-Daten
+
 # 0.2.11 · Optionstaste
 
 - „Optionen“ ist über die Auswahltaste erreichbar. Im Hauptmenü stehen nur Wetter, Kalender und Aufgaben.

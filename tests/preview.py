@@ -15,7 +15,7 @@ with subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", cp,
         proc.kill()
         log = proc.communicate()[0]
     assert b"PREVIEW_OK" in log, log
-for name in ("weather", "winter", "compact"):
+for name in ("weather", "winter", "compact", "scrolled"):
     path = Path("build", name+".png")
     assert path.is_file()
     print(path)

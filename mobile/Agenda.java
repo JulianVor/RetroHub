@@ -27,6 +27,8 @@ public final class Agenda extends Canvas {
         icon=RetroHub.product(service);
     }
 
+    int selection() { return index; }
+
     protected void keyPressed(int key) {
         int action=getGameAction(key);
         if(key==KEY_POUND && !tasks && !daily) { owner.month(0,0); return; }
@@ -102,7 +104,8 @@ public final class Agenda extends Canvas {
                 label(g,normal,tasks?"Fällig "+sub:sub,x,ty+line,w-x-9,0xbce6ff);
         }
         String hint=rows.length==0?"0  Neu laden":sources?"OK  Auswählen":tasks?"OK  Aufgabe öffnen":"OK  Termin öffnen";
-        if(!tasks && !daily) hint="OK  Öffnen    #  Monat";
+        if(tasks && rows.length>0) hint=sources?"Liste auswählen":"Aufgabe auswählen";
+        if(!tasks && !daily) hint=sources?"OK  Öffnen    #  Monat":"0  Neu laden";
         label(g,normal,note==null?hint:note,8,bottom+3,w-16,note==null?0xaedaff:0x7affbb);
     }
 }

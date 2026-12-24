@@ -32,11 +32,15 @@ public final class MonthView extends Canvas {
         day=Math.min(days.length,Math.max(1,focus==0?today:focus<0?days.length+1+focus:focus));
     }
 
+    void openDay() {
+        if(colors[day-1].length>0) owner.day(day);
+    }
+
     protected void keyPressed(int key) {
         if(key==KEY_NUM0) { owner.month(0,0); return; }
         if(key==KEY_STAR || key==KEY_POUND) { turn(key==KEY_STAR?-1:1,day); return; }
         int a=getGameAction(key);
-        if(a==FIRE) { if(colors[day-1].length>0) owner.day(day); return; }
+        if(a==FIRE) { openDay(); return; }
         int to=day+(a==LEFT?-1:a==RIGHT?1:a==UP?-7:a==DOWN?7:0);
         if(to<1) turn(-1,to-1);
         else if(to>days.length) turn(1,to-days.length);

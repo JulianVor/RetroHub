@@ -1,6 +1,6 @@
 import javax.microedition.lcdui.*;
 
-/** W1 snapshot. Uses the system command bar and the actual available canvas height. */
+/** W1/W2 snapshot. Uses the system command bar and the actual available canvas height. */
 public final class WeatherCanvas extends Canvas {
     private static final int WHITE=0xffffff, ICE=0x9fe5ff, GOLD=0xffd37a;
     private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
@@ -9,6 +9,22 @@ public final class WeatherCanvas extends Canvas {
     private final String city, stamp, temp, sky, wind, rain, status;
     private final String[][] days=new String[5][5];
     private int selected=-1, scroll;
+    private final int[][] hourly;
+
+    static int[][] trend(String data) {
+        String[] parts=PhonePlanner.split(data.substring(data.lastIndexOf('\n',data.length()-2)+1,data.length()-1),' ');
+        if(parts.length!=24) throw new IllegalArgumentException();
+        int[][] values=new int[2][24];
+        for(int i=0;i<24;i++) {
+            if(parts[i].charAt(2)!=':') throw new IllegalArgumentException();
+            int hour=Integer.parseInt(parts[i].substring(0,2));
+            int t=Integer.parseInt(parts[i].substring(3));
+            if(hour<0 || hour>23 || t< -100 || t>100) throw new IllegalArgumentException();
+            values[0][i]=hour;
+            values[1][i]=t;
+        }
+        return values;
+    }
 
     private static String part(String line, int start, int end) {
         if(start<0 || end<=start || end>line.length()) throw new IllegalArgumentException();
@@ -23,6 +39,7 @@ public final class WeatherCanvas extends Canvas {
             lines[i]=part(data,pos,end);
             pos=end+1;
         }
+        hourly=pos<data.length()?trend(data):null;
         city=lines[0];
         stamp=lines[1];
         status=state.equals("Alter Stand · Abruf fehlgeschlagen") ? "Offline" :
@@ -120,6 +137,40 @@ public final class WeatherCanvas extends Canvas {
         repaint();
     }
 
+    private void chart(Graphics g,int w,int top,int height) {
+        int[] t=hourly[1];
+        int low=t[0],high=t[0];
+        for(int i=1;i<24;i++) { low=Math.min(low,t[i]); high=Math.max(high,t[i]); }
+        int font=normal.getHeight(),bottom=top+height-font-2;
+        int pad=normal.stringWidth("00:00")/2+5;
+        int range=Math.max(5,high-low);
+        int room=Math.max(2,bottom-top-font-6);
+        int[] x=new int[24],y=new int[24];
+        box(g,0x101f31,0,top,w,height);
+        for(int i=0;i<24;i++) {
+            x[i]=pad+(w-2*pad)*i/23;
+            y[i]=bottom-4-room*(2*t[i]-low-high+range)/(2*range);
+            if(i==0) continue;
+            int a=x[i-1],b=x[i];
+            g.setColor(0x51482b);
+            g.fillTriangle(a,y[i-1],a,bottom,b,bottom);
+            g.fillTriangle(a,y[i-1],b,y[i],b,bottom);
+        }
+        for(int i=1;i<24;i++) {
+            g.setColor(0xffd433);
+            for(int j=0;j<2;j++) g.drawLine(x[i-1],y[i-1]+j,x[i],y[i]+j);
+        }
+        int count=normal.stringWidth("00:00")*5+30<=w?5:4;
+        for(int k=0;k<count;k++) {
+            int i=(23*k+(count-1)/2)/(count-1);
+            int hour=hourly[0][i];
+            String time=(hour<10?"0":"")+hour+":00";
+            disk(g,0xffd433,x[i],y[i]+1,2);
+            label(g,normal,t[i]+"°",WHITE,x[i],y[i]-font/2-2,w/count,Graphics.HCENTER);
+            label(g,normal,time,0xb5cddd,x[i],bottom+font/2+1,w/count,Graphics.HCENTER);
+        }
+    }
+
     protected void paint(Graphics g) { draw(g,getWidth(),getHeight()); }
 
     public void draw(Graphics g,int w,int h) {
@@ -127,10 +178,26 @@ public final class WeatherCanvas extends Canvas {
         int big=Math.max(large.getHeight()+2,Math.min(54,h-10*l-12));
         boolean compact=big+10*l+12>h;
         int meta=compact ? 0 : l;
-        int head=title+meta+big+l+4;
-        int table=head+l+2;
+        int graph=0;
+        boolean windRow=true;
+        if(hourly!=null) {
+            compact=true;
+            meta=0;
+            big=Math.max(large.getHeight()+2,Math.min(44,h-10*l-18));
+            graph=h-(title+big+l+4)-(l+2)-3*(l+1)-foot;
+            if(graph<2*l+9) {
+                foot=0;
+                graph+=l+2;
+            }
+            if(graph<2*l+9) {
+                windRow=false;
+                graph+=l+2;
+            }
+        }
+        int head=title+meta+big+2+(windRow?l+2:0);
+        int table=head+graph+l+2;
         int available=h-table-foot;
-        int rows=Math.min(5,Math.max(1,available/l));
+        int rows=hourly==null?Math.min(5,Math.max(1,available/l)):3;
         if(selected<0) scroll=0;
         else scroll=Math.max(0,Math.min(5-rows,Math.max(selected-rows+1,Math.min(scroll,selected))));
         int left=Graphics.LEFT, right=Graphics.RIGHT, mid=Graphics.HCENTER;
@@ -140,7 +207,7 @@ public final class WeatherCanvas extends Canvas {
             g.drawLine(0,i,w-1,i);
         }
         // Layered horizon behind the current conditions.
-        int ridge=head-l-2;
+        int ridge=head-(windRow?l+2:0);
         g.setColor(0x236e99);
         g.fillTriangle(w/3,ridge,w-40,title+meta+10,w,ridge);
         g.setColor(0x145981);
@@ -154,9 +221,15 @@ public final class WeatherCanvas extends Canvas {
         label(g,large,temp,WHITE,9,center,tw,left);
         label(g,bold,sky,WHITE,tw+17,center,w-tw-85,left);
         symbol(g,sky,w-35,center, big>=50 ? 3 : 2);
-        box(g,0x0a4269,0,ridge,w,l+2);
-        label(g,normal,"Wind "+wind,WHITE,9,ridge+1+l/2,w/2-9,left);
-        label(g,normal,"Nied. "+rain,WHITE,w-9,ridge+1+l/2,w/2-9,right);
+        if(windRow) {
+            box(g,0x0a4269,0,ridge,w,l+2);
+            label(g,normal,"Wind "+wind,WHITE,9,ridge+1+l/2,w/2-9,left);
+            label(g,normal,"Nied. "+rain,WHITE,w-9,ridge+1+l/2,w/2-9,right);
+        }
+        if(hourly!=null) {
+            chart(g,w,head,graph);
+            head+=graph;
+        }
         int lo=w*43/100, hi=w*63/100, chance=w-10;
         int y=head+1+l/2;
         label(g,normal,"Tag",ICE,9,y,40,left);
@@ -185,6 +258,11 @@ public final class WeatherCanvas extends Canvas {
             }
             label(g,normal,day[4],WHITE,chance,y,chance-bx,right);
         }
+        if(rows<5) {
+            box(g,0x355674,w-4,table,3,available);
+            box(g,GOLD,w-4,table+scroll*available/5,3,rows*available/5);
+        }
+        if(foot==0) return;
         String text=selected<0 ? (compact ? status+" · Open-Meteo" : "Open-Meteo · CC BY 4.0") :
             days[selected][0]+" · "+days[selected][3]+" · "+days[selected][4];
         label(g,normal,text,selected<0 ? 0xb5cddd : WHITE,w/2,h-foot/2,w-8,mid);

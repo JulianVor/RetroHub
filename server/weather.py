@@ -60,7 +60,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def fetch(lat, lon):
     params = urlencode(dict(latitude=lat, longitude=lon, timezone="Europe/Berlin",
-        forecast_days=5, current="temperature_2m,weather_code,wind_speed_10m,precipitation",
+        forecast_days=6, hourly="temperature_2m", current="temperature_2m,weather_code,wind_speed_10m,precipitation",
         daily=",".join(DAILY)))
     with build_opener(NoRedirect).open("https://api.open-meteo.com/v1/forecast?" + params, timeout=6) as r:
         return json.loads(r.read(32769) if int(r.headers.get("Content-Length", 0)) <= 32768 else b"")
@@ -95,16 +95,40 @@ def encode(name, data):
     lines = ["W1 " + name, when.strftime("%d.%m.%Y %H:%M"),
              f'{round(c["temperature_2m"])} °C · {condition(c["weather_code"])}',
              f'{round(c["wind_speed_10m"])} km/h · {rain:.1f} mm'.replace(".", ",")]
-    for i in range(5):
+    hourly = data.get("hourly", {})
+    points = []
+    for stamp, value in zip(hourly.get("time", []), hourly.get("temperature_2m", [])):
+        hour = datetime.fromisoformat(stamp)
+        if hour <= when:
+            continue
+        if value is None or not math.isfinite(value):
+            break
+        points.append(f"{hour.hour:02d}:{round(value)}")
+        if len(points)==24:
+            break
+    chart = len(points)==24 and len(d["time"])>=6
+    for i in range(6 if chart else 5):
         day = datetime.fromisoformat(d["time"][i])
         weekday = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")[day.weekday()]
         lo, hi, code, prob = (d[k][i] for k in DAILY)
         chance = "–" if prob is None else str(round(prob))+"%"
         lines.append(f"{weekday} {round(lo)}/{round(hi)}° {condition(code)} {chance}")
+    if chart:
+        lines[0]="W2 "+name
+        lines.append(" ".join(points))
     return ("\n".join(lines)+"\n").encode()
 
 
-def forecast():
+def payload(body, curve):
+    if not body.startswith(b"W2 "):
+        return body
+    lines=body.splitlines(keepends=True)
+    if curve:
+        return b"".join(lines[:4]+lines[5:])
+    return b"W1 "+b"".join(lines[:9])[3:]
+
+
+def forecast(curve=False):
     # Keep one upstream request in flight. Never reuse data across a place change.
     with lock:
         row = current()
@@ -112,7 +136,7 @@ def forecast():
             return Response(status_code=404)
         key = (row["code"], row["lat"], row["lon"])
         body = row["body"]
-        if not body or time.time()-row["stamp"] >= 900:
+        if not body or time.time()-row["stamp"] >= 900 or (curve and body.startswith(b"W1 ")):
             if time.monotonic() < retry.get(key, 0):
                 return Response(status_code=503)
             try:
@@ -129,4 +153,4 @@ def forecast():
                     (body, time.time(), *key, row["name"]))
                 if not updated.rowcount:
                     return Response(status_code=409)
-        return Response(body, media_type="text/plain", headers={"Cache-Control":"no-store"})
+        return Response(payload(body,curve), media_type="text/plain", headers={"Cache-Control":"no-store"})

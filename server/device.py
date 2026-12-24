@@ -1,5 +1,6 @@
 """W995 local sessions. All operations run under the dashboard session lock."""
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 import struct
 import re
 from datetime import datetime
@@ -207,6 +208,36 @@ def month_view(dev, api, value):
     return "\n".join(lines)
 
 
+_readers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="retrohub-start")
+WARM_SECONDS = 90
+
+
+def _prepare(config, service, link, last):
+    # A worker has its own Google session and view. It never mutates the live device.
+    view = dict(verified=True, allowed={service: link["uid"]}, last=last)
+    command = "month 0" if service=="calendar" else "open tasks"
+    reply = operate({"links": {service: link}}, view, command, config)
+    view.pop("allowed")
+    view.pop("verified")
+    view.pop("last")
+    return view, reply
+
+
+def warm(session, dev, config):
+    now = time.monotonic()
+    jobs = dev.setdefault("previews", {})
+    for service in ("calendar", "tasks"):
+        link = session.get("links", {}).get(service)
+        if not link or not link["active"] or dev["allowed"].get(service)!=link["uid"]:
+            continue
+        old = jobs.get(service)
+        if old and (not old[2].done() or now-old[0]<10):
+            continue
+        future = _readers.submit(_prepare, config, service, dict(link), dict(dev.get("last",{})))
+        jobs[service] = (now,link["uid"],future)
+    return "OK"
+
+
 def operate(session,dev,command,config):
     if command=="pair" and not dev["verified"]:
         dev["proof"]="%06d"%secrets.randbelow(1000000)
@@ -218,6 +249,11 @@ def operate(session,dev,command,config):
     if command=="close":
         remember.revoke(session)
         return "OK"
+    if command=="warm":
+        return warm(session,dev,config) if dev.get("remembered") else "E\tNur dauerhaft gekoppelt."
+    quick=command in ("quick month 0","quick open tasks")
+    if quick:
+        command=command[6:]
     direct=command in ("open calendar","open tasks")
     if direct:
         command=command[5:]
@@ -228,6 +264,19 @@ def operate(session,dev,command,config):
         return "E\tAm PC Google-Dienst verbinden und für W995 freigeben."
     if dev["allowed"].get(service)!=link["uid"]:
         return "E\tAm PC unter Gerätefreigabe für W995 freigeben."
+    # Only the first opening may consume a preview. Explicit refreshes and edits bypass it.
+    if command==service or command.startswith(("month ","done ","list ")):
+        job=dev.get("previews",{}).pop(service,None)
+        if quick and job and job[1]==link["uid"] and time.monotonic()-job[0]<WARM_SECONDS:
+            try:
+                view,reply=job[2].result()
+            except Exception:
+                pass  # Failed speculative read. Try a normal foreground read.
+            else:
+                if service=="tasks":
+                    dev.pop("month_days",None)
+                dev.update(view,issued=time.monotonic())
+                return reply
     if command.startswith("month "):
         return month_view(dev,api_for(config,link),command.split(" ",1)[1])
     if command==service:

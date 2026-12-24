@@ -2,10 +2,12 @@ name: retrohub
 services:
   app:
     build: .
-    ports:
-      - "127.0.0.1:${RH_PORT:-18765}:8000"
+    networks:
+      proxy:
+        aliases: [retrohub-web]
     environment:
       RH_KEY: ${RH_KEY:-}
+      RH_ORIGIN: https://retrohub.fotosvorju.de
     volumes:
       - data:/data
     mem_limit: 256m
@@ -22,3 +24,7 @@ services:
         max-file: "2"
 volumes:
   data: {}
+networks:
+  proxy:
+    external: true
+    name: fotosvorju-proxy

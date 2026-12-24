@@ -23,7 +23,7 @@ public class MenuSmoke extends RetroHub implements Runnable {
             List options=(List)field(this,RetroHub.class,"options");
             Command back=(Command)field(this,RetroHub.class,"back");
             check(menu,new String[]{"Wetter","Kalender","Aufgaben"});
-            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik"});
+            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein"});
             Command open=(Command)field(this,RetroHub.class,"openOptions");
             if(open.getCommandType()!=Command.SCREEN || !"Optionen".equals(open.getLabel()))
                 throw new AssertionError("options command");
@@ -47,6 +47,69 @@ public class MenuSmoke extends RetroHub implements Runnable {
             commandAction(back,options);
             Thread.sleep(100);
             if(display.getCurrent()!=menu || menu.getSelectedIndex()!=1) throw new AssertionError("home");
+            PhonePlanner planner=new PhonePlanner(display);
+            java.lang.reflect.Field service=PhonePlanner.class.getDeclaredField("service");
+            service.setAccessible(true);
+            service.set(planner,"tasks");
+            java.lang.reflect.Field command=PhonePlanner.class.getDeclaredField("command");
+            command.setAccessible(true);
+            command.set(planner,"open tasks");
+            java.lang.reflect.Field expiry=PhonePlanner.class.getDeclaredField("expiry");
+            expiry.setAccessible(true);
+            expiry.setLong(planner,Long.MAX_VALUE);
+            java.lang.reflect.Method result=PhonePlanner.class.getDeclaredMethod("result",String.class);
+            result.setAccessible(true);
+            result.invoke(planner,"T\t0\t2\tEinkauf\na\t\tBirnen\nb\t\tBrot");
+            Thread.sleep(100);
+            Agenda tasks=(Agenda)display.getCurrent();
+            tasks.keyPressed(tasks.getKeyCode(javax.microedition.lcdui.Canvas.DOWN));
+            Command details=(Command)field(planner,PhonePlanner.class,"details");
+            planner.commandAction(details,tasks);
+            Thread.sleep(100);
+            Form card=(Form)display.getCurrent();
+            if(!"Brot".equals(((StringItem)card.get(0)).getText())) throw new AssertionError("details");
+            planner.commandAction((Command)field(planner,PhonePlanner.class,"back"),card);
+            Thread.sleep(100);
+            if(display.getCurrent()!=tasks || tasks.selection()!=1) throw new AssertionError("task return");
+            service.set(planner,"calendar");
+            command.set(planner,"month 0");
+            String monthData="M\t202612\t1\t24";
+            for(int i=1;i<=31;i++) monthData+=i==25?"\n1\tff4433\tff4433\tTest":"\n0\t";
+            result.invoke(planner,monthData);
+            Thread.sleep(100);
+            MonthView month=(MonthView)display.getCurrent();
+            month.keyPressed(month.getKeyCode(Canvas.RIGHT));
+            Command appointments=(Command)field(planner,PhonePlanner.class,"appointments");
+            if(appointments.getCommandType()!=Command.OK || !"Termine".equals(appointments.getLabel()))
+                throw new AssertionError("calendar command");
+            // No device link in this fixture. Check the request, then supply the day locally.
+            java.lang.reflect.Field home=PhonePlanner.class.getDeclaredField("home");
+            home.setAccessible(true);
+            home.set(planner,menu);
+            planner.commandAction(appointments,month);
+            Thread.sleep(100);
+            if(!"day 25".equals(command.get(planner))) throw new AssertionError("selected day");
+            result.invoke(planner,"D\t0\t1\t25.12.\na\t09:00\tTest\tff4433");
+            Thread.sleep(100);
+            planner.commandAction((Command)field(planner,PhonePlanner.class,"back"),display.getCurrent());
+            Thread.sleep(100);
+            if(display.getCurrent()!=month || !Integer.valueOf(25).equals(field(month,MonthView.class,"day")))
+                throw new AssertionError("day return");
+            planner.commandAction((Command)field(planner,PhonePlanner.class,"agenda"),month);
+            Thread.sleep(100);
+            result.invoke(planner,"C\t0\t2\tPrivat\na\t09:00\tTest\nb\t11:00\tBesprechung");
+            Thread.sleep(100);
+            Agenda week=(Agenda)display.getCurrent();
+            week.keyPressed(week.getKeyCode(Canvas.DOWN));
+            planner.commandAction(details,week);
+            Thread.sleep(100);
+            Form event=(Form)display.getCurrent();
+            if(!"Besprechung".equals(((StringItem)event.get(0)).getText())) throw new AssertionError("event");
+            planner.commandAction((Command)field(planner,PhonePlanner.class,"back"),event);
+            Thread.sleep(100);
+            if(display.getCurrent()!=week || week.selection()!=1) throw new AssertionError("agenda return");
+            planner.commandAction((Command)field(planner,PhonePlanner.class,"calendarMonth"),week);
+            if(!"month 0".equals(command.get(planner))) throw new AssertionError("agenda month");
             System.out.println("MENU_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();

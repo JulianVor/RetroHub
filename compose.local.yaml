@@ -1,0 +1,10 @@
+services:
+  app:
+    ports:
+      - "127.0.0.1:${RH_PORT:-18765}:8000"
+    environment:
+      RH_ORIGIN: ""
+networks:
+  proxy:
+    external: false
+    name: ${COMPOSE_PROJECT_NAME}_local

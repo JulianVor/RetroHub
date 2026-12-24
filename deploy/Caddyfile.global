@@ -1,0 +1,18 @@
+# RetroHub – an die vorhandene Caddyfile.global anhängen
+retrohub.fotosvorju.de {
+	handle /v1/ping {
+		reverse_proxy retrohub-web:8000 {
+			header_up -Authorization
+			header_up -X-RetroHub-Key
+		}
+	}
+	handle {
+		basic_auth {
+			import /data/retrohub/login
+		}
+		reverse_proxy retrohub-web:8000 {
+			header_up -Authorization
+			import /data/retrohub/header
+		}
+	}
+}

@@ -9,10 +9,22 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private final Command close=new Command("Trennen",Command.STOP,2);
     private DeviceLink link;
     private String base,service,command,mode,title;
-    private boolean busy;
+    private boolean busy, quickCalendar, quickTasks;
+
+    public DeviceLink startup(String host) {
+        try {
+            link=DeviceLink.restore(host);
+            if(link!=null) {
+                base=host;
+                expiry=Long.MAX_VALUE;
+                quickCalendar=quickTasks=true;
+            }
+        } catch(Exception ignored) {}
+        return link;
+    }
     private int selected,target;
-    private final Command calendars=new Command("Kalender",Command.SCREEN,1);
-    private final Command lists=new Command("Listen",Command.SCREEN,1);
+    private final Command openList=new Command("Öffnen",Command.OK,1);
+    private final Command details=new Command("Details",Command.OK,1);
     private final Command reload=new Command("Neu laden",Command.SCREEN,2);
     private TextBox code;
     private StringBuffer digits;
@@ -21,6 +33,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private MonthView grid;
     private int focus;
     private final Command calendarMonth=new Command("Monat",Command.SCREEN,1);
+    private final Command appointments=new Command("Termine",Command.OK,1);
     private final Command agenda=new Command("Agenda",Command.SCREEN,1);
     private String[][] rows;
     private long expiry;
@@ -43,6 +56,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     public void clear() {
+        quickCalendar=quickTasks=false;
         grid=null;
         proof=null;
         if(scan!=null) { scan.stop(); scan=null; }
@@ -76,7 +90,14 @@ public final class PhonePlanner implements CommandListener,Runnable {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else {
             service=choice==1 ? "calendar" : "tasks";
-            if(choice==1) month(0,0);
+            if(choice==1 && quickCalendar) {
+                quickCalendar=false;
+                focus=0;
+                fetch("quick month 0");
+            } else if(choice==2 && quickTasks) {
+                quickTasks=false;
+                fetch("quick open tasks");
+            } else if(choice==1) month(0,0);
             else reload();
         }
         return true;
@@ -202,8 +223,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
         } else if(c==close) fetch("close");
         else if(c==finish) fetch("done "+rows[selected][0]);
         else if(c==calendarMonth) month(0,0);
+        else if(c==appointments && grid!=null && d==grid) grid.openDay();
         else if(c==agenda) { grid=null; reload(); }
-        else if(c==calendars || c==lists) sources();
+        else if(d==list && (c==openList || c==details)) choose(list.selection());
         else if(c==reload) reload();
     }
 
@@ -218,7 +240,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     void reload() {
-        if(!busy) fetch("open "+service);
+        if(busy) return;
+        if(list!=null && "tasks".equals(service) && "S".equals(mode)) fetch("refreshOverview");
+        else fetch("open "+service);
     }
 
     void sources() {
@@ -290,6 +314,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(text.startsWith("M\t")) {
             grid=new MonthView(this,text,focus);
             grid.addCommand(agenda);
+            grid.addCommand(appointments);
             show(grid);
         }
         else if(text.equals("OK")) message("Aufgabe bei Google abgehakt.");
@@ -306,9 +331,14 @@ public final class PhonePlanner implements CommandListener,Runnable {
             int cursor=done?selected:command.startsWith("window ")?target:0;
             list=new Agenda(this,service,mode,title,rows,start,total,cursor,done?"Bei Google abgehakt":null);
             if(grid==null) {
-                if(service.equals("calendar")) list.addCommand(calendarMonth);
-                if(!mode.equals("S")) list.addCommand(service.equals("tasks")?lists:calendars);
-                list.addCommand(reload);
+                if(service.equals("calendar")) {
+                    list.addCommand(calendarMonth);
+                    if(mode.equals("S")) list.addCommand(reload);
+                    else if(rows.length>0) list.addCommand(details);
+                } else {
+                    if(rows.length>0) list.addCommand(mode.equals("S")?openList:details);
+                    list.addCommand(reload);
+                }
             } else list.addCommand(agenda);
             show(list);
         }
@@ -316,7 +346,13 @@ public final class PhonePlanner implements CommandListener,Runnable {
 
     public void run() {
         String reply;
-        try { reply=link.send(command); }
+        try {
+            if(command.equals("refreshOverview")) {
+                // The server can reopen the last list automatically. Stay in the picker.
+                reply=link.send("open tasks");
+                if(reply.startsWith("T\t")) reply=link.send("sources");
+            } else reply=link.send(command);
+        }
         catch(Exception ex) {
             if(command.equals("pair")) clear();
             reply=command.startsWith("done ") ? "E\tÄnderung unbestätigt. Neu laden und prüfen." :

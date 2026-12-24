@@ -37,7 +37,8 @@ public class SyncSmoke extends RetroHub {
             link=DeviceLink.restore(host);
             DeviceLink.forget();
             if(DeviceLink.restore(host)!=null) throw new Exception("forget");
-            String groups=link.send("open tasks");
+            if(!link.warmIfFirst() || link.warmIfFirst()) throw new Exception("startup");
+            String groups=link.send("quick open tasks");
             String id=groups.substring(groups.lastIndexOf('\n')+1).substring(0,24);
             String tasks=link.send("list "+id);
             if(tasks.indexOf("Brötchen")==-1) throw new Exception("load");

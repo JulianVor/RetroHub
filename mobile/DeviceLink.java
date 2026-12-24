@@ -10,6 +10,7 @@ public final class DeviceLink {
     private final byte[] key=new byte[16];
     private long counter;
     private int requests;
+    private boolean warmed;
     private final String base;
 
     public DeviceLink(String base,String digits) throws Exception {
@@ -87,7 +88,14 @@ public final class DeviceLink {
         return out;
     }
 
-    public String send(String command) throws Exception {
+    public synchronized boolean warmIfFirst() throws Exception {
+        if(requests!=0) return false;
+        warmed="OK".equals(send("warm"));
+        return warmed;
+    }
+
+    public synchronized String send(String command) throws Exception {
+        if(!warmed && command.startsWith("quick ")) command=command.substring(6);
         if(++requests>=65536) throw new IOException();
         counter++;
         byte[] nonce={82,72,81,49,0,0,0,0,0,0,0,0};

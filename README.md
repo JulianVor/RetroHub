@@ -1,4 +1,4 @@
-# RetroHub 0.2.11
+# RetroHub 0.2.16
 
 ## Kalender und Google Tasks
 
@@ -48,9 +48,9 @@ JDK 21 mit java und javac im PATH, Python 3.13. Die erste Ausführung lädt die 
 ```powershell
 python mobile/build.py
 .venv/Scripts/python -m pytest -q
-docker compose -p retrohub-test02 up -d --build
+docker compose -f compose.yaml -f compose.local.yaml -p retrohub-test02 up -d --build
 python tests/smoke.py
-docker compose -p retrohub-test02 stop
+docker compose -f compose.yaml -f compose.local.yaml -p retrohub-test02 stop
 ```
 
 Der Smoke-Test startet einen Test-MIDlet als Unterklasse aus dem Klassenpfad mit der gebauten JAR, öffnet das Menü und ruft die echte Netzwerkfunktion auf. Er benötigt freie Loopback-Ports 18765 (Container) und 18766 (Messproxy). Der Test beendet die Emulator-JVM nach vier Sekunden. Installation, Tastendrücke, Java-Sicherheitsdialoge und Hersteller-TLS sind damit noch offen.

@@ -21,10 +21,19 @@ demo=Demo()
 d.api_for=lambda *_:demo
 c.settings=lambda *_:None
 original=d.operate
+# Exercise the encrypted start command without writing a real pairing file.
+d.remember.save=lambda *_:None
+d.remember.revoke=lambda session:session.pop("device",None)
+
 
 
 def operate(session,dev,command,config):
+    if command=="warm":
+        dev["remembered"]=True
+        dev["allowed"].pop("calendar",None)
     answer=original(session,dev,command,config)
+    if command=="warm":
+        dev["allowed"]["calendar"]="c"
     if command=="pair":
         d.change(s,"verify",{"proof":answer.split("\t")[1]})
     return answer
