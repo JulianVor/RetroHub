@@ -12,9 +12,15 @@ Zehn Dezimalstellen Unixzeit in Sekunden. Nur die feste Zeichenfolge 21C ist in 
 
 ## Messprotokoll
 
+Am 24.12.2026 bestand RetroHub 0.1.0 den ersten WLAN-Test auf einem Sony Ericsson W995. Der lokale Testserver registrierte um 11:09:21 UTC eine Antwort mit 22 Byte. Das Gerät zeigte den festen Prüfwert 21 °C und 22 B in 2431 ms. Die Zeit umfasst den gesamten Aufruf im Client. Die Folgeabrufe dauerten 506 und 538 ms (Mittelwert 522 ms). Der Server zählte drei Antworten mit insgesamt 66 Byte Nutzdaten. Die Ursache der längeren ersten Laufzeit bleibt offen.
+
+Das Gerät meldete SonyEricssonW995/R1FA035, CLDC-1.1 und MIDP-2.1. Die Menüliste hatte 240 × 226 Pixel nutzbare Fläche. Zum Messzeitpunkt waren 663 KiB im Java-Heap frei. Die in RMS gespeicherte Serveradresse blieb nach dem Neustart der App erhalten.
+
+### Formatvergleich und Labormessungen
+
 - Beispiel oben mit Python 3.13 gemessen. Text 22 B, gzip 36 B, binär mit struct.pack('>3sBIb', b'RH1', 0, 1700000000, 21) 9 B. 13 B Ersparnis rechtfertigen hier kein weiteres Format.
 - MicroEmulator 2.0.4 über lokalen TCP-Relay an Docker Desktop. 400 ms zusätzliche Latenz, Antwort in 40-Byte-Blöcken alle 10 ms. Erst 113 B Anfrage und 310 B Antwort, nach Kürzung der Header 113 + 164 = 277 B inklusive Nutzdaten. Zweiter Versuch um sechs Bytes gekürzt, korrekt verworfen. Ein falsches Versionspräfix wird abgelehnt.
-- Docker stats nach dem Test 35,38 MiB / 256 MiB, 0,19 % CPU als Momentaufnahme. JAR 5060 B. Kein Lasttest. W995-Heap, Akkulaufzeit und echter Funkverkehr offen. Für die nächste Messung auf einem isolierten Testnetz am Gateway nur den Testfluss erfassen, beide Richtungen inklusive DNS, Verbindungsaufbau, Wiederholungen und Abschluss getrennt von HTTP zählen. TLS und Funkprotokolle sind im lokalen Ergebnis nicht enthalten.
+- Docker stats nach dem Test 35,38 MiB / 256 MiB, 0,19 % CPU als Momentaufnahme. JAR 5060 B. Kein Lasttest. Maximale Heap-Größe, Akkulaufzeit und echter Funkverkehr offen. Für die nächste Messung auf einem isolierten Testnetz am Gateway nur den Testfluss erfassen, beide Richtungen inklusive DNS, Verbindungsaufbau, Wiederholungen und Abschluss getrennt von HTTP zählen. TLS und Funkprotokolle sind im lokalen Ergebnis nicht enthalten.
 
 ## Sicherheitsgrenzen
 
