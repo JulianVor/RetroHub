@@ -5,10 +5,12 @@ import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
 public class RetroHub extends MIDlet implements CommandListener, Runnable {
-    private List menu;
+    private List menu, options;
+    private List parent;
     private TextBox edit;
     private Command back = new Command("Zurück", Command.BACK, 1);
     private Command save = new Command("Speichern", Command.OK, 1);
+    private final Command openOptions = new Command("Optionen", Command.SCREEN, 1);
     private Command exit = new Command("Ende", Command.EXIT, 1);
     private String base = "https://retrohub.example.org";
     private boolean busy;
@@ -20,15 +22,20 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.2.8", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.2.11", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Kalender", product("calendar"));
         menu.append("Aufgaben", product("tasks"));
-        menu.append("W995 koppeln", icon(0x533489));
-        menu.append("Verbindung testen", icon(0x02876f));
-        menu.append("Server einstellen", icon(0x375ccd));
-        menu.append("Geräteinfo", icon(0xc66717));
-        menu.append("Statistik", icon(0x883baa));
+        menu.addCommand(openOptions);
+        parent=menu;
+        options=new List("Optionen",List.IMPLICIT);
+        options.append("W995 koppeln", icon(0x533489));
+        options.append("Verbindung testen", icon(0x02876f));
+        options.append("Server einstellen", icon(0x375ccd));
+        options.append("Geräteinfo", icon(0xc66717));
+        options.append("Statistik", icon(0x883baa));
+        options.addCommand(back);
+        options.setCommandListener(this);
         menu.addCommand(exit);
         menu.setCommandListener(this);
         show(menu);
@@ -72,7 +79,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
 
     public void commandAction(Command c, Displayable d) {
         if (c==exit) { notifyDestroyed(); return; }
-        if (c==back) { show(menu); return; }
+        if (c==back) { show(d==options ? menu : parent); return; }
         if (busy) return;
         if (c==refresh) {
             busy=true;
@@ -91,48 +98,54 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                 return;
             }
             edit.setString(s);
-            try { storage(true); base=s; show(menu); }
+            try { storage(true); base=s; show(options); }
             catch(Exception e) { info("Fehler","Speichern fehlgeschlagen"); }
             return;
         }
-        switch(menu.getSelectedIndex()-4) {
-        case -4:
-            weatherView(cache(null), "Gespeichert");
-            break;
-        case -3:
-        case -2:
-        case -1:
-            if(planner==null) planner=new PhonePlanner(Display.getDisplay(this),menu);
-            planner.open(base,menu.getSelectedIndex());
-            break;
+        if(d==menu) {
+            if(c==openOptions) { show(options); return; }
+            parent=menu;
+            int choice=menu.getSelectedIndex();
+            if(choice==0) weatherView(cache(null), "Gespeichert");
+            else openPlanner(choice);
+            return;
+        }
+        if(d!=options) return;
+        parent=options;
+        switch(options.getSelectedIndex()) {
         case 0:
-            if (!busy) {
-                gettingWeather=false;
-                busy=true;
-                info("Verbindung","Teste " + base);
-                new Thread(this).start();
-            }
+            openPlanner(3);
             break;
         case 1:
-            if (busy) return;
+            gettingWeather=false;
+            busy=true;
+            info("Verbindung","Teste " + base);
+            new Thread(this).start();
+            break;
+        case 2:
             edit = new TextBox("Server ohne Pfad",base,128,TextField.URL);
             edit.addCommand(save);
             edit.addCommand(back);
             edit.setCommandListener(this);
             show(edit);
             break;
-        case 2:
+        case 3:
             info("Nur lokal",System.getProperty("microedition.platform")+"\n"+
                 System.getProperty("microedition.configuration")+"\n"+
                 System.getProperty("microedition.profiles")+"\n"+
                 menu.getWidth()+" × "+menu.getHeight()+" nutzbar\n"+
                 Runtime.getRuntime().freeMemory()/1024+" KB frei im Heap");
             break;
-        case 3: info("Diese Sitzung",last+"\nGültige Nutzdaten: "+bytes+" B");
+        case 4: info("Diese Sitzung",last+"\nGültige Nutzdaten: "+bytes+" B");
         }
     }
 
     private PhonePlanner planner;
+
+    private void openPlanner(int choice) {
+        if(planner==null) planner=new PhonePlanner(Display.getDisplay(this));
+        planner.open(base,choice,parent);
+    }
 
     static boolean valid(byte[] b) throws IOException {
         if (b.length!=22) return false;
@@ -291,7 +304,8 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             public void run() {
                 last=message;
                 busy=false;
-                info("Verbindungstest",last);
+                if(Display.getDisplay(RetroHub.this).getCurrent()!=options &&
+                   Display.getDisplay(RetroHub.this).getCurrent()!=menu) info("Verbindungstest",last);
             }
         });
     }

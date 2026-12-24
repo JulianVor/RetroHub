@@ -1,3 +1,15 @@
+# 0.2.11 · Optionstaste
+
+- „Optionen“ ist über die Auswahltaste erreichbar. Im Hauptmenü stehen nur Wetter, Kalender und Aufgaben.
+
+# 0.2.10 · Hauptmenü
+
+- Wetter, Kalender, Aufgaben und Optionen. Kopplung, Verbindungstest, Serveradresse, Geräteinfo und Statistik stehen unter Optionen.
+
+# 0.2.9 · Kalenderstart
+
+- „Kalender“ öffnet den aktuellen Monat und markiert heute. Die Wochenliste bleibt über „Agenda“ erreichbar.
+
 # 0.2.8 · Monatsblatt
 
 - Kalenderfarben, Tagesvorschau und Tagesliste für die in Google ausgewählten Kalender

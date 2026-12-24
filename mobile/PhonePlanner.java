@@ -2,7 +2,7 @@ import javax.microedition.lcdui.*;
 
 public final class PhonePlanner implements CommandListener,Runnable {
     private final Display display;
-    private final Displayable home;
+    private Displayable home;
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Command pair=new Command("Koppeln",Command.OK,1);
     private final Command finish=new Command("Abhaken",Command.OK,1);
@@ -25,9 +25,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private String[][] rows;
     private long expiry;
 
-    public PhonePlanner(Display display,Displayable home) {
+    public PhonePlanner(Display display) {
         this.display=display;
-        this.home=home;
     }
 
     private void show(Displayable d) {
@@ -56,8 +55,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
         digits=null;
     }
 
-    public boolean open(String host,int choice) {
+    public boolean open(String host,int choice,Displayable home) {
         if(busy) return false;
+        this.home=home;
         if(!host.equals(base) || System.currentTimeMillis()>=expiry) clear();
         grid=null;
         base=host;
@@ -76,7 +76,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else {
             service=choice==1 ? "calendar" : "tasks";
-            reload();
+            if(choice==1) month(0,0);
+            else reload();
         }
         return true;
     }

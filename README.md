@@ -1,4 +1,4 @@
-# RetroHub 0.2.8
+# RetroHub 0.2.11
 
 ## Kalender und Google Tasks
 
@@ -36,7 +36,7 @@ python -m venv .venv
 ```
 
 3. [RetroHub.jar](dist/RetroHub.jar) und [RetroHub.jad](dist/RetroHub.jad) unverändert zusammen per USB oder Bluetooth übertragen. JAD öffnen, alternativ JAR direkt installieren. Testversion ist unsigniert. Falls das Telefon die Installation ablehnt, genaue Meldung festhalten.
-4. Unter **Server einstellen** die vom PC ausgegebene Adresse mit Port 18766 speichern. Der voreingestellte Beispielhost ist ein Platzhalter. **Verbindung testen** wählen, WLAN auswählen und Netzzugriff für diesen Test erlauben. Erwartet werden 21 °C, 22 B und Laufzeit. Bei Timeout WLAN-Isolation und Firewall prüfen. Keine öffentliche Portweiterleitung einrichten.
+4. Im Hauptmenü über die Auswahltaste **Optionen → Server einstellen** die vom PC ausgegebene Adresse mit Port 18766 speichern. Der voreingestellte Beispielhost ist ein Platzhalter. **Verbindung testen** wählen, WLAN auswählen und Netzzugriff für diesen Test erlauben. Erwartet werden 21 °C, 22 B und Laufzeit. Bei Timeout WLAN-Isolation und Firewall prüfen. Keine öffentliche Portweiterleitung einrichten.
 5. Unter Geräteinfo Plattform, Profile, freien Heap und nutzbare Fläche notieren. App neu starten und prüfen, ob die Adresse erhalten bleibt. Test mit ausgeschaltetem WLAN ohne Mobilfunk wiederholen. Fehlermeldung und Wartezeit protokollieren. Mit Strg+C den PC-Test beenden.
 
 Beide Startvarianten verwenden retrohub.sqlite. Nur local_weather.py bietet das PC-Dashboard. Die IP-Filterung ist keine Authentifizierung. HTTP ausschließlich für diesen anonymen Test verwenden.
