@@ -25,26 +25,43 @@ def run(*args):
 
 classes = tempfile.TemporaryDirectory(dir="build")
 sources = tempfile.TemporaryDirectory(dir="build")
+maven="https://repo.maven.apache.org/maven2/"
+mm=bc.artifact("mmapi.jar","9de8726d16d559da98bd36b30e83c992ced946200e80d93a9f4c61f71ceda6af",
+               maven+"org/microemu/microemu-jsr-135/2.0.4/microemu-jsr-135-2.0.4.jar")
+with zipfile.ZipFile(mm) as src,zipfile.ZipFile("build/video.jar","w") as out:
+    for control in ("VideoControl","GUIControl"):
+        name="javax/microedition/media/control/"+control+".class"
+        out.writestr(name,src.read(name))
+apis.append("build/video.jar")
+zx=bc.artifact("zxing-src.jar","922f2c8a57490000a0497c1d7434c828d04f0f3fd79663ccb99b46260c350f1f",
+               maven+"com/google/zxing/core/1.7/core-1.7-sources.jar")
+apache=bc.artifact("apache-2.txt","cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                   "https://www.apache.org/licenses/LICENSE-2.0.txt")
+with zipfile.ZipFile(zx) as src:
+    for name in src.namelist():
+        if name.startswith("com/google/zxing/") and name.endswith(".java") and ".." not in name:
+            src.extract(name,sources.name)
 library,license_text=bc.prepare(sources.name)
 run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-encoding","UTF-8","-bootclasspath",
-    os.pathsep.join(apis),"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/DeviceLink.java",*library)
+    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Qr.java",*library)
 run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre.jar",
     "-libraryjars",os.pathsep.join(apis),"-microedition","-dontshrink","-dontoptimize",
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.2.3
+MIDlet-Version: 0.2.4
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0
 MIDlet-Permissions-Opt: javax.microedition.io.Connector.http,
- javax.microedition.io.Connector.https
+ javax.microedition.io.Connector.https,\n javax.microedition.media.control.VideoControl.getSnapshot
 """
 jar = Path("dist/RetroHub.jar")
 with zipfile.ZipFile("build/pre.jar") as src, zipfile.ZipFile(jar,"w") as out:
     out.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"),(attrs+"\n").replace("\n","\r\n"))
     out.writestr(zipfile.ZipInfo("BC-LICENSE.txt"),license_text,zipfile.ZIP_DEFLATED)
+    out.writestr(zipfile.ZipInfo("ZXING-LICENSE.txt"),b"ZXing 1.7 - Copyright ZXing authors\n"+apache.read_bytes(),zipfile.ZIP_DEFLATED)
     for name in sorted(src.namelist()):
         if name.endswith(".class"):
             data = src.read(name)

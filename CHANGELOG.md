@@ -1,3 +1,9 @@
+# 0.2.4 · W995 dauerhaft koppeln
+
+- Lokaler QR-Code und manuelle Eingabe, Freigabe per Prüfzahl
+- Optionaler automatischer Zugriff mit privatem RMS und Windows-DPAPI
+- Test des QR-Decoders und des Neustarts mit Testdaten. Kameratest am W995 steht aus.
+
 # 0.2.3 · Verschlüsselte W995-Sitzung
 
 - Einmalschlüssel, Prüfzahl, Widerruf und manuelle Synchronisation von Kalender und Tasks im lokalen WLAN

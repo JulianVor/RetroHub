@@ -37,6 +37,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     public void clear() {
+        proof=null;
+        if(scan!=null) { scan.stop(); scan=null; }
         if(link!=null) link.clear();
         link=null;
         rows=null;
@@ -53,17 +55,76 @@ public final class PhonePlanner implements CommandListener,Runnable {
         list=null;
         rows=null;
         if(link==null) {
-            digits=new StringBuffer(40);
-            code=new TextBox("Block 1/8 · 5 Ziffern","",5,TextField.NUMERIC|TextField.PASSWORD);
-            code.addCommand(next);
-            show(code);
-        } else if(choice==3) {
-            message("Sitzung aktiv. Zum Widerrufen am PC oder hier trennen.");
+            try {
+                link=DeviceLink.restore(base);
+                if(link!=null) expiry=Long.MAX_VALUE;
+            } catch(Exception ex) { message("Speicherfehler."); return true; }
+        }
+        if(link==null) options(false);
+        else if(proof!=null) showProof();
+        else if(choice==3) {
+            message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else {
             service=choice==1 ? "calendar" : "tasks";
             fetch(service);
         }
         return true;
+    }
+
+    private final Command check=new Command("Prüfen",Command.OK,1);
+    private List methods;
+    private Scan scan;
+    private String proof;
+
+    private void options(boolean failed) {
+        methods=new List(failed?"Scan fehlgeschlagen":"W995 koppeln",List.IMPLICIT);
+        methods.append("QR scannen",null);
+        methods.append("Ziffern eingeben",null);
+        show(methods);
+    }
+
+    void scanned(final String value,final boolean tried) {
+        display.callSerially(new Runnable() {
+            public void run() {
+                if(scan==null) return;
+                scan=null;
+                if(value==null) options(tried);
+                else connect(value);
+            }
+        });
+    }
+
+    private void connect(String key) {
+        try {
+            link=new DeviceLink(base,key);
+            digits=null;
+            code=null;
+            expiry=System.currentTimeMillis()+1800000L;
+            fetch("pair");
+        } catch(Exception ex) { clear(); options(true); }
+    }
+
+    private void showProof() {
+        Form f=new Form("Gerät freigeben");
+        f.append("Prüfzahl: "+proof+"\nAm PC eingeben und freigeben. Dann hier Prüfen drücken.");
+        f.addCommand(check);
+        f.addCommand(close);
+        show(f);
+    }
+
+    private void method() {
+        if(methods.getSelectedIndex()==0) {
+            try {
+                scan=new Scan(this);
+                display.setCurrent(scan);
+                new Thread(scan).start();
+            } catch(Throwable ex) { scan=null; options(true); }
+        } else {
+            digits=new StringBuffer(40);
+            code=new TextBox("Block 1/8 · 5 Ziffern","",5,TextField.NUMERIC|TextField.PASSWORD);
+            code.addCommand(next);
+            show(code);
+        }
     }
 
     private void fetch(String cmd) {
@@ -84,6 +145,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
             else { list=null; rows=null; display.setCurrent(home); }
             return;
         }
+        if(d==methods) { method(); return; }
+        if(c==check) { fetch("status"); return; }
         if(c==next || c==pair) {
             try {
                 String s=code.getString();
@@ -99,11 +162,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
                     if(digits.length()==35) { code.removeCommand(next); code.addCommand(pair); }
                     return;
                 }
-                link=new DeviceLink(base,digits.toString());
-                digits=null;
-                code=null;
-                expiry=System.currentTimeMillis()+1800000L;
-                fetch("pair");
+                connect(digits.toString());
             } catch(Exception ex) {
                 clear();
                 message("Kopplung fehlgeschlagen. Eingabe und Speicher prüfen.");
@@ -152,10 +211,22 @@ public final class PhonePlanner implements CommandListener,Runnable {
         list=null;
         rows=null;
         if(command.equals("close")) {
+            if(expiry==Long.MAX_VALUE) {
+                try { DeviceLink.forget(); }
+                catch(Exception ex) { message("Löschen fehlgeschlagen. Am PC widerrufen."); return; }
+            }
             clear();
             message(text.equals("OK") ? "Getrennt." : "Lokal getrennt. Am PC widerrufen.");
         } else if(text.startsWith("P\t")) {
-            message("Prüfzahl: "+text.substring(2)+"\nAm PC eingeben und freigeben. Dann Kalender oder Aufgaben öffnen.");
+            proof=text.substring(2);
+            showProof();
+        } else if(command.equals("status") && (text.equals("REMEMBER") || text.equals("TEMP"))) {
+            if(text.equals("REMEMBER")) {
+                try { link.save(); expiry=Long.MAX_VALUE; }
+                catch(Exception ex) { message("Speichern fehlgeschlagen. Speicher prüfen und erneut versuchen."); return; }
+            }
+            proof=null;
+            message(expiry==Long.MAX_VALUE ? "Gespeichert. Automatisch verbunden." : "Für 30 Minuten verbunden.");
         } else if(text.startsWith("E\t")) message(text.substring(2));
         else if(text.equals("OK")) message("Aufgabe bei Google abgehakt.");
         else {

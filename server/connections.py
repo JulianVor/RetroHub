@@ -21,7 +21,7 @@ from google_auth_oauthlib.flow import Flow
 from starlette.concurrency import run_in_threadpool
 
 from planner.google import Planner, SCOPES
-from . import device
+from . import device, remember
 
 LOCAL = "http://127.0.0.1:18767"
 CALLBACK = "/google/callback"
@@ -151,7 +151,7 @@ def render(session, config, content=""):
         <code>{target}</code><p>Speichere die heruntergeladene JSON-Datei {dest}. Lade diese Seite anschließend neu.</p>
         <a href="https://console.cloud.google.com/auth/clients">Google Cloud Console öffnen ↗</a></article>"""
     note = escape(session.pop("notice",""))
-    mode = "Lokale Vorschau · Verbindungen nur in dieser Browsersitzung" if session["local"] else "Private Serververbindungen"
+    mode = "Lokaler Zugriff · Dauerhafte Freigabe über W995 koppeln" if session["local"] else "Private Serververbindungen"
     html = PAGE.replace("@mode",mode).replace("@notice",note).replace("@setup",setup).replace("@cards","".join(blocks))
     return HTMLResponse(html.replace("@phone",device.panel(session)).replace("@content",content))
 
@@ -231,6 +231,8 @@ def handle(session, path, params, fields):
         if action=="unlink":
             return render(session,config,"<h2>Verbindung lokal löschen?</h2><p>Google-Daten bleiben erhalten.</p>"
                           +form(session,key,"remove","Verbindung löschen",value,"danger")+'<a href="/integrations">Abbrechen</a>')
+        if session["local"]:
+            remember.revoke(session)
         if action=="toggle":
             link["active"]=not link["active"]
         else:
@@ -238,7 +240,6 @@ def handle(session, path, params, fields):
         grants(session,links)
         for other in sessions.values():
             other.pop("view",None)
-        session.pop("device",None)
         return RedirectResponse("/integrations",status_code=303)
     if not config or not link["active"]:
         return Response(status_code=403)
@@ -261,11 +262,14 @@ def dispatch(request, fields):
             if fields is not None or request.url.path==CALLBACK:
                 return Response(status_code=403)
             if len(sessions)>=24:
-                sessions.pop(next(iter(sessions)))
+                sessions.pop(next(k for k,v in sessions.items() if not v.get("device",{}).get("remembered")))
             sid=secrets.token_hex(32)
             sessions[sid]=dict(local=local,csrf=secrets.token_hex(24))
         session=sessions[sid]
-        session["until"]=now+1800
+        if local:
+            session["owner"]=sid
+        if not session.get("device",{}).get("remembered"):
+            session["until"]=now+1800
         try:
             response=handle(session,request.url.path,request.query_params,fields)
         except Exception:
@@ -274,7 +278,7 @@ def dispatch(request, fields):
             if fields is None and request.url.path!=CALLBACK:
                 return Response("Verbindungsspeicher prüfen.",status_code=503)
             response=RedirectResponse("/integrations",status_code=303)
-        response.set_cookie(name,sid,httponly=True,secure=not local,samesite="lax",path="/")
+        response.set_cookie(name,sid,max_age=31536000 if session.get("device",{}).get("remembered") else None,httponly=True,secure=not local,samesite="lax",path="/")
         return response
 
 

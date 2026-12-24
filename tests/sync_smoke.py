@@ -1,5 +1,7 @@
 """Run with python -m tests.sync_smoke. No Google credentials or external network."""
 import os
+import segno
+segno.make_qr("0000100002000030000400005000060000700008",error="m").save("build/sample.png",scale=6)
 import struct
 import subprocess
 import threading

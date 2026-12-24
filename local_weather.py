@@ -24,6 +24,8 @@ if __name__ == "__main__":
     parser.add_argument("phone", type=private)
     args = parser.parse_args()
     os.environ["RH_KEY"] = secrets.token_hex(32)
+    from server import connections, remember
+    remember.restore(connections.sessions)
     opts = dict(access_log=False, proxy_headers=False, server_header=False,
                 lifespan="off", limit_concurrency=8)
     ui = uvicorn.Server(uvicorn.Config(desktop, host="127.0.0.1", port=18767, **opts))

@@ -1,6 +1,8 @@
 """W995 local sessions. All operations run under the dashboard session lock."""
 import secrets
 import struct
+import segno
+from . import remember
 import time
 from html import escape
 
@@ -32,13 +34,20 @@ def change(session, action, fields):
             expires=time.monotonic()+300, counter=0, verified=False, attempts=0,
             allowed={k:v["uid"] for k,v in session.get("links",{}).items() if v["active"]})
     elif action == "revoke":
-        session.pop("device",None)
+        remember.revoke(session)
     elif action == "verify" and dev and dev.get("proof") and not dev["verified"]:
         dev["attempts"] += 1
         if secrets.compare_digest(dev["proof"].encode(), fields.get("proof","").encode()):
+            if fields.get("remember")=="yes":
+                try:
+                    remember.save(session,dev,first=True)
+                except Exception:
+                    session["notice"]="Speichern fehlgeschlagen. Bestehende Kopplung im ursprünglichen Browser widerrufen oder Windows-Speicher prüfen."
+                    return
+                dev["remembered"]=True
             dev["verified"] = True
             dev.pop("proof")
-            dev["expires"] = time.monotonic()+1800
+            dev["expires"] = float("inf") if dev.get("remembered") else time.monotonic()+1800
             session["until"] = dev["expires"]
         else:
             session["notice"]="Prüfzahl falsch. Nach drei Fehlversuchen ist eine neue Kopplung nötig."
@@ -53,20 +62,24 @@ def panel(session):
         return (f'<form method="post" action="/integrations"><input type="hidden" name="csrf" value="{session["csrf"]}">'
                 f'<input type="hidden" name="service" value="device">{more}<button name="action" value="{action}">{label}</button></form>')
     dev=active(session)
-    html='<article><h2>W995 · Private Sitzung</h2>'
+    html='<article><h2>W995 · Gerätefreigabe</h2>'
     if not dev:
-        html+='<p>Zuerst Google verbinden. Die Kopplung gibt dem Handy für 30 Minuten Zugriff auf die jetzt aktiven Dienste, einschließlich Abhaken bei Tasks. Ohne Konto ist nur ein Verbindungstest möglich.</p>'
+        html+='<p>Zuerst Google verbinden. Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf die jetzt aktiven Dienste, einschließlich Abhaken bei Tasks. Ohne Konto ist nur ein Verbindungstest möglich.</p>'
         html+=button("pair","W995 koppeln")
     else:
         names=", ".join("Kalender" if k=="calendar" else "Tasks" for k in dev["allowed"])
         html+="<p>Freigabe für "+escape(names or "Verbindungstest ohne Google")+"</p>"
-        if dev["verified"]:
+        if dev.get("remembered"):
+            html+='<p>Verbunden · automatisch nach Neustart. Bei Verlust sofort widerrufen.</p>'
+        elif dev["verified"]:
             html+=f'<p>Verbunden · noch {(int(dev["expires"]-time.monotonic())+59)//60} Minuten</p>'
         else:
             digits=" ".join("%05d"%n for n in struct.unpack(">8H",dev["key"]))
             if not dev.get("proof"):
-                html+='<p>Unter „W995 koppeln“ die 40 Ziffern blockweise eingeben. Je fünf Ziffern mit „Weiter“ bestätigen. Fünf Minuten gültig. Geheim halten, nicht fotografieren.</p><code>'+digits+'</code>'
-            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>')
+                qr=segno.make_qr(digits.replace(" ",""),error="m").svg_inline(scale=8,light="white")
+                html+='<p>Am W995 „W995 koppeln“ und „QR scannen“ wählen. Fünf Minuten gültig. Code geheim halten.</p>'+qr
+                html+='<details><summary>40 Ziffern manuell eingeben</summary><code>'+digits+'</code></details>'
+            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label><input type="checkbox" name="remember" value="yes"> Dauerhaft verbinden (ab 0.2.4). Jeder mit entsperrtem Handy kann zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel, Windows schützt Schlüssel und Google-Zugänge. Dieser Browser bleibt angemeldet.</label>')
         html+=button("revoke","Sitzung widerrufen")
     return html+"</article>"
 
@@ -105,8 +118,10 @@ def operate(session,dev,command,config):
         return "P\t"+dev["proof"]
     if not dev["verified"]:
         return "E\tAm PC freigeben."
+    if command=="status":
+        return "REMEMBER" if dev.get("remembered") else "TEMP"
     if command=="close":
-        session.pop("device",None)
+        remember.revoke(session)
         return "OK"
     service=command if command in ("calendar","tasks") else dev.get("service")
     link=session["links"].get(service)
@@ -155,6 +170,8 @@ def receive(packet):
                 continue
             dev["counter"]=counter
             try:
+                if dev.get("remembered"):
+                    remember.save(session,dev)
                 result=operate(session,dev,raw.decode("ascii"),settings(True))
             except Exception:
                 result="E\tNicht bestätigt. Liste neu laden und prüfen."

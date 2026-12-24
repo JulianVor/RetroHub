@@ -5,7 +5,7 @@ import org.bouncycastle.crypto.modes.GCMSIVBlockCipher;
 import org.bouncycastle.crypto.params.AEADParameters;
 import org.bouncycastle.crypto.params.KeyParameter;
 
-/** Only the monotone session number goes to RMS. Never store the key or personal data. */
+/** Only explicitly approved device keys persist in suite-private RMS. */
 public final class DeviceLink {
     private final byte[] key=new byte[16];
     private long counter;
@@ -21,6 +21,42 @@ public final class DeviceLink {
             key[2*i]=(byte)(word>>>8);
             key[2*i+1]=(byte)word;
         }
+        allocate();
+    }
+
+    private DeviceLink(String base, DataInputStream in) throws Exception {
+        this.base=base;
+        in.readFully(key);
+        allocate();
+    }
+
+    public static DeviceLink restore(String base) throws Exception {
+        RecordStore db=RecordStore.openRecordStore("rh-device",true);
+        try {
+            if(db.getNumRecords()==0) return null;
+            DataInputStream in=new DataInputStream(new ByteArrayInputStream(db.getRecord(1)));
+            return base.equals(in.readUTF()) ? new DeviceLink(base,in) : null;
+        } finally { db.closeRecordStore(); }
+    }
+
+    public void save() throws Exception {
+        ByteArrayOutputStream buf=new ByteArrayOutputStream();
+        DataOutputStream out=new DataOutputStream(buf);
+        out.writeUTF(base);
+        out.write(key);
+        byte[] record=buf.toByteArray();
+        RecordStore db=RecordStore.openRecordStore("rh-device",true);
+        try {
+            if(db.getNumRecords()==0) db.addRecord(record,0,record.length);
+            else db.setRecord(1,record,0,record.length);
+        } finally { db.closeRecordStore(); }
+    }
+
+    public static void forget() throws Exception {
+        RecordStore.deleteRecordStore("rh-device");
+    }
+
+    private void allocate() throws Exception {
         // Allocate a fresh range before the first send, including after clock rollback.
         RecordStore db=RecordStore.openRecordStore("rh-sequence",true);
         try {

@@ -1,8 +1,8 @@
-# RetroHub 0.2.3
+# RetroHub 0.2.4
 
 ## Kalender und Google Tasks
 
-Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender und Tasks einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Anschließend [W995 koppeln und synchronisieren](docs/Kopplung.md). Private Daten bleiben auf die verschlüsselte lokale Sitzung beschränkt.
+Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender und Tasks einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Anschließend [W995 koppeln und synchronisieren](docs/Kopplung.md). Optional bleibt das W995 nach dem Neustart gekoppelt. Die automatische Freigabe erfordert Windows und einen vertrauenswürdigen PC.
 
 ## Wetter im heimischen WLAN
 
