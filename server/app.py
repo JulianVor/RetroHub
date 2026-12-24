@@ -37,8 +37,10 @@ async def guard(request: Request, call_next):
     if request.url.query:
         return Response(status_code=400)
     response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    if request.url.path == "/v1/ping":
+        return response
     response.headers.update({
-        "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
     })

@@ -1,0 +1,149 @@
+import java.io.*;
+import javax.microedition.io.*;
+import javax.microedition.lcdui.*;
+import javax.microedition.midlet.MIDlet;
+import javax.microedition.rms.RecordStore;
+
+public class RetroHub extends MIDlet implements CommandListener, Runnable {
+    private List menu;
+    private TextBox edit;
+    private Command back = new Command("Zurück", Command.BACK, 1);
+    private Command save = new Command("Speichern", Command.OK, 1);
+    private Command exit = new Command("Ende", Command.EXIT, 1);
+    private String base = "https://retrohub.example.org";
+    private boolean busy;
+    private int bytes;
+    private String last = "Noch kein Test";
+
+    protected void startApp() {
+        if (menu != null) return;
+        try { storage(false); } catch (Exception ignored) {}
+        menu = new List("RetroHub  /  0.1", List.IMPLICIT);
+        menu.append("Verbindung testen", icon(0x02876f));
+        menu.append("Server einstellen", icon(0x375ccd));
+        menu.append("Geräteinfo", icon(0xc66717));
+        menu.append("Statistik", icon(0x883baa));
+        menu.addCommand(exit);
+        menu.setCommandListener(this);
+        show(menu);
+    }
+
+    private Image icon(int color) {
+        Image im = Image.createImage(22,22);
+        Graphics g = im.getGraphics();
+        g.setColor(color);
+        g.fillRoundRect(0,0,22,22,8,8);
+        g.setColor(0xffffff);
+        for (int i=0;i<3;i++) g.fillRect(4+i*5,13-i*4,3,5+i*4);
+        return im;
+    }
+
+    private void storage(boolean write) throws Exception {
+        RecordStore db = RecordStore.openRecordStore("hub",true);
+        try {
+            if (write) {
+                byte[] b = edit.getString().getBytes("UTF-8");
+                if (db.getNumRecords()==0) db.addRecord(b,0,b.length);
+                else db.setRecord(1,b,0,b.length);
+            } else if (db.getNumRecords()>0) base = new String(db.getRecord(1),"UTF-8");
+        } finally { db.closeRecordStore(); }
+    }
+
+    private void show(Displayable d) { Display.getDisplay(this).setCurrent(d); }
+
+    private void info(String title, String text) {
+        Form f = new Form(title);
+        f.append(text);
+        f.addCommand(back);
+        f.setCommandListener(this);
+        show(f);
+    }
+
+    public void commandAction(Command c, Displayable d) {
+        if (c==exit) { notifyDestroyed(); return; }
+        if (c==back) { show(menu); return; }
+        if (c==save) {
+            String s = edit.getString().trim();
+            int p = s.startsWith("https://") ? 8 : s.startsWith("http://") ? 7 : 0;
+            if (s.endsWith("/")) s=s.substring(0,s.length()-1);
+            if (p==0 || s.length()<=p || s.indexOf('/',p)>=0 || s.indexOf('@')>=0
+                    || s.indexOf('?')>=0 || s.indexOf('#')>=0 || s.indexOf(' ')>=0) {
+                info("Adresse prüfen","Nur http(s)://Host mit optionalem Port");
+                return;
+            }
+            edit.setString(s);
+            try { storage(true); base=s; show(menu); }
+            catch(Exception e) { info("Fehler","Speichern fehlgeschlagen"); }
+            return;
+        }
+        switch(menu.getSelectedIndex()) {
+        case 0:
+            if (!busy) {
+                busy=true;
+                info("Verbindung","Teste " + base);
+                new Thread(this).start();
+            }
+            break;
+        case 1:
+            if (busy) return;
+            edit = new TextBox("Server ohne Pfad",base,128,TextField.URL);
+            edit.addCommand(save);
+            edit.addCommand(back);
+            edit.setCommandListener(this);
+            show(edit);
+            break;
+        case 2:
+            info("Nur lokal",System.getProperty("microedition.platform")+"\n"+
+                System.getProperty("microedition.configuration")+"\n"+
+                System.getProperty("microedition.profiles")+"\n"+
+                menu.getWidth()+" × "+menu.getHeight()+" nutzbar\n"+
+                Runtime.getRuntime().freeMemory()/1024+" KB frei im Heap");
+            break;
+        case 3: info("Diese Sitzung",last+"\nGültige Nutzdaten: "+bytes+" B");
+        }
+    }
+
+    static boolean valid(byte[] b) throws IOException {
+        if (b.length!=22) return false;
+        String s=new String(b,"UTF-8");
+        if (s.length()!=22 || !s.startsWith("RH1 OK ") || !s.endsWith(" 21C\n")) return false;
+        for(int i=7;i<17;i++) if(s.charAt(i)<'0'||s.charAt(i)>'9') return false;
+        return true;
+    }
+
+    static int probe(String host) throws IOException {
+        HttpConnection h=(HttpConnection)Connector.open(host+"/v1/ping",Connector.READ_WRITE,true);
+        try {
+            if (h.getResponseCode()!=200 || (h.getLength()!=-1 && h.getLength()!=22))
+                throw new IOException();
+            DataInputStream in=h.openDataInputStream();
+            try {
+                byte[] b=new byte[22];
+                in.readFully(b);
+                if (!valid(b) || (h.getLength()==-1 && in.read()!=-1)) throw new IOException();
+                return b.length;
+            } finally { in.close(); }
+        } finally { h.close(); }
+    }
+
+    public void run() {
+        long t=System.currentTimeMillis();
+        String result;
+        try {
+            int n=probe(base);
+            bytes+=n;
+            result="Testwert: 21 °C\n"+n+" B in "+(System.currentTimeMillis()-t)+" ms";
+        } catch(Exception e) { result="Test fehlgeschlagen. Adresse und Netz prüfen."; }
+        final String message=result;
+        Display.getDisplay(this).callSerially(new Runnable() {
+            public void run() {
+                last=message;
+                busy=false;
+                info("Verbindungstest",last);
+            }
+        });
+    }
+
+    protected void pauseApp() {}
+    protected void destroyApp(boolean unconditional) {}
+}

@@ -1,0 +1,45 @@
+"""Opt-in LAN test. Never expose the dashboard or forward arbitrary URLs."""
+from argparse import ArgumentParser
+from ipaddress import IPv4Address, IPv4Network
+
+import uvicorn
+from fastapi import FastAPI, Request, Response
+from server.app import allowed, ping
+
+ranges = [IPv4Network(s) for s in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+
+
+def private(value):
+    addr = IPv4Address(value)
+    if not any(addr in network for network in ranges):
+        raise ValueError("Private WLAN-Adresse erforderlich")
+    return str(addr)
+
+
+def create(phone):
+    app = FastAPI(openapi_url=None, redirect_slashes=False)
+
+    @app.get("/v1/ping")
+    def test(request: Request):
+        if request.client.host != phone or request.url.query:
+            return Response(status_code=403)
+        if request.headers.get("content-length", "0") != "0" or "transfer-encoding" in request.headers:
+            return Response(status_code=413)
+        if not allowed():
+            return Response(status_code=429)
+        result = ping()
+        result.headers["Cache-Control"] = "no-store"
+        print("Testantwort erstellt, 22 Byte")
+        return result
+
+    return app
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser()
+    parser.add_argument("pc", type=private)
+    parser.add_argument("phone", type=private)
+    args = parser.parse_args()
+    print("Server im Handy: http://" + args.pc + ":18766")
+    uvicorn.run(create(args.phone), host=args.pc, port=18766, proxy_headers=False,
+                access_log=False, server_header=False, limit_concurrency=8)
