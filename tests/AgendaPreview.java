@@ -29,6 +29,16 @@ public class AgendaPreview extends RetroHub {
                 {"0","12 m · Bus","Eißendorfer Pferdeweg (Nord)"},
                 {"1","64 m · Bus","An der Eiche"},
                 {"2","91 m · Bus, S-Bahn","Harburg Rathaus"}});
+            String chat="G\t0\t0\t2\nQWie lange braucht das Licht von der Sonne bis zur Erde?\nARund 8 Minuten und 20 Sekunden.\nA\n"
+                +"ADie Sonne ist im Mittel 150 Millionen Kilometer entfernt, und Licht legt pro Sekunde etwa 300.000 Kilometer zurück. "
+                +"Du siehst die Sonne also immer so, wie sie vor gut acht Minuten aussah.\nADonaudampfschifffahrtsgesellschaftskapitänsmütze";
+            String[] states={chat,"G\t0\t0\t0","G\t0\t0\t1\nQHallo\nEDein ChatGPT-Limit ist erreicht."};
+            for(int i=0;i<3;i++) {
+                Image img=Image.createImage(240,226);
+                new Chat(null,states[i],false).draw(img.getGraphics(),240,226);
+                save(img,"chat"+i);
+            }
+            if(RetroHub.product("chatgpt")==null) throw new Exception("icon");
             for(int offset:new int[]{1,6}) {
                 String data="M\t202612\t"+offset+"\t24";
                 for(int i=1;i<=31;i++)

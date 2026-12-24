@@ -50,7 +50,7 @@ async def guard(request: Request, call_next):
     public = request.url.path in ("/v1/ping", "/v1/sync")
     if not (phone_allowed() if public else allowed()):
         return Response(status_code=429, headers={"Retry-After": "10"})
-    limit = {"/": 512, "/integrations": 512, "/transit": 2048, "/v1/sync": 128}.get(request.url.path, 0) if request.method == "POST" else 0
+    limit = {"/": 512, "/integrations": 512, "/transit": 2048, "/chatgpt": 9999, "/v1/sync": 128}.get(request.url.path, 0) if request.method == "POST" else 0
     length = h.get("content-length", "0")
     if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,4}", length) or int(length) > limit:
         return Response(status_code=413)
@@ -106,6 +106,8 @@ from .device import exchange, receive
 app.include_router(routes(authorized))
 from . import transit
 app.include_router(transit.routes(authorized))
+from . import chatgpt
+app.include_router(chatgpt.routes(authorized))
 
 
 def receive_server(packet):

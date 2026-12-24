@@ -60,10 +60,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     private void message(String text) {
-        Form f=new Form("contacts".equals(service)?"Kontakte":"Privater Planer");
+        Form f=new Form("contacts".equals(service)?"Kontakte":"chat".equals(service)?"ChatGPT":"Privater Planer");
         f.append(text);
         if(link!=null && service==null) f.addCommand(close);
-        if(("near".equals(service) || "bus".equals(service)) && link!=null) f.addCommand(reload);
+        if(("near".equals(service) || "chat".equals(service) || "bus".equals(service)) && link!=null) f.addCommand(reload);
         if("bus".equals(service) && link!=null) f.addCommand(nearby);
         show(f);
     }
@@ -71,6 +71,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
     public void clear() {
         abort();
         kept=null;
+        chat=null;
+        draft="";
         quickCalendar=quickTasks=false;
         grid=null;
         board=null;
@@ -85,7 +87,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         digits=null;
     }
 
-    static final int BUS=3, CONTACTS=4, PAIR=9;
+    static final int BUS=3, CONTACTS=4, CHAT=5, PAIR=9;
     private final Command store=new Command("Im Telefon speichern",Command.SCREEN,1);
     private final java.util.Vector stored=new java.util.Vector();
     private String person;
@@ -118,6 +120,103 @@ public final class PhonePlanner implements CommandListener,Runnable {
         display.callSerially(new Runnable() {
             public void run() { if(position==from && state!=null) state.setText(text); }
         });
+    }
+
+    private Chat chat;
+    private TextBox input;
+    private String draft="";
+    private String[] outgoing;
+    private boolean pageEnd;
+    private final Command send=new Command("Senden",Command.OK,1);
+    private final Command ask=new Command("Fragen",Command.OK,1);
+    private final Command fresh=new Command("Neuer Chat",Command.SCREEN,3);
+
+    void question() {
+        if(busy || chat==null || chat.busy()) return;
+        input=new TextBox("Frage an ChatGPT",draft,400,TextField.ANY);
+        input.addCommand(send);
+        show(input);
+    }
+
+    void turn(int page,boolean end) {
+        if(busy) return;
+        pageEnd=end;
+        fetch("chat "+page);
+    }
+
+    /** One packet holds 100 bytes, so a question travels in parts. */
+    static String[] parts(String text) {
+        java.util.Vector out=new java.util.Vector();
+        StringBuffer part=new StringBuffer();
+        int size=0;
+        for(int i=0;i<text.length();i++) {
+            char c=text.charAt(i);
+            boolean pair=c>=0xd800 && c<0xdc00 && i+1<text.length();
+            int bytes=pair?4:c<0x80?1:c<0x800?2:3;
+            if(size+bytes>88) { out.addElement(part.toString()); part.setLength(0); size=0; }
+            part.append(c);
+            if(pair) part.append(text.charAt(++i));
+            size+=bytes;
+        }
+        if(size>0) out.addElement(part.toString());
+        String[] all=new String[out.size()];
+        out.copyInto(all);
+        return all;
+    }
+
+    private void submit() {
+        String text=input.getString().replace('\n',' ').replace('\r',' ').trim();
+        if(text.length()==0) return;
+        draft=input.getString();
+        outgoing=parts(text);
+        fetch("ask "+outgoing.length);
+    }
+
+    private void chatted(String text) {
+        if(!text.startsWith("G\t")) {
+            chat=null;
+            message(text.startsWith("E\t")?text.substring(2):"Server aktualisieren.");
+            return;
+        }
+        if(command.startsWith("ask ")) draft="";
+        try { chat=new Chat(this,text,pageEnd); }
+        catch(RuntimeException bad) { message("Antwort unvollständig. Neu laden."); return; }
+        finally { pageEnd=false; }
+        input=null;
+        chat.addCommand(ask);
+        chat.addCommand(reload);
+        chat.addCommand(fresh);
+        show(chat);
+        if(chat.busy()) watch(chat,link);
+    }
+
+    /** Collects a growing answer without locking the keys. Ends when the page is left. */
+    private void watch(final Chat view,final DeviceLink line) {
+        new Thread(new Runnable() {
+            public void run() {
+                int failed=0;
+                while(chat==view && view.busy()) {
+                    String text=null;
+                    try {
+                        Thread.sleep(1500);
+                        if(chat!=view) return;
+                        text=line.send("chat "+view.page());
+                        failed=0;
+                    } catch(Exception ex) { if(++failed<3) continue; }
+                    final String reply=text;
+                    display.callSerially(new Runnable() {
+                        public void run() {
+                            if(chat!=view) return;
+                            try {
+                                if(reply!=null && reply.startsWith("G\t")) { view.update(reply); return; }
+                            } catch(RuntimeException ignored) {}
+                            view.note("Unterbrochen    0  Neu laden");
+                        }
+                    });
+                    if(reply==null || !reply.startsWith("G\t")) return;
+                }
+            }
+        }).start();
     }
 
     private void locate() {
@@ -159,6 +258,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         if(!host.equals(base) || System.currentTimeMillis()>=expiry) clear();
         grid=null;
         board=null;
+        chat=null;
         base=host;
         service=null;
         list=null;
@@ -174,7 +274,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(choice==PAIR) {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else {
-            service=choice==1 ? "calendar" : choice==BUS ? "bus" : choice==CONTACTS ? "contacts" : "tasks";
+            service=choice==1 ? "calendar" : choice==BUS ? "bus" : choice==CONTACTS ? "contacts" : choice==CHAT ? "chat" : "tasks";
             if(choice==1 && quickCalendar) {
                 quickCalendar=false;
                 focus=0;
@@ -184,6 +284,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
                 fetch("quick open tasks");
             } else if(choice==BUS) { boardPage=0; fetch("bus"); }
             else if(choice==CONTACTS) fetch("contacts");
+            else if(choice==CHAT) fetch("chat");
             else if(choice==1) month(0,0);
             else reload();
         }
@@ -268,7 +369,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
             return;
         }
         f.append(cmd.startsWith("done ")?"Aufgabe wird abgehakt …":service==null?"Verbindung …":
-                 cmd.startsWith("person ")?"Lade Kontakt …":service!=null && service.equals("contacts")?"Lade Kontakte …":cmd.startsWith("near ")?"Suche Haltestellen …":board(cmd)?"Lade Abfahrten …":service.equals("tasks")?"Lade Aufgaben …":"Lade Kalender …");
+                 cmd.startsWith("person ")?"Lade Kontakt …":cmd.startsWith("ask ")?"Sende Frage …":"chat".equals(service)?"Lade Chat …":service!=null && service.equals("contacts")?"Lade Kontakte …":cmd.startsWith("near ")?"Suche Haltestellen …":board(cmd)?"Lade Abfahrten …":service.equals("tasks")?"Lade Aufgaben …":"Lade Kalender …");
         f.setCommandListener(this);
         display.setCurrent(f);
         new Thread(this).start();
@@ -282,6 +383,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
         }
         if(c==back) {
             abort();
+            if(d==input && input!=null && chat!=null) { draft=input.getString(); input=null; display.setCurrent(chat); return; }
+            if(d==chat) chat=null;
             if(d==board) { leave(); return; }
             if(d==code) { code.setString(""); code=null; digits=null; }
             if(d==grid) { grid=null; display.setCurrent(home); return; }
@@ -326,6 +429,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
             clear();
             message("Sitzung abgelaufen. Neu koppeln.");
         } else if(c==close) fetch("close");
+        else if(c==send) submit();
+        else if(c==ask) question();
+        else if(c==fresh) fetch("chat new");
         else if(c==nearby) { kept=board; service="near"; locate(); }
         else if(c==finish) fetch("done "+rows[selected][0]);
         else if(c==calendarMonth) month(0,0);
@@ -349,6 +455,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         if(busy) return;
         if("bus".equals(service)) fetch("bus");
         else if("contacts".equals(service)) fetch("contacts new");
+        else if("chat".equals(service)) fetch("chat");
         else if("near".equals(service)) {
             if(board!=null) fetch(command);
             else locate();
@@ -462,6 +569,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private void result(String text) {
         if(command.startsWith("person ")) { contact(text); return; }
         if(board(command)) { departures(text); return; }
+        if("chat".equals(service) && !command.equals("close")) { chatted(text); return; }
         list=null;
         rows=null;
         if(command.equals("close")) {
@@ -526,7 +634,11 @@ public final class PhonePlanner implements CommandListener,Runnable {
                 // The server can reopen the last list automatically. Stay in the picker.
                 reply=link.send("open tasks");
                 if(reply.startsWith("T\t")) reply=link.send("sources");
-            } else reply=link.send(command.equals("bus")?"bus 2":command);
+            } else {
+                if(command.startsWith("ask ")) for(int i=0;i<outgoing.length;i++)
+                    if(!link.send("say "+i+" "+outgoing[i]).equals("OK")) throw new Exception();
+                reply=link.send(command.equals("bus")?"bus 2":command);
+            }
         }
         catch(Exception ex) {
             if(command.equals("pair")) clear();

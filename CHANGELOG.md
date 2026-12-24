@@ -1,3 +1,9 @@
+# 0.6.0 · ChatGPT
+
+- ChatGPT am W995 über den eigenen ChatGPT-Tarif, ohne API-Schlüssel. Anmeldung, Modellwahl und Testfrage im Dashboard
+- Die Antwort wächst auf dem Bildschirm, Nachfragen und Blättern in früheren Fragen sind möglich
+- Symbol aus dem [ChatGPT-Favicon](https://cdn.oaistatic.com/assets/favicon-l4nq08hd.svg)
+
 # 0.5.2 · Kontakte-Symbol
 
 - Google-Symbol für Kontakte im Menü und in der Ansicht. Quelle [Kontakte](https://www.gstatic.com/images/branding/product/1x/contacts_2022_24dp.png)

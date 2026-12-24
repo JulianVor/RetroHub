@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import contacts, remember, transit, weather
+from . import chatgpt, contacts, remember, transit, weather
 import time
 from html import escape
 
@@ -100,7 +100,7 @@ def panel(session):
     dev=active(session)
     html='<article><h2>W995 · Gerätefreigabe</h2>'
     if not dev:
-        html+='<p>Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf Wetter, Abfahrten und die jetzt aktiven Google-Dienste, einschließlich Abhaken bei Tasks. Google-Dienste lassen sich auch später freigeben.</p>'
+        html+='<p>Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf Wetter, Abfahrten, ein verbundenes ChatGPT und die jetzt aktiven Google-Dienste, einschließlich Abhaken bei Tasks. Google-Dienste lassen sich auch später freigeben.</p>'
         html+=button("pair","W995 koppeln")
     else:
         names=", ".join(LABELS[k][0] for k in dev["allowed"])
@@ -275,6 +275,7 @@ def operate(session,dev,command,config):
         remember.revoke(session)
         return "OK"
     if command=="warm":
+        chatgpt.keep()
         return warm(session,dev,config) if dev.get("remembered") else "E\tNur dauerhaft gekoppelt."
     if command=="weather":
         result=weather.forecast(True)
@@ -300,6 +301,8 @@ def operate(session,dev,command,config):
     if re.fullmatch("contacts( new)?|(people|person) [0-9]{1,5}",command):
         link=session.get("links",{}).get("contacts")
         return locked(session,dev,"contacts") or contacts.command(dev,command,link["uid"],lambda:api_for(config,link))
+    if re.fullmatch(r"chat( new| [0-9]{1,3})?|ask [0-9]{1,3}|say [0-9]{1,3} [^\n]+",command):
+        return chatgpt.command(dev,command)
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]
@@ -407,7 +410,7 @@ def receive(packet, server=False):
             try:
                 if dev.get("remembered"):
                     remember.save(session,dev)
-                result=operate(session,dev,raw.decode("ascii"),settings(not server))
+                result=operate(session,dev,raw.decode("utf8"),settings(not server))
             except Exception:
                 result="E\tNicht bestätigt. Liste neu laden und prüfen."
             nonce=b"RHA1"+packet[4:12]

@@ -155,6 +155,75 @@ public class SyncSmoke extends RetroHub {
         if(display.getCurrent()!=home) throw new Exception("contacts home");
     }
 
+    private Chat shown(PhonePlanner p,String start,boolean busy) throws Exception {
+        for(int n=0;n<250;n++) {
+            Object now=javax.microedition.lcdui.Display.getDisplay(this).getCurrent();
+            if(now instanceof Chat && ((Chat)now).busy()==busy && ((Chat)now).body().startsWith(start)) return (Chat)now;
+            Thread.sleep(20);
+        }
+        throw new Exception("chat "+start);
+    }
+
+    private void pressed(Chat chat,int action) {
+        // Paint first, because scrolling depends on the wrapped text.
+        chat.draw(javax.microedition.lcdui.Image.createImage(240,226).getGraphics(),240,226);
+        chat.keyPressed(chat.getKeyCode(action));
+    }
+
+    private void chat(DeviceLink link,String host) throws Exception {
+        StringBuffer long_=new StringBuffer();
+        for(int i=0;i<200;i++) long_.append("ä€");
+        String[] parts=PhonePlanner.parts(long_+"\ud83d\ude00");
+        String joined="";
+        for(int i=0;i<parts.length;i++) {
+            joined+=parts[i];
+            if(("say 99 "+parts[i]).getBytes("UTF-8").length>100) throw new Exception("part size");
+        }
+        if(!joined.equals(long_+"\ud83d\ude00")) throw new Exception("parts");
+        javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+        javax.microedition.lcdui.Displayable home=new javax.microedition.lcdui.Form("Menü");
+        PhonePlanner p=new PhonePlanner(display);
+        field(p,"link",link);
+        field(p,"base",host);
+        field(p,"expiry",Long.valueOf(Long.MAX_VALUE));
+        javax.microedition.lcdui.Command back=(javax.microedition.lcdui.Command)field(p,"back",null);
+        javax.microedition.lcdui.Command send=(javax.microedition.lcdui.Command)field(p,"send",null);
+        p.open(host,PhonePlanner.CHAT,home);
+        Chat chat=shown(p,"",false);
+        pressed(chat,javax.microedition.lcdui.Canvas.FIRE);
+        javax.microedition.lcdui.TextBox box=(javax.microedition.lcdui.TextBox)await(display,javax.microedition.lcdui.TextBox.class);
+        String question="Größe? "+long_.toString().substring(0,150);
+        box.setString(question);
+        p.commandAction(back,box);
+        chat=shown(p,"",false);
+        pressed(chat,javax.microedition.lcdui.Canvas.FIRE);
+        box=(javax.microedition.lcdui.TextBox)await(display,javax.microedition.lcdui.TextBox.class);
+        if(!box.getString().equals(question)) throw new Exception("draft");
+        p.commandAction(send,box);
+        chat=shown(p,"Q"+question+"\nAErster Teil",true);
+        Chat same=shown(p,"Q"+question+"\nAErster Teil, zweiter",false);
+        if(chat!=same) throw new Exception("grows in place");
+        // Down runs through the first page and on to the second.
+        for(int n=0;n<80 && display.getCurrent()==chat;n++) pressed(chat,javax.microedition.lcdui.Canvas.DOWN);
+        chat=shown(p,"A",false);
+        if(chat.page()!=1) throw new Exception("page");
+        pressed(chat,javax.microedition.lcdui.Canvas.UP);
+        chat=shown(p,"Q"+question,false);
+        if(chat.page()!=0) throw new Exception("page back");
+        pressed(chat,javax.microedition.lcdui.Canvas.FIRE);
+        box=(javax.microedition.lcdui.TextBox)await(display,javax.microedition.lcdui.TextBox.class);
+        if(box.getString().length()!=0) throw new Exception("draft kept");
+        p.commandAction(back,box);
+        chat=shown(p,"Q"+question,false);
+        p.commandAction((javax.microedition.lcdui.Command)field(p,"fresh",null),chat);
+        chat=shown(p,"",false);
+        for(int n=0;n<100 && chat.body().length()>0;n++) { Thread.sleep(20); chat=shown(p,"",false); }
+        if(chat.body().length()>0) throw new Exception("new chat");
+        p.commandAction(back,chat);
+        Thread.sleep(80);
+        if(display.getCurrent()!=home) throw new Exception("chat home");
+    }
+
     public void startApp() {
         super.startApp();
         // Off the event thread, because the screens change through it.
@@ -198,6 +267,7 @@ public class SyncSmoke extends RetroHub {
                 throw new Exception("calendar");
             near(link,host);
             contacts(link,host);
+            chat(link,host);
             if(!link.send("close").equals("OK")) throw new Exception("close");
             System.out.println("SYNC_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }

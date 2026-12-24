@@ -52,6 +52,20 @@ def nearby_list(*args):
 
 d.transit.nearby_list=nearby_list
 d.transit.compose=lambda stops,colours,most:"B\t16:27\nH\t%s\tok\tx\n9\t16:31\t4\tL1\tNord\t"%stops[0]["name"]
+gpt=d.chatgpt
+gpt.store=lambda new=None:dict(refresh="r",uid="u",renewed=time.time())
+questions=[]
+
+
+def slow(turn,messages):
+    questions.append(messages[-1]["content"])
+    turn["a"]="Erster Teil"
+    time.sleep(1)
+    turn["a"]+=", zweiter "+"Wort "*1100
+    turn["state"]="done"
+
+
+gpt.answer=slow
 from fastapi import Response
 d.weather.forecast=lambda curve:Response(("W2 Köln\n24.12.2026 12:00\n3 °C · Klar\n9 km/h · 0,0 mm\n"
     +"Fr 1/4° Regen 40%\n"*5+" ".join("%02d:3"%h for h in range(24))+"\n").encode())
@@ -94,13 +108,14 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
                        "org.microemu.app.Headless","SyncSmoke"],
                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
     try:
-        log=proc.communicate(timeout=20)[0]
+        log=proc.communicate(timeout=30)[0]
     except subprocess.TimeoutExpired:
         proc.kill()
         log=proc.communicate()[0]
     print(log.decode(errors="replace")[-1400:],"SYNC_OK" if b"SYNC_OK" in log else "SYNC_FAILED")
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
     assert asked==[(53.45877,-9.95655,12)]
+    assert questions==["Größe? "+"ä€"*75]
     print("Encrypted response sizes",received)
 server.should_exit=True
 thread.join()
