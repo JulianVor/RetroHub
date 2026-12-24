@@ -29,6 +29,14 @@ public class AgendaPreview extends RetroHub {
                 new MonthView(null,data,22).draw(picture.getGraphics(),240,226);
                 save(picture,"month"+offset);
             }
+            String board="B\t16:27\nH\tErfurt, Anger\tok\n9\t16:27\t0\tL0\tErfurt, Daberstedt\n"
+                +"4\t16:34\t7\tL4\tErfurt, Bindersleben\n9\t16:42\t15\tX\tErfurt, Daberstedt\n"
+                +"SEV 51\t17:40\t73\tP\tErfurt, Hauptbahnhof\n9\t17:57\t90\tP\tNord\nH\tHbf\terror";
+            for(int page=0;page<2;page++) {
+                Image img=Image.createImage(240,226);
+                new Departures(null,board,page).draw(img.getGraphics(),240,226);
+                save(img,"bus"+page);
+            }
             System.out.println("AGENDA_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();

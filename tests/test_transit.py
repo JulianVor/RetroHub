@@ -1,0 +1,112 @@
+import re
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from server import app as s, device as d, transit as t
+
+STOP = "de-X_1::2"
+
+
+def trip(line, way, to, minutes, late=None, **more):
+    plan = datetime.now(timezone.utc)+timedelta(minutes=minutes, seconds=20)
+    stamp = lambda x: x.isoformat().replace("+00:00", "Z")
+    return dict(dict(agencyName="VB", routeShortName=line, directionId=way, headsign=to, mode="BUS",
+                     realTime=late is not None, cancelled=False, tripCancelled=False,
+                     place=dict(departure=stamp(plan+timedelta(minutes=late or 0)), scheduledDeparture=stamp(plan))), **more)
+
+
+@pytest.fixture
+def ui(monkeypatch, tmp_path):
+    monkeypatch.setenv("RH_KEY", "a"*32)
+    monkeypatch.setenv("RH_CONTACT", "https://example.org")
+    monkeypatch.setenv("RH_DB", str(tmp_path/"t.sqlite"))
+    monkeypatch.setattr(s, "count", 0)
+    monkeypatch.setattr(t, "cache", {})
+    monkeypatch.setattr(t, "drafts", {})
+    trips = [trip("10", "0", "Nord", 9, 3), trip("9", "1", "Süd <B>", 4), trip("9", "1", "Depot", 50, 0),
+             trip("9", "0", "Nord", 5), trip("10", "0", "Nord", 20, 0, cancelled=True), trip("9", "1", "Süd <B>", -8)]
+
+    def fetch(path, **q):
+        if path == "v1/geocode":
+            return [dict(type="STOP", id=STOP, name="Platz <1>", modes=["BUS"], areas=[dict(name="Ort", default=True)]),
+                    dict(type="STOP", id="train", name="Fernbahnhof", modes=["HIGHSPEED_RAIL"], areas=[])]
+        assert q["stopId"].startswith("de-X_")
+        return dict(stopTimes=trips)
+
+    monkeypatch.setattr(t, "fetch", fetch)
+    return TestClient(s.app, headers={"X-RetroHub-Key": "a"*32})
+
+
+def act(ui, action, **fields):
+    return ui.post("/transit", data=dict(csrf=t.csrf, action=action, **fields))
+
+
+def token(r):
+    return re.search('name="token" value="([^"]+)"', r.text)[1]
+
+
+def add(ui, lines=("1", "2")):
+    r = act(ui, "search", q="Ort Platz")
+    assert "Platz &lt;1&gt;" in r.text and "Fernbahnhof" not in r.text
+    r = act(ui, "pick", token=token(r), i="0")
+    assert re.findall('class="badge">([^<]+)', r.text)[:3] == ["9", "9", "10"]
+    return act(ui, "save", token=token(r), line=list(lines))
+
+
+def test_configure_and_board(ui, monkeypatch):
+    assert t.board().startswith("E\t")
+    assert "Süd &lt;B&gt; / Depot" in add(ui).text
+    lines = t.board().split("\n")
+    assert re.fullmatch(r"B\t\d\d:\d\d", lines[0])
+    assert lines[1] == "H\tPlatz <1>\tok"
+    rows = [x.split("\t") for x in lines[2:]]
+    assert [(r[0], r[2], r[3], r[4]) for r in rows] == [
+        ("9", "4", "P", "Süd <B>"), ("10", "12", "L3", "Nord"), ("10", "20", "X", "Nord"), ("9", "50", "L0", "Depot")]
+    # Same text through the paired device.
+    assert d.operate({}, dict(verified=True), "bus", None).startswith("B\t")
+    assert d.operate({}, dict(verified=False), "bus", None).startswith("E\t")
+
+    r = act(ui, "edit", stop=STOP)
+    assert r.text.count(" checked>") == 2
+    act(ui, "save", token=token(r), line="0")
+    assert len(t.stops()) == 1 and t.stops()[0]["lines"][0]["key"] == ["VB", "9", "0"]
+
+    # Saved lines survive an edit while they do not run.
+    monkeypatch.setattr(t, "directions", lambda _: [])
+    assert ' checked><b class="badge">9' in act(ui, "edit", stop=STOP).text
+
+    def broken(*_, **__):
+        raise OSError()
+    monkeypatch.setattr(t, "fetch", broken)
+    t.cache.clear()
+    assert t.board().split("\n")[1:] == ["H\tPlatz <1>\terror"]
+    assert "nicht erreichbar" in act(ui, "search", q="Ort Platz").text
+    act(ui, "remove", stop=STOP)
+    assert t.stops() == []
+
+
+def test_order_and_size(ui):
+    line = [dict(key=["VB", x, y], mode="Bus", to=["Ä"*80]) for x in ("9", "10") for y in "01"]
+    t.stops([dict(id=f"de-X_{i}", name="Ü"*80, lines=line) for i in range(t.MAX_STOPS)])
+    act(ui, "up", stop="de-X_2")
+    act(ui, "up", stop="de-X_0")
+    assert [x["id"][-1] for x in t.stops()] == list("021345")
+    text = t.board()
+    assert len(text.encode()) <= 4500 and text.count("\nH\t") == t.MAX_STOPS
+    assert "Höchstens" in add(ui).text
+
+
+def test_boundaries(ui, monkeypatch):
+    assert TestClient(s.app).get("/transit").status_code == 403
+    assert ui.post("/transit", data=dict(action="search", q="abc")).status_code == 403
+    assert ui.post("/transit", content="x"*2049).status_code == 413
+    assert "nicht mehr gültig" in act(ui, "remove", stop="unknown").text
+    assert "abgelaufen" in act(ui, "pick", token="x", i="0").text
+    assert "1 bis" in add(ui, ()).text
+    add(ui)
+    for bad in ("", "a b@example.org", "x@example.org\r\nX: 1", "(x@example.org)"):
+        monkeypatch.setenv("RH_CONTACT", bad)
+        assert "RH_CONTACT" in ui.get("/transit").text
+        assert t.board().startswith("E\t")

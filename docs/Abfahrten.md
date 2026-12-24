@@ -1,0 +1,21 @@
+# Abfahrten
+
+Busse, Trams, U-Bahnen, S-Bahnen und Fähren an ausgewählten Haltestellen, mit Echtzeitdaten, soweit der Verkehrsbetrieb sie liefert. Google ist nicht erforderlich, das W995 muss gekoppelt sein.
+
+## Einrichten
+
+1. In der .env `RH_CONTACT` mit einer E-Mail-Adresse oder Webseite des Betreibers setzen, ohne Leerzeichen. Der Fahrplandienst Transitous verlangt diese Angabe. Sie wird bei jeder Fahrplanabfrage übertragen, zusammen mit Suchtext oder Haltestelle. Ohne Angabe sendet RetroHub keine Abfragen. Im PC-Betrieb vor dem Start `$env:RH_CONTACT="..."` setzen.
+2. App mit `docker compose up -d --build app` neu starten.
+3. Im Dashboard **Abfahrten** öffnen, Haltestelle mit Ort suchen, Linien und Richtungen ankreuzen und speichern. Bis zu sechs Haltestellen, die Reihenfolge gilt auch am Handy.
+
+Die Linienauswahl entsteht aus den aktuellen Fahrten und dem nächsten Werktag ab 7 und 16 Uhr. Fehlt eine Linie, etwa ein Schulbus in den Ferien, später über **Linien ändern** ergänzen. Gespeicherte Richtungen bleiben erhalten. Eine Richtung umfasst alle Fahrtziele der Linie in dieser Richtung, auch verkürzte Fahrten. Findet eine Haltestelle nach einem Fahrplanwechsel nichts mehr, neu suchen und auswählen.
+
+## Am W995
+
+**Abfahrten** zeigt pro Haltestelle bis zu acht Fahrten der nächsten 24 Stunden. Links und rechts wechseln die Haltestelle, hoch und runter blättern, 0 lädt neu. Die Minuten laufen ohne Netzverkehr weiter, abgefahrene Fahrten verschwinden. Nach drei Minuten erinnert die Fußzeile ans Neuladen. „Plan“ bedeutet keine Echtzeitdaten.
+
+## Technik und Datenquelle
+
+server/transit.py ruft /api/v1/geocode und /api/v6/stoptimes von [Transitous](https://transitous.org/) ab. Abfahrten bleiben 30 Sekunden im Arbeitsspeicher, die Auswahl liegt in der SQLite-Tabelle transit. Das Handy sendet den Befehl bus über den verschlüsselten Endpunkt POST /v1/sync. Antwort ist höchstens 4500 Byte groß: `B`, Uhrzeit, dann je Haltestelle `H`, Name, ok oder error und Zeilen mit Linie, erwarteter Zeit, Minuten, Status (`P` Plan, `L` mit Verspätung in Minuten, `X` Ausfall) und Ziel.
+
+Transitous ist ein ehrenamtlicher Dienst ohne Verfügbarkeitszusage. Die [Nutzungsregeln](https://transitous.org/api/) erlauben nur nichtkommerzielle Open-Source-Projekte mit veröffentlichtem Code. Ein Projekt ohne Lizenzdatei gilt nur als Prototyp. [Quellen](https://transitous.org/sources/), Kartendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright).

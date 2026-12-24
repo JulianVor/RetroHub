@@ -1,6 +1,10 @@
-# RetroHub 0.2.17
+# RetroHub 0.3.0
 
 Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen Server nutzen. Für den Server gilt [W995 mit dem Server verbinden](docs/Betrieb.md#w995-mit-dem-server-verbinden), auch unterwegs und ohne PC.
+
+## Abfahrten
+
+Haltestellen, Linien und Richtungen im Dashboard wählen und am gekoppelten W995 ansehen. Einrichtung und Datenquelle unter [Abfahrten](docs/Abfahrten.md).
 
 ## Kalender und Google Tasks
 

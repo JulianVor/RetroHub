@@ -26,10 +26,11 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.2.17", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.3.0", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Kalender", product("calendar"));
         menu.append("Aufgaben", product("tasks"));
+        menu.append("Abfahrten", Departures.icon());
         menu.addCommand(openOptions);
         parent=menu;
         options=new List("Optionen",List.IMPLICIT);
@@ -168,7 +169,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         parent=options;
         switch(options.getSelectedIndex()) {
         case 0:
-            openPlanner(3);
+            openPlanner(PhonePlanner.PAIR);
             break;
         case 1:
             gettingWeather=false;

@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import remember, weather
+from . import remember, transit, weather
 import time
 from html import escape
 
@@ -96,11 +96,11 @@ def panel(session):
     dev=active(session)
     html='<article><h2>W995 · Gerätefreigabe</h2>'
     if not dev:
-        html+='<p>Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf Wetter und die jetzt aktiven Google-Dienste, einschließlich Abhaken bei Tasks. Google-Dienste lassen sich auch später freigeben.</p>'
+        html+='<p>Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf Wetter, Abfahrten und die jetzt aktiven Google-Dienste, einschließlich Abhaken bei Tasks. Google-Dienste lassen sich auch später freigeben.</p>'
         html+=button("pair","W995 koppeln")
     else:
         names=", ".join("Kalender" if k=="calendar" else "Tasks" for k in dev["allowed"])
-        html+="<p>Freigabe für "+escape(names or "Wetter ohne Google")+"</p>"
+        html+="<p>Freigabe für "+escape(names or "Wetter und Abfahrten ohne Google")+"</p>"
         if dev.get("remembered"):
             html+='<p>Verbunden · automatisch nach Neustart. Bei Verlust sofort widerrufen.</p>'
         elif dev["verified"]:
@@ -269,6 +269,8 @@ def operate(session,dev,command,config):
         if result.status_code==404:
             return "NOPLACE"
         return result.body.decode("utf8") if result.status_code==200 else "E\tWetter nicht verfügbar."
+    if command=="bus":
+        return transit.board()
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]

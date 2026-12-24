@@ -40,6 +40,7 @@ public class SyncSmoke extends RetroHub {
             if(!link.warmIfFirst() || link.warmIfFirst()) throw new Exception("startup");
             byte[] sky=loadWeather(host,link);
             if(sky[1]!=50 || !decode(sky).startsWith("Köln\n")) throw new Exception("weather");
+            if(new Departures(null,link.send("bus"),5).page()!=0) throw new Exception("bus");
             String groups=link.send("quick open tasks");
             String id=groups.substring(groups.lastIndexOf('\n')+1).substring(0,24);
             String tasks=link.send("list "+id);

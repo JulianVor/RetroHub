@@ -8,6 +8,7 @@ services:
     environment:
       RH_KEY: ${RH_KEY:-}
       RH_ORIGIN: https://retrohub.fotosvorju.de
+      RH_CONTACT: ${RH_CONTACT:-}
     volumes:
       - data:/data
     mem_limit: 256m

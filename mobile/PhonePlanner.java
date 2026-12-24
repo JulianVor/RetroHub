@@ -40,6 +40,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private final Command next=new Command("Weiter",Command.OK,1);
     private Agenda list;
     private MonthView grid;
+    private Departures board;
+    private int boardPage;
     private int focus;
     private final Command calendarMonth=new Command("Monat",Command.SCREEN,1);
     private final Command appointments=new Command("Termine",Command.OK,1);
@@ -67,6 +69,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     public void clear() {
         quickCalendar=quickTasks=false;
         grid=null;
+        board=null;
         proof=null;
         if(scan!=null) { scan.stop(); scan=null; }
         if(link!=null) link.clear();
@@ -78,11 +81,14 @@ public final class PhonePlanner implements CommandListener,Runnable {
         digits=null;
     }
 
+    static final int BUS=3, PAIR=9;
+
     public boolean open(String host,int choice,Displayable home) {
         if(busy) return false;
         this.home=home;
         if(!host.equals(base) || System.currentTimeMillis()>=expiry) clear();
         grid=null;
+        board=null;
         base=host;
         service=null;
         list=null;
@@ -95,10 +101,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
         }
         if(link==null) options();
         else if(proof!=null) showProof();
-        else if(choice==3) {
+        else if(choice==PAIR) {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else {
-            service=choice==1 ? "calendar" : "tasks";
+            service=choice==1 ? "calendar" : choice==BUS ? "bus" : "tasks";
             if(choice==1 && quickCalendar) {
                 quickCalendar=false;
                 focus=0;
@@ -106,7 +112,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
             } else if(choice==2 && quickTasks) {
                 quickTasks=false;
                 fetch("quick open tasks");
-            } else if(choice==1) month(0,0);
+            } else if(choice==BUS) { boardPage=0; fetch("bus"); }
+            else if(choice==1) month(0,0);
             else reload();
         }
         return true;
@@ -184,16 +191,26 @@ public final class PhonePlanner implements CommandListener,Runnable {
             new Thread(this).start();
             return;
         }
+        if(cmd.equals("bus") && board!=null) {
+            board.note("Aktualisiere …");
+            new Thread(this).start();
+            return;
+        }
         f.append(cmd.startsWith("done ")?"Aufgabe wird abgehakt …":service==null?"Verbindung …":
-                 service.equals("tasks")?"Lade Aufgaben …":"Lade Kalender …");
+                 service.equals("bus")?"Lade Abfahrten …":service.equals("tasks")?"Lade Aufgaben …":"Lade Kalender …");
         f.setCommandListener(this);
         display.setCurrent(f);
         new Thread(this).start();
     }
 
     public void commandAction(Command c,Displayable d) {
-        if(busy) return;
+        if(busy) {
+            // A background refresh must not lock the board.
+            if(c==back && d==board && board!=null) { boardPage=-1; board=null; display.setCurrent(home); }
+            return;
+        }
         if(c==back) {
+            if(d==board) { board=null; display.setCurrent(home); return; }
             if(d==code) { code.setString(""); code=null; digits=null; }
             if(d==grid) { grid=null; display.setCurrent(home); return; }
             if(grid!=null && (d==list || list==null)) { list=null; rows=null; show(grid); return; }
@@ -250,7 +267,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
 
     void reload() {
         if(busy) return;
-        if(list!=null && "tasks".equals(service) && "S".equals(mode)) fetch("refreshOverview");
+        if("bus".equals(service)) fetch("bus");
+        else if(list!=null && "tasks".equals(service) && "S".equals(mode)) fetch("refreshOverview");
         else fetch("open "+service);
     }
 
@@ -299,7 +317,23 @@ public final class PhonePlanner implements CommandListener,Runnable {
         return parts;
     }
 
+    private void departures(String text) {
+        if(boardPage<0) return;  // Closed during a refresh.
+        if(!text.startsWith("B\t")) {
+            if(board!=null) board.note("Abruf fehlgeschlagen");
+            else message(text.startsWith("E\t") ? text.substring(2) : "Server aktualisieren.");
+            return;
+        }
+        Departures fresh;
+        try { fresh=new Departures(this,text,board==null?0:board.page()); }
+        catch(RuntimeException bad) { message("Antwort unvollständig. Neu laden."); return; }
+        board=fresh;
+        board.addCommand(reload);
+        show(board);
+    }
+
     private void result(String text) {
+        if(command.equals("bus")) { departures(text); return; }
         list=null;
         rows=null;
         if(command.equals("close")) {

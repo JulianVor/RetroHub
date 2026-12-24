@@ -1,3 +1,8 @@
+# 0.3.0 · Abfahrten
+
+- Haltestellen, Linien und Fahrtrichtungen im Dashboard auswählen, Abfahrten mit Verspätung und Ausfällen am W995 ansehen
+- Neue Einstellung RH_CONTACT für den Fahrplandienst Transitous
+
 # 0.2.17 · Serverzugriff
 
 - W995 direkt mit dem selbst gehosteten Server koppeln. Wetter, Kalender und Aufgaben laufen verschlüsselt über POST /v1/sync, auch ohne TLS 1.2 am Handy.

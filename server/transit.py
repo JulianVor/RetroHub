@@ -1,0 +1,308 @@
+"""Operator-selected departures. Germany-wide timetable and realtime data from Transitous."""
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from html import escape
+from pathlib import Path
+from threading import Lock
+from urllib.parse import parse_qs, urlencode
+from urllib.request import Request as Upstream, build_opener
+
+from fastapi import APIRouter, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
+
+from planner.google import BERLIN
+from .weather import NoRedirect
+
+VERSION = "0.3.0"
+API = "https://api.transitous.org/api/"
+MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
+PAGE = Path(__file__).with_name("transit.html").read_text(encoding="utf8")
+MAX_STOPS, MAX_LINES, MAX_ROWS = 6, 40, 8
+csrf = secrets.token_hex(24)
+lock = Lock()
+drafts = {}
+cache = {}
+pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="retrohub-transit")
+
+
+def contact():
+    # Transitous requires a contact in every request. It is only sent if the operator sets one.
+    value = os.getenv("RH_CONTACT", "").strip()
+    return value if re.fullmatch(r"[!-'*-~]{5,100}", value) else ""
+
+
+def fetch(path, **params):
+    if not contact():
+        raise ValueError("RH_CONTACT")
+    request = Upstream(API+path+"?"+urlencode(params),
+                       headers={"User-Agent": f"RetroHub/{VERSION} ({contact()})"})
+    with build_opener(NoRedirect).open(request, timeout=8) as r:
+        body = r.read(4_000_001)
+    if len(body) > 4_000_000:
+        raise ValueError("size")
+    return json.loads(body)
+
+
+def database():
+    db = sqlite3.connect(os.getenv("RH_DB", "retrohub.sqlite"))
+    db.execute("CREATE TABLE IF NOT EXISTS transit(id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT)")
+    return db
+
+
+def stops(new=None):
+    with closing(database()) as db, db:
+        if new is not None:
+            db.execute("INSERT OR REPLACE INTO transit VALUES(1,?)", (json.dumps(new),))
+            return new
+        row = db.execute("SELECT payload FROM transit").fetchone()
+        return json.loads(row[0]) if row else []
+
+
+def clean(text, size=80):
+    return " ".join(str(text or "").split())[:size]
+
+
+def search(text):
+    found = []
+    for m in fetch("v1/geocode", text=text, type="STOP", language="de"):
+        modes = [MODES[x] for x in MODES if x in m.get("modes", [])]
+        if m.get("type") == "STOP" and modes:
+            area = next((a["name"] for a in m.get("areas", []) if a.get("default")), "")
+            found.append(dict(id=m["id"], name=clean(m["name"]), area=clean(area), modes=", ".join(modes)))
+    return found[:8]
+
+
+def events(stop, **params):
+    # n is a minimum, so quiet stops look further ahead than the window.
+    data = fetch("v6/stoptimes", stopId=stop, mode=",".join(MODES), withAlerts="false", language="de", **params)
+    return [x for x in data["stopTimes"] if x["place"].get("departure")
+            and x["place"].get("pickupType") != "NOT_ALLOWED"]
+
+
+def direction(x):
+    """Destinations vary per trip, line number and direction do not."""
+    line = clean(x.get("routeShortName") or x.get("displayName") or x.get("routeLongName"), 12)
+    return [clean(x.get("agencyName")), line, str(x.get("directionId", ""))]
+
+
+def natural(line):
+    return [(0, int(p), "") if p.isdecimal() else (1, 0, p.lower()) for p in re.findall(r"\d+|\D+", line)]
+
+
+def directions(stop):
+    """Lines now and on the next working day, so currently resting lines are found too."""
+    day = datetime.now(BERLIN)+timedelta(days=1)
+    while day.weekday() > 4:
+        day += timedelta(days=1)
+    times = [day.replace(hour=h, minute=0, second=0, microsecond=0) for h in (7, 16)]
+    jobs = [pool.submit(events, stop, n=60, window=7200)]
+    jobs += [pool.submit(events, stop, n=60, window=5400,
+                         time=t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")) for t in times]
+    found = {}
+    for job in jobs:
+        for x in job.result():
+            key = direction(x)
+            if key[1]:
+                entry = found.setdefault(tuple(key), (x.get("mode"), Counter()))
+                entry[1][clean(x.get("headsign") or x.get("tripTo", {}).get("name"))] += 1
+    rows = [dict(key=list(key), mode=MODES.get(mode, ""), to=[name for name, _ in heads.most_common(3)])
+            for key, (mode, heads) in found.items()]
+    return sorted(rows, key=lambda r: (natural(r["key"][1]), r["key"]))
+
+
+def departures(stop):
+    """Next departures of the chosen directions as (time, delay or None, cancelled, line, destination)."""
+    with lock:
+        old = cache.get(stop["id"])
+    if old and time.monotonic()-old[0] < 30:
+        found = old[1]
+    else:
+        found = events(stop["id"], n=60, window=7200)
+        with lock:
+            if len(cache) >= 2*MAX_STOPS:
+                cache.clear()
+            cache[stop["id"]] = (time.monotonic(), found)
+    chosen = {tuple(line["key"]) for line in stop["lines"]}
+    rows = {}
+    for x in found:
+        key = direction(x)
+        if tuple(key) not in chosen:
+            continue
+        place = x["place"]
+        when = datetime.fromisoformat(place["departure"])
+        plan = datetime.fromisoformat(place.get("scheduledDeparture") or place["departure"])
+        delay = round((when-plan).total_seconds()/60) if x.get("realTime") else None
+        off = bool(x.get("cancelled") or x.get("tripCancelled") or place.get("cancelled"))
+        to = clean(x.get("headsign") or x.get("tripTo", {}).get("name"), 40)
+        rows[(key[1], to, plan)] = (when, delay, off, key[1], to)
+    return sorted(rows.values(), key=lambda r: (r[0], r[3], r[4]))
+
+
+def board():
+    """Phone view. B, clock, then per stop H, name, state followed by its departures."""
+    saved = stops()
+    if not saved:
+        return "E\tIm Dashboard unter Abfahrten eine Haltestelle einrichten."
+    if not contact():
+        return "E\tAuf dem Server fehlt RH_CONTACT für die Fahrplandaten."
+    jobs = [pool.submit(departures, stop) for stop in saved]
+    now = datetime.now(timezone.utc)
+    blocks = []
+    for stop, job in zip(saved, jobs):
+        try:
+            found = [r for r in job.result() if timedelta(seconds=-30) <= r[0]-now < timedelta(hours=24)]
+            state = "ok"
+        except Exception:
+            found, state = [], "error"
+        rows = []
+        for when, delay, off, line, to in found[:MAX_ROWS]:
+            mark = "X" if off else "P" if delay is None else f"L{delay}"
+            minutes = max(0, int((when-now).total_seconds()//60))
+            rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}")
+        blocks.append((f"H\t{clean(stop['name'], 40)}\t{state}", rows))
+    for limit in range(MAX_ROWS, -1, -1):
+        text = "\n".join([f"B\t{now.astimezone(BERLIN):%H:%M}",
+                          *(line for head, rows in blocks for line in (head, *rows[:limit]))])
+        if len(text.encode()) <= 4500:
+            return text
+
+
+def draft(**data):
+    token = secrets.token_hex(12)
+    with lock:
+        while len(drafts) >= 16:
+            drafts.pop(next(iter(drafts)))
+        drafts[token] = data
+    return token
+
+
+def form(action, body, **fields):
+    hidden = "".join(f'<input type="hidden" name="{k}" value="{escape(str(v))}">'
+                     for k, v in dict(csrf=csrf, action=action, **fields).items())
+    return f'<form method="post" action="/transit">{hidden}{body}</form>'
+
+
+def choose(stop):
+    """Checkbox form. Saved directions stay selected even if they do not run at the moment."""
+    saved = next((s["lines"] for s in stops() if s["id"] == stop["id"]), [])
+    options = directions(stop["id"])
+    known = [o["key"] for o in options]
+    options = [line for line in saved if line["key"] not in known]+options
+    if not options:
+        return "<p role='alert'>Keine Linien gefunden. Bitte einen anderen Treffer wählen.</p>"
+    picked = [line["key"] for line in saved]
+    several = Counter((o["key"][1], o["key"][2]) for o in options)
+    body = f'<h2>{escape(stop["name"])}</h2><p>Welche Linien und Richtungen sollen aufs Handy?</p>'
+    for i, o in enumerate(options):
+        agency, line, _ = o["key"]
+        note = o["mode"]+(" · "+agency if several[(line, o["key"][2])] > 1 else "")
+        body += (f'<label class="line"><input type="checkbox" name="line" value="{i}"{" checked" if o["key"] in picked else ""}>'
+                 f'<b class="badge">{escape(line)}</b><span>→ {escape(" / ".join(o["to"]))}<small>{escape(note)}</small></span></label>')
+    body += '<button>Speichern</button> <a href="/transit">Abbrechen</a>'
+    return form("save", body, token=draft(stop=stop, options=options))
+
+
+def act(fields):
+    """Returns page content, or None after a change."""
+    action = fields.get("action", [""])[0]
+    if action == "search":
+        text = clean(fields.get("q", [""])[0])
+        if len(text) < 3:
+            return "<p role='alert'>Bitte mindestens drei Zeichen eingeben.</p>"
+        found = search(text)
+        if not found:
+            return "<p role='alert'>Kein Treffer. Am besten mit Ort suchen, z. B. „Erfurt Anger“.</p>"
+        token = draft(stops=found)
+        return "<h2>Haltestelle auswählen</h2>"+"".join(form("pick",
+            f'<button class="place"><span>{escape(s["name"])}<small>{escape(" · ".join(filter(None, (s["area"], s["modes"]))))}</small></span><b>Linien →</b></button>',
+            token=token, i=i) for i, s in enumerate(found))
+    if action in ("pick", "save"):
+        with lock:
+            data = drafts.get(fields["token"][0])
+        if not data:
+            return "<p role='alert'>Auswahl abgelaufen. Bitte neu suchen.</p>"
+        if action == "pick":
+            found = data["stops"][int(fields["i"][0])]
+            return choose(dict(id=found["id"], name=found["name"]))
+        lines = [data["options"][int(i)] for i in dict.fromkeys(fields.get("line", []))]
+        if not 1 <= len(lines) <= MAX_LINES:
+            return f"<p role='alert'>Bitte 1 bis {MAX_LINES} Richtungen auswählen.</p>"+choose(data["stop"])
+        saved, new = stops(), dict(data["stop"], lines=lines)
+        at = next((i for i, s in enumerate(saved) if s["id"] == new["id"]), None)
+        if at is not None:
+            saved[at] = new
+        elif len(saved) >= MAX_STOPS:
+            return f"<p role='alert'>Höchstens {MAX_STOPS} Haltestellen. Bitte zuerst eine entfernen.</p>"
+        else:
+            saved.append(new)
+        stops(saved)
+        return None
+    saved = stops()
+    at = next(i for i, s in enumerate(saved) if s["id"] == fields["stop"][0])
+    if action == "edit":
+        return choose(dict(id=saved[at]["id"], name=saved[at]["name"]))
+    if action == "up" and at:
+        saved[at-1:at+1] = saved[at], saved[at-1]
+    elif action == "remove":
+        del saved[at]
+    stops(saved)
+    return None
+
+
+def render(content=""):
+    blocks = ""
+    for i, stop in enumerate(stops()):
+        lines = "".join(f'<li><b class="badge">{escape(o["key"][1])}</b> → {escape(" / ".join(o["to"]))}</li>' for o in stop["lines"])
+        buttons = form("edit", '<button class="secondary">Linien ändern</button>', stop=stop["id"])
+        if i:
+            buttons += form("up", '<button class="secondary">Nach oben</button>', stop=stop["id"])
+        buttons += form("remove", '<button class="danger">Entfernen</button>', stop=stop["id"])
+        blocks += f'<article><h2>{escape(stop["name"])}</h2><ul>{lines}</ul><div class="row">{buttons}</div></article>'
+    find = form("search", '<label for="q">Haltestelle mit Ort</label><div class="row"><input id="q" type="text" name="q" '
+                'required minlength="3" maxlength="80" placeholder="z. B. Erfurt Anger"><button>Suchen</button></div>')
+    if not contact():
+        find = ("<p role='alert'>Einmalig einrichten: Der Fahrplandienst Transitous verlangt eine Kontaktangabe. Trage in der .env "
+                "<b>RH_CONTACT</b> mit einer E-Mail-Adresse oder Webseite ein und starte die App neu. "
+                "Die Angabe wird bei jeder Abfrage an Transitous übertragen.</p>")
+    return HTMLResponse(PAGE.replace("@stops", blocks or "<p>Noch keine Haltestelle eingerichtet.</p>")
+                        .replace("@find", find).replace("@content", content))
+
+
+def handle(fields):
+    if fields is None:
+        return render()
+    if fields.get("csrf") != [csrf]:
+        return Response(status_code=403)
+    try:
+        content = act(fields)
+    except (KeyError, IndexError, StopIteration):
+        content = "<p role='alert'>Auswahl nicht mehr gültig. Bitte neu suchen.</p>"
+    except (OSError, ValueError, TypeError):
+        content = "<p role='alert'>Fahrplandaten gerade nicht erreichbar. Bitte gleich noch einmal versuchen.</p>"
+    return RedirectResponse("/transit", status_code=303) if content is None else render(content)
+
+
+def routes(authorized):
+    router = APIRouter()
+
+    @router.api_route("/transit", methods=["GET", "POST"])
+    async def transit(request: Request):
+        if not authorized(request):
+            return Response(status_code=403)
+        fields = None
+        if request.method == "POST":
+            if request.headers.get("content-type") != "application/x-www-form-urlencoded":
+                return Response(status_code=415)
+            fields = parse_qs((await request.body()).decode("ascii", "replace"))
+        return await run_in_threadpool(handle, fields)
+
+    return router

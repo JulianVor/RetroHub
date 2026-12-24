@@ -1,0 +1,177 @@
+import java.util.Timer;
+import java.util.TimerTask;
+import java.util.Vector;
+import javax.microedition.lcdui.*;
+
+/** Departure board. One page per stop, minutes count down without network traffic. */
+public final class Departures extends Canvas {
+    private final PhonePlanner owner;
+    private final String clock;
+    private final String[] names;
+    private final boolean[] failed;
+    private final String[][][] rows;
+    private final long loaded=System.currentTimeMillis();
+    private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
+    private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
+    private int page,first,visible=1;
+    private String note;
+    private Timer timer;
+
+    public Departures(PhonePlanner owner,String text,int page) {
+        this.owner=owner;
+        String[] lines=PhonePlanner.split(text,'\n');
+        clock=PhonePlanner.split(lines[0],'\t')[1];
+        int stops=0;
+        for(int i=1;i<lines.length;i++) if(lines[i].startsWith("H\t")) stops++;
+        if(stops==0) throw new IllegalArgumentException();
+        names=new String[stops];
+        failed=new boolean[stops];
+        rows=new String[stops][][];
+        int at=1;
+        for(int n=0;n<stops;n++) {
+            String[] head=PhonePlanner.split(lines[at++],'\t');
+            names[n]=head[1];
+            failed[n]=!head[2].equals("ok");
+            Vector found=new Vector();
+            while(at<lines.length && !lines[at].startsWith("H\t")) {
+                String[] row=PhonePlanner.split(lines[at++],'\t');
+                if(row.length!=5) throw new IllegalArgumentException();
+                Integer.parseInt(row[2]);
+                if(row[3].startsWith("L")) Integer.parseInt(row[3].substring(1));
+                found.addElement(row);
+            }
+            rows[n]=new String[found.size()][];
+            found.copyInto(rows[n]);
+        }
+        this.page=page<stops?page:0;
+    }
+
+    int page() { return page; }
+
+    void note(String text) { note=text; repaint(); }
+
+    protected void showNotify() {
+        if(timer!=null) return;
+        timer=new Timer();
+        timer.schedule(new TimerTask() {
+            public void run() { repaint(); }
+        },15000L,15000L);
+    }
+
+    protected void hideNotify() {
+        if(timer!=null) timer.cancel();
+        timer=null;
+    }
+
+    private int elapsed() {
+        return (int)Math.max(0,(System.currentTimeMillis()-loaded)/60000);
+    }
+
+    /** Departed rows leave the board. */
+    private Vector current() {
+        Vector out=new Vector();
+        int gone=elapsed();
+        for(int i=0;i<rows[page].length;i++)
+            if(Integer.parseInt(rows[page][i][2])>=gone) out.addElement(rows[page][i]);
+        return out;
+    }
+
+    protected void keyPressed(int key) {
+        if(key==KEY_NUM0) { owner.reload(); return; }
+        int action=getGameAction(key);
+        if(action==LEFT || action==RIGHT) {
+            page=(page+(action==RIGHT?1:names.length-1))%names.length;
+            first=0;
+        } else if(action==DOWN) {
+            if(first+visible<current().size()) first++;
+        } else if(action==UP) {
+            if(first>0) first--;
+        } else return;
+        repaint();
+    }
+
+    protected void keyRepeated(int key) {
+        int action=getGameAction(key);
+        if(action==UP || action==DOWN) keyPressed(key);
+    }
+
+    private void label(Graphics g,Font f,String text,int x,int y,int width,int color) {
+        if(f.stringWidth(text)>width) {
+            int n=text.length();
+            while(n>0 && f.substringWidth(text,0,n)+f.stringWidth("...")>width) n--;
+            text=text.substring(0,n)+"...";
+        }
+        g.setColor(color);
+        g.setFont(f);
+        g.drawString(text,x,y,Graphics.LEFT|Graphics.TOP);
+    }
+
+    protected void paint(Graphics g) { draw(g,getWidth(),getHeight()); }
+
+    public void draw(Graphics g,int w,int h) {
+        int line=Math.max(normal.getHeight(),bold.getHeight());
+        int top=Math.max(line+12,34), bottom=h-line-7;
+        g.setColor(0x101c30);
+        g.fillRect(0,0,w,h);
+        g.drawImage(icon(),6,top/2,Graphics.LEFT|Graphics.VCENTER);
+        String count=names.length==1?"":(page+1)+"/"+names.length;
+        int right=w-7-normal.stringWidth(count);
+        label(g,bold,names[page],36,(top-line)/2,right-42,0xffffff);
+        label(g,normal,count,right,(top-line)/2,w-right,0xaedaff);
+        Vector now=current();
+        int height=2*line+8;
+        visible=Math.max(1,(bottom-top)/height);
+        height=(bottom-top)/visible;
+        first=Math.max(0,Math.min(first,now.size()-visible));
+        if(now.isEmpty()) {
+            label(g,normal,failed[page]?"Fahrplandaten nicht erreichbar":"Keine Abfahrten gefunden",10,top+18,w-20,0xd1e8ff);
+            label(g,normal,"0  Neu laden",10,top+20+line,w-20,0xaedaff);
+        }
+        int gone=elapsed(), badge=34;
+        for(int i=0;i<now.size();i++)
+            badge=Math.max(badge,Math.min(66,bold.stringWidth(((String[])now.elementAt(i))[0])+8));
+        for(int i=first;i<now.size() && i<first+visible;i++) {
+            String[] row=(String[])now.elementAt(i);
+            int y=top+(i-first)*height, ty=y+(height-2*line)/2;
+            boolean off=row[3].equals("X");
+            g.setColor(i%2==0?0x1b2c45:0x15243b);
+            g.fillRect(0,y,w,height-1);
+            g.setColor(off?0x5c6b80:0xffc650);
+            g.fillRoundRect(6,y+(height-line-6)/2,badge,line+6,8,8);
+            int lw=Math.min(badge-4,bold.stringWidth(row[0]));
+            label(g,bold,row[0],6+(badge-lw)/2,y+(height-line)/2,badge-4,0x101c30);
+            int minutes=Integer.parseInt(row[2])-gone;
+            String wait=off?"":minutes==0?"jetzt":minutes<60?minutes+" min":row[1];
+            int ww=bold.stringWidth(wait), x=badge+13;
+            label(g,bold,row[4],x,ty,w-x-ww-14,off?0x9aa9bd:0xffffff);
+            label(g,bold,wait,w-ww-7,ty,ww,0xffffff);
+            String state="Plan";
+            int color=0xaedaff;
+            if(off) { state="fällt aus"; color=0xff8f7a; }
+            else if(row[3].startsWith("L")) {
+                int late=Integer.parseInt(row[3].substring(1));
+                state=late==0?"pünktlich":(late>0?"+":"")+late+" min";
+                color=late>2?0xffb345:0x7affbb;
+            }
+            label(g,normal,row[1]+"  "+state,x,ty+line,w-x-9,color);
+        }
+        String hint="Stand "+clock+(gone>2?" · 0 Neu laden":names.length>1?"   < >  Haltestelle":"   0  Neu laden");
+        label(g,normal,note==null?hint:note,8,bottom+3,w-16,note!=null || gone>2?0xffb345:0xaedaff);
+    }
+
+    static Image icon() {
+        Image im=Image.createImage(26,26);
+        Graphics g=im.getGraphics();
+        g.setColor(0x146c83);
+        g.fillRect(0,0,26,26);
+        g.setColor(0xffc650);
+        g.fillRoundRect(4,4,18,16,5,5);
+        g.fillRect(6,19,4,4);
+        g.fillRect(16,19,4,4);
+        g.setColor(0x143048);
+        g.fillRect(6,7,14,6);
+        g.fillRect(6,16,3,2);
+        g.fillRect(17,16,3,2);
+        return im;
+    }
+}

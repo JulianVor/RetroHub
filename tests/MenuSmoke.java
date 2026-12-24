@@ -22,7 +22,7 @@ public class MenuSmoke extends RetroHub implements Runnable {
             List menu=(List)field(this,RetroHub.class,"menu");
             List options=(List)field(this,RetroHub.class,"options");
             Command back=(Command)field(this,RetroHub.class,"back");
-            check(menu,new String[]{"Wetter","Kalender","Aufgaben"});
+            check(menu,new String[]{"Wetter","Kalender","Aufgaben","Abfahrten"});
             check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein"});
             Command open=(Command)field(this,RetroHub.class,"openOptions");
             if(open.getCommandType()!=Command.SCREEN || !"Optionen".equals(open.getLabel()))
@@ -110,6 +110,32 @@ public class MenuSmoke extends RetroHub implements Runnable {
             if(display.getCurrent()!=week || week.selection()!=1) throw new AssertionError("agenda return");
             planner.commandAction((Command)field(planner,PhonePlanner.class,"calendarMonth"),week);
             if(!"month 0".equals(command.get(planner))) throw new AssertionError("agenda month");
+            Thread.sleep(300);  // Let the pending month request fail first.
+            service.set(planner,"bus");
+            command.set(planner,"bus");
+            result.invoke(planner,"E\tEinrichten");
+            Thread.sleep(100);
+            if(!(display.getCurrent() instanceof Form)) throw new AssertionError("bus message");
+            String data="B\t16:27\nH\tAnger\tok\n9\t16:31\t4\tL1\tNord\nH\tHbf\terror";
+            result.invoke(planner,data);
+            Thread.sleep(100);
+            Departures board=(Departures)display.getCurrent();
+            board.keyPressed(board.getKeyCode(Canvas.RIGHT));
+            result.invoke(planner,data);
+            Thread.sleep(100);
+            Departures fresh=(Departures)display.getCurrent();
+            if(fresh==board || fresh.page()!=1) throw new AssertionError("bus page");
+            result.invoke(planner,"E\tOffline");
+            Thread.sleep(100);
+            if(display.getCurrent()!=fresh) throw new AssertionError("bus keeps board");
+            // Leaving during a refresh stays in the menu when the answer arrives.
+            java.lang.reflect.Field busy=PhonePlanner.class.getDeclaredField("busy");
+            busy.setAccessible(true);
+            busy.setBoolean(planner,true);
+            planner.commandAction((Command)field(planner,PhonePlanner.class,"back"),fresh);
+            result.invoke(planner,data);
+            Thread.sleep(100);
+            if(display.getCurrent()!=menu) throw new AssertionError("bus back");
             System.out.println("MENU_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();

@@ -28,7 +28,7 @@ cp -p "$global" "$global.bak.$(date +%Y%m%d-%H%M%S)"
 ```
 
 2. Über Canasta die Caddyfile neu generieren und aktivieren wie bei der Installation. Danach muss `curl -i http://retrohub.fotosvorju.de/v1/ping` 200 ohne Weiterleitung liefern und `curl -i http://retrohub.fotosvorju.de/` weiterhin 308.
-3. JAR 0.2.17 als Update installieren. Unter „Optionen“ → „Server einstellen“ `http://retrohub.fotosvorju.de` eintragen, mit http und ohne Port. „Verbindung testen“ muss 21 °C zeigen.
+3. JAR 0.3.0 als Update installieren. Unter „Optionen“ → „Server einstellen“ `http://retrohub.fotosvorju.de` eintragen, mit http und ohne Port. „Verbindung testen“ muss 21 °C zeigen.
 4. Im Dashboard unter HTTPS den Wetterort wählen, dann unter Konten und Dienste das W995 [koppeln](Kopplung.md). Google ist optional und lässt sich später freigeben, siehe [Google auf dem Server](Google.md#selbst-gehosteter-server).
 
 Der Server speichert genau eine dauerhafte Kopplung in der SQLite-Tabelle device, verschlüsselt mit einem aus RH_KEY abgeleiteten Schlüssel. Ein neuer RH_KEY macht sie ungültig. Nach einem Restore die Kopplung im Dashboard widerrufen und neu anlegen, da eine alte Sicherung widerrufene Schlüssel und alte Zähler enthalten kann. Bei Verlust des Handys sofort widerrufen, das geht aus jedem angemeldeten Browser.
