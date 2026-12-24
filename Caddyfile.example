@@ -1,0 +1,16 @@
+retrohub.example.org {
+    handle /v1/ping {
+        reverse_proxy 127.0.0.1:18765 {
+            header_up -X-RetroHub-Key
+        }
+    }
+    handle {
+        basic_auth {
+            admin {$RH_BCRYPT}
+        }
+        reverse_proxy 127.0.0.1:18765 {
+            header_up -Authorization
+            header_up X-RetroHub-Key {$RH_KEY}
+        }
+    }
+}
