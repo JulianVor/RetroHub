@@ -13,14 +13,14 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     private String base = "https://retrohub.example.org";
     private boolean busy;
     private boolean gettingWeather;
-    private Command refresh = new Command("Aktualisieren", Command.OK, 1);
+    private Command refresh = new Command("Neu laden", Command.OK, 1);
     private int bytes;
     private String last = "Noch kein Test";
 
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.2", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.2.1", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Verbindung testen", icon(0x02876f));
         menu.append("Server einstellen", icon(0x375ccd));
@@ -217,23 +217,14 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     }
 
     private void weatherView(String data,String state) {
-        Form f=new Form("Wetter");
-        if(data==null || data.length()==0) {
-            f.append(state.equals("Gespeichert") ? "Ort im Dashboard wählen, dann Aktualisieren." : state);
+        Displayable f;
+        if(data!=null && data.length()>0) {
+            try { f=new WeatherCanvas(data,state); }
+            catch(IllegalArgumentException ex) { f=new Form("Daten prüfen · Neu laden"); }
         } else {
-            int pos=0;
-            for(int i=0;i<9;i++) {
-                int end=data.indexOf('\n',pos);
-                if(end<0) break;
-                String line=data.substring(pos,end);
-                if(i==0) f.setTitle(line);
-                if(i==1) f.append(state+"\n"+line+"\n");
-                if(i==2) { f.append(sky(line)); f.append(" "+line+"\n"); }
-                if(i==3) f.append(line+"\n\nMin/Max · Regenchance\n");
-                if(i>=4) f.append(line+"\n");
-                pos=end+1;
-            }
-            f.append("Open-Meteo · CC BY 4.0");
+            Form empty=new Form("Wetter");
+            empty.append(state.equals("Gespeichert") ? "Ort im Dashboard wählen, dann Neu laden." : state);
+            f=empty;
         }
         f.addCommand(back);
         f.addCommand(refresh);

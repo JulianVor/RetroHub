@@ -1,3 +1,9 @@
+# 0.2.1 · Wetteransicht
+
+- Eigene Java-ME-Zeichenfläche mit farbigen Tiefst- und Höchstwerten, Symbolen und Balken für die Niederschlagswahrscheinlichkeit
+- Tagesauswahl per Steuerkreuz und kürzere Softkey-Beschriftung „Neu laden“
+- Unverändertes W1-Format und RMS-Speicher. Vorschau mit python tests/preview.py nach dem Build. Schriftarten im Emulator sind Näherungen.
+
 # 0.2.0 · Wetter-Testversion
 
 - Lokale deutsche PLZ-Suche mit Ortsauswahl und dauerhaftem Wechsel im Dashboard

@@ -24,13 +24,13 @@ def run(*args):
 
 classes = tempfile.TemporaryDirectory(dir="build")
 run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-encoding","UTF-8","-bootclasspath",
-    os.pathsep.join(apis),"-d",classes.name,"mobile/RetroHub.java")
+    os.pathsep.join(apis),"-d",classes.name,"mobile/RetroHub.java","mobile/WeatherCanvas.java")
 run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre.jar",
     "-libraryjars",os.pathsep.join(apis),"-microedition","-dontshrink","-dontoptimize",
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.2.0
+MIDlet-Version: 0.2.1
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1

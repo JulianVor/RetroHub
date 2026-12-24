@@ -1,4 +1,4 @@
-# RetroHub 0.2.0
+# RetroHub 0.2.1
 
 ## Wetter im heimischen WLAN
 
@@ -10,7 +10,7 @@ Nach der Python-Einrichtung unten statt lan_test.py den folgenden Befehl ausfüh
 
 1. Am PC [lokales Dashboard](http://127.0.0.1:18767/) öffnen. Deutsche PLZ eingeben, **Ort suchen** wählen und den gewünschten Treffer mit **Übernehmen** speichern. Spätere Änderungen funktionieren genauso.
 2. Die neue JAR als Update installieren und vorhandene Anwendungsdaten behalten. Serveradresse wie beim WLAN-Test prüfen.
-3. **Wetter → Aktualisieren** abrufen. Die Ansicht zeigt zuerst die letzte gespeicherte Vorhersage, auch offline. Nach Ortswechsel erneut aktualisieren. Die fünf Tage beginnen heute. Die Prozentzahl ist die maximale Niederschlagswahrscheinlichkeit des Tages.
+3. **Wetter → Neu laden** abrufen. Die Ansicht zeigt zuerst die letzte gespeicherte Vorhersage, auch offline. Nach Ortswechsel erneut aktualisieren. Die fünf Tage beginnen mit dem Datum der Vorhersage. Mit Hoch/Runter einen Tag markieren, um die Wetterlage unten zu lesen. Die Mitte hebt die Auswahl auf. Die Prozentzahl ist die maximale Niederschlagswahrscheinlichkeit des Tages.
 
 Die lokale Vorschau nutzt HTTP ausschließlich auf Loopback für das Dashboard. Alle lokalen Benutzer dieses PCs können den Ort ändern. Nur auf einem vertrauenswürdigen PC einsetzen. Im WLAN gilt der IP-Filter für beide Handy-Endpunkte, der Ortsname ist im Klartext sichtbar. Keine Portweiterleitung. Der Testserver endet mit Strg+C im Terminal.
 
