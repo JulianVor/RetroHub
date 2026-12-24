@@ -1,4 +1,6 @@
-# RetroHub 0.2.16
+# RetroHub 0.2.17
+
+Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen Server nutzen. Für den Server gilt [W995 mit dem Server verbinden](docs/Betrieb.md#w995-mit-dem-server-verbinden), auch unterwegs und ohne PC.
 
 ## Kalender und Google Tasks
 
@@ -18,7 +20,7 @@ Nach der Python-Einrichtung unten statt lan_test.py den folgenden Befehl ausfüh
 
 Die lokale Vorschau nutzt HTTP ausschließlich auf Loopback für das Dashboard. Alle lokalen Benutzer dieses PCs können den Ort ändern. Nur auf einem vertrauenswürdigen PC einsetzen. Im WLAN gilt der IP-Filter für beide Handy-Endpunkte, der Ortsname ist im Klartext sichtbar. Keine Portweiterleitung. Der Testserver endet mit Strg+C im Terminal.
 
-Im Docker-Betrieb bleibt das Dashboard hinter HTTPS und Basic Auth. Der Wetterpfad ist dort ebenfalls geschützt. Das unsignierte MIDlet nutzt derzeit nur den lokalen WLAN-Testserver für Wetter. Keine öffentliche Freischaltung für den konfigurierten Ort.
+Im Docker-Betrieb bleibt das Dashboard hinter HTTPS und Basic Auth. Der Wetterpfad ist dort ebenfalls geschützt. Ein gekoppeltes W995 erhält das Wetter stattdessen über die verschlüsselte Geräteverbindung. Der konfigurierte Ort wird nicht öffentlich abrufbar.
 
 ## Verbindungstest für Java ME
 

@@ -8,6 +8,8 @@ Die PLZ wird als Zeichenkette mit fünf Ziffern behandelt. Das Dashboard sendet 
 
 Ortsverzeichnis server/DE.zip unverändert von [GeoNames](https://download.geonames.org/export/zip/DE.zip), Stand des Downloads 24.12.2026. Wetterdaten von Open-Meteo gerundet, gekürzt und ins Deutsche übertragen. Beide unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Optionaler Live-Test nach dem Build mit python -m tests.weather_live und separater temporärer Datenbank.
 
+Gekoppelte Geräte senden stattdessen den Befehl weather über POST /v1/sync und erhalten W2 oder W1 als verschlüsselte Antwort. NOPLACE bedeutet fehlende Ortswahl.
+
 ## RH1
 
 GET /v1/ping ohne Parameter, Body, Cookies oder Schlüssel. Erfolg HTTP 200, text/plain, exakt 22 ASCII-Bytes einschließlich eines LF. Beispiel mit abschließendem Zeilenumbruch
@@ -34,7 +36,7 @@ Das Gerät meldete SonyEricssonW995/R1FA035, CLDC-1.1 und MIDP-2.1. Die Menülis
 
 RMS speichert die Basisadresse, die letzte Wetteransicht und den Sitzungszähler. Für private Daten gilt [das gesonderte Protokoll](Kopplung.md). Keine Zugangsdaten eingeben. Die überprüften API-JARs bieten java.util.Random, keine geprüfte SecureRandom- oder Schlüsselspeicher-API für diese Anwendung. Optionale Herstellererweiterungen und Zertifikatsspeicher sind am Gerät zu prüfen. HTTP kann mitgelesen, verändert und wiederholt werden. Der Zeitstempel bietet keinen Replay-Schutz. HTTPS hängt von der Geräteimplementierung ab. Bei Fehlern keine Zertifikatsprüfung umgehen. Keine privaten Daten, Kopplung, Kalender, Nachrichten oder TOTP vor separater Sicherheitsprüfung. Keine eigene Kryptografie.
 
-SQLite speichert Wetterort, Vorhersage und einen Summensatz ohne IP oder Geräte-ID. Löschen der Statistik bei gestoppter Anwendung durch kontrolliertes Entfernen der eigenen Datenbank nach Sicherung und Freigabe. Feste Anbieter für Wetter und Google, keine URL-Proxys. Uvicorn-Accesslog aus, auch am Proxy keine sensiblen Header oder URLs protokollieren. 60 Anfragen je festem 10-Sekunden-Fenster global bei einem Worker, keine Garantie gegen DoS. Dashboard-POST bis 512 Byte, lokale Gerätesynchronisation bis 128 Byte, sonst keine Bodies. Transfer-Encoding wird abgewiesen. Vor öffentlichem Betrieb Proxy-Limits und Zugriffsschutz prüfen.
+SQLite speichert Wetterort, Vorhersage und einen Summensatz ohne IP oder Geräte-ID. Löschen der Statistik bei gestoppter Anwendung durch kontrolliertes Entfernen der eigenen Datenbank nach Sicherung und Freigabe. Feste Anbieter für Wetter und Google, keine URL-Proxys. Uvicorn-Accesslog aus, auch am Proxy keine sensiblen Header oder URLs protokollieren. Je 60 Anfragen pro festem 10-Sekunden-Fenster für Dashboard und Handy-Endpunkte bei einem Worker, keine Garantie gegen DoS. Dashboard-POST bis 512 Byte, Gerätesynchronisation bis 128 Byte, sonst keine Bodies. Transfer-Encoding wird abgewiesen. Vor öffentlichem Betrieb Proxy-Limits und Zugriffsschutz prüfen.
 
 ## Neue Dienste
 

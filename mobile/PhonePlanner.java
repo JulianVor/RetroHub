@@ -22,6 +22,15 @@ public final class PhonePlanner implements CommandListener,Runnable {
         } catch(Exception ignored) {}
         return link;
     }
+
+    /** Shares the one link: a second instance would invalidate its counter. */
+    public DeviceLink weather(String host) {
+        if(link!=null && host.equals(base) && System.currentTimeMillis()<expiry) return link;
+        if(busy) return null;
+        clear();
+        return startup(host);
+    }
+
     private int selected,target;
     private final Command openList=new Command("Öffnen",Command.OK,1);
     private final Command details=new Command("Details",Command.OK,1);

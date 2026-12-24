@@ -1,3 +1,10 @@
+# 0.2.17 · Serverzugriff
+
+- W995 direkt mit dem selbst gehosteten Server koppeln. Wetter, Kalender und Aufgaben laufen verschlüsselt über POST /v1/sync, auch ohne TLS 1.2 am Handy.
+- Dauerhafte Kopplung auf dem Server verschlüsselt in SQLite, ohne Windows
+- Gekoppelte Geräte laden das Wetter über die verschlüsselte Verbindung
+- Eigenes Anfragelimit für Handy-Endpunkte. Neue Caddy-Site deploy/Caddyfile.phone erforderlich.
+
 # 0.2.16 · Agenda
 
 - Links „Monat“, mittig „Details“, rechts „Zurück“. Die Taste 0 lädt die Agenda neu.

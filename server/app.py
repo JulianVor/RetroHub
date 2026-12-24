@@ -18,6 +18,7 @@ app = FastAPI(openapi_url=None)
 PAGE = Path(__file__).with_name("index.html").read_text(encoding="utf8")
 lock = Lock()
 window = count = 0
+phone_window = phone_count = 0
 csrf = secrets.token_hex(24)
 
 
@@ -32,12 +33,26 @@ def allowed():
         return count <= 60
 
 
+def phone_allowed():
+    # Separate budget: public phone traffic must not lock the dashboard.
+    global phone_window, phone_count
+    with lock:
+        now = int(time.monotonic() / 10)
+        if now != phone_window:
+            phone_window, phone_count = now, 0
+        phone_count += 1
+        return phone_count <= 60
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
     h = request.headers
-    if not allowed():
+    public = request.url.path in ("/v1/ping", "/v1/sync")
+    if not (phone_allowed() if public else allowed()):
         return Response(status_code=429, headers={"Retry-After": "10"})
     limit = 512 if request.method == "POST" and request.url.path in ("/", "/integrations") else 0
+    if request.method == "POST" and request.url.path == "/v1/sync":
+        limit = 128
     length = h.get("content-length", "0")
     if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,4}", length) or int(length) > limit:
         return Response(status_code=413)
@@ -45,7 +60,7 @@ async def guard(request: Request, call_next):
         return Response(status_code=400)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
-    if request.url.path == "/v1/ping":
+    if public:
         return response
     response.headers.update({
         "Referrer-Policy": "no-referrer",
@@ -89,7 +104,18 @@ def weather_response(curve=False):
 
 
 from .connections import routes
+from .device import exchange, receive
 app.include_router(routes(authorized))
+
+
+def receive_server(packet):
+    return receive(packet, server=True)
+
+
+@app.post("/v1/sync")
+async def sync(request: Request):
+    # Public by design: only packets sealed with the paired device key get an answer.
+    return await exchange(request, receive_server)
 
 
 @app.get("/v1/weather")

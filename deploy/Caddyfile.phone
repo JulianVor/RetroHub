@@ -1,0 +1,14 @@
+# RetroHub – HTTP-Zugang für das W995, das kein TLS 1.2 beherrscht.
+# Nur Ping und AES-GCM-SIV-verschlüsselte Gerätepakete. Alles andere geht zu HTTPS.
+http://retrohub.fotosvorju.de {
+	@phone path /v1/ping /v1/sync
+	handle @phone {
+		reverse_proxy retrohub-web:8000 {
+			header_up -Authorization
+			header_up -X-RetroHub-Key
+		}
+	}
+	handle {
+		redir https://retrohub.fotosvorju.de{uri} 308
+	}
+}

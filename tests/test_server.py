@@ -28,4 +28,8 @@ def test_limits(client, monkeypatch):
     assert client.get("/v1/ping?url=x").status_code == 400
     monkeypatch.setattr(s, "window", int(s.time.monotonic()/10))
     monkeypatch.setattr(s, "count", 60)
+    assert client.get("/").status_code == 429
+    assert client.get("/v1/ping").status_code == 200
+    monkeypatch.setattr(s, "phone_window", int(s.time.monotonic()/10))
+    monkeypatch.setattr(s, "phone_count", 60)
     assert client.get("/v1/ping").status_code == 429

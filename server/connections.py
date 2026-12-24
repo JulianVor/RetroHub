@@ -70,6 +70,29 @@ def grants(session, new=None):
         return json.loads(cipher().decrypt(row[0])) if row else {}
 
 
+_phone = None
+
+
+def phone():
+    """The one server pairing, independent of browser sessions. Call under lock."""
+    global _phone
+    if _phone is None:
+        _phone = remember.restore_server()
+    try:
+        _phone["links"] = grants(_phone)
+    except Exception:
+        _phone["links"] = {}  # Without the Google key weather still works.
+    return _phone
+
+
+def holder(session):
+    if session["local"]:
+        return session
+    shared = phone()
+    shared["csrf"] = session["csrf"]
+    return shared
+
+
 def begin(config, key, session):
     scopes = ["openid", "https://www.googleapis.com/auth/userinfo.email", *SERVICES[key][1]]
     flow = Flow.from_client_config({"web":config}, scopes, autogenerate_code_verifier=True)
@@ -153,7 +176,7 @@ def render(session, config, content=""):
     note = escape(session.pop("notice",""))
     mode = "Lokaler Zugriff · Dauerhafte Freigabe über W995 koppeln" if session["local"] else "Private Serververbindungen"
     html = PAGE.replace("@mode",mode).replace("@notice",note).replace("@setup",setup).replace("@cards","".join(blocks))
-    return HTMLResponse(html.replace("@phone",device.panel(session)).replace("@content",content))
+    return HTMLResponse(html.replace("@phone",device.panel(holder(session))).replace("@content",content))
 
 
 def read_view(session, config, key, action, value, link):
@@ -218,8 +241,11 @@ def handle(session, path, params, fields):
     if fields.get("csrf")!=session["csrf"]:
         return Response(status_code=403)
     key,action,value=fields["service"],fields["action"],fields.get("value","")
-    if key=="device" and session["local"]:
-        device.change(session,action,fields)
+    if key=="device":
+        target=holder(session)
+        device.change(target,action,fields)
+        if target is not session and "notice" in target:
+            session["notice"]=target.pop("notice")
         return RedirectResponse("/integrations",status_code=303)
     links=grants(session)
     if key not in SERVICES:
@@ -233,6 +259,8 @@ def handle(session, path, params, fields):
                           +form(session,key,"remove","Verbindung löschen",value,"danger")+'<a href="/integrations">Abbrechen</a>')
         if session["local"]:
             remember.revoke(session)
+        else:
+            device.drop(phone(),key)
         if action=="toggle":
             link["active"]=not link["active"]
         else:

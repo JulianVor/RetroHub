@@ -26,7 +26,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.2.16", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.2.17", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Kalender", product("calendar"));
         menu.append("Aufgaben", product("tasks"));
@@ -75,7 +75,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                 final int size;
                 try {
                     if(stopped || !saved.warmIfFirst() || stopped || !startupWeather) return;
-                    byte[] data=loadWeather(host);
+                    byte[] data=loadWeather(host,saved);
                     value=data==null?"":decode(data);
                     size=data==null?0:data.length;
                 } catch(Exception ignored) { return; }
@@ -136,6 +136,8 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             startupWeather=false;
             busy=true;
             gettingWeather=true;
+            if(planner==null) planner=new PhonePlanner(Display.getDisplay(this));
+            weatherLink=planner.weather(base);
             info("Wetter","Lade Vorhersage …");
             new Thread(this).start();
             return;
@@ -271,6 +273,17 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         return s.substring(3);
     }
 
+    private DeviceLink weatherLink;
+
+    /** Paired devices use the encrypted channel, the LAN test works without pairing. */
+    static byte[] loadWeather(String host,DeviceLink link) throws Exception {
+        if(link==null) return loadWeather(host);
+        String reply=link.send("weather");
+        if(reply.equals("NOPLACE")) return null;
+        if(!reply.startsWith("W")) throw new IOException();
+        return reply.getBytes("UTF-8");
+    }
+
     static byte[] loadWeather(String host) throws IOException {
         HttpConnection h=(HttpConnection)Connector.open(host+"/v1/weather",Connector.READ_WRITE,true);
         try {
@@ -333,7 +346,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         String data=null, note;
         int size=0;
         try {
-            byte[] raw=loadWeather(base);
+            byte[] raw=loadWeather(base,weatherLink);
             if(raw==null) {
                 cache("");
                 note="Ort im Dashboard wählen oder Server prüfen.";
@@ -344,7 +357,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             }
         } catch(Exception e) {
             data=cache(null);
-            note=data==null || data.length()==0 ? "Abruf fehlgeschlagen" : "Alter Stand · Abruf fehlgeschlagen";
+            note=data==null || data.length()==0 ? (weatherLink==null ? "Abruf fehlgeschlagen. Für den Server zuerst das W995 koppeln." : "Abruf fehlgeschlagen") : "Alter Stand · Abruf fehlgeschlagen";
         }
         final String result=data, state=note;
         final int received=size;

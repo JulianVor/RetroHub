@@ -43,9 +43,9 @@ unset key
 docker exec -i "$proxy" sh -ec '
     cd /etc/caddy
     { cat Caddyfile; echo; cat; } | caddy validate --config - --adapter caddyfile
-' < deploy/Caddyfile.global
+' < <(cat deploy/Caddyfile.global; echo; cat deploy/Caddyfile.phone)
 backup="$global.bak.$(date +%Y%m%d-%H%M%S)"
 cp -p "$global" "$backup"
-{ echo; cat deploy/Caddyfile.global; } >> "$global"
+{ echo; cat deploy/Caddyfile.global; echo; cat deploy/Caddyfile.phone; } >> "$global"
 echo "Ergänzt. Sicherung: $backup"
 echo "Canasta wurde nicht neu gestartet."

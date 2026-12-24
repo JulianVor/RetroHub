@@ -1,15 +1,61 @@
-"""One local device per Windows user. Calls serialized by connections.lock."""
+"""One device per installation. Calls serialized by connections.lock.
+
+The PC keeps it in a DPAPI file, the server encrypted in SQLite.
+"""
+import base64
 import json
 import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 import secrets
 import tempfile
 import time
 
+from cryptography.fernet import Fernet, InvalidToken
+from cryptography.hazmat.primitives.hashes import SHA256
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
 FILE = Path.home()/".retrohub"/"w995.dpapi"
 
 
+def cipher():
+    # Separate from the Google key, so weather works without a Google setup.
+    key = os.getenv("RH_KEY", "")
+    if len(key) < 32:
+        raise ValueError("RH_KEY")
+    return Fernet(base64.urlsafe_b64encode(
+        HKDF(SHA256(), 32, None, b"RetroHub W995 device").derive(key.encode())))
+
+
+def database():
+    db = sqlite3.connect(os.getenv("RH_DB", "retrohub.sqlite"))
+    db.execute("CREATE TABLE IF NOT EXISTS device(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB)")
+    return db
+
+
+def restore_server():
+    """The server pairing belongs to the installation, not to a browser session."""
+    session = dict(local=False)
+    with closing(database()) as db:
+        row = db.execute("SELECT payload FROM device WHERE id=1").fetchone()
+    if row:
+        try:
+            data = json.loads(cipher().decrypt(row[0]))
+        except InvalidToken:
+            return session  # RH_KEY was replaced. Pair again.
+        session["device"] = dict(key=bytes.fromhex(data["key"]), counter=data["counter"], verified=True,
+                                 allowed=data["allowed"], remembered=True, expires=float("inf"))
+    return session
+
+
 def save(session, dev, first=False):
+    if not session["local"]:
+        # Google grants stay in google_links and are looked up on every request.
+        data = dict(key=dev["key"].hex(), counter=dev["counter"], allowed=dev["allowed"])
+        with closing(database()) as db, db:
+            db.execute("INSERT OR REPLACE INTO device VALUES(1,?)", (cipher().encrypt(json.dumps(data).encode()),))
+        return
     import win32crypt
     data = dict(sid=session["owner"], key=dev["key"].hex(), counter=dev["counter"],
                 allowed=dev["allowed"], links={k: session["links"][k] for k in dev["allowed"]})
@@ -47,7 +93,10 @@ def restore(sessions):
 
 
 def revoke(session):
-    if session.get("device", {}).get("remembered"):
+    if not session["local"]:
+        with closing(database()) as db, db:
+            db.execute("DELETE FROM device")
+    elif session.get("device", {}).get("remembered"):
         FILE.unlink(missing_ok=True)
         session["until"] = time.monotonic()+1800
     session.pop("device", None)

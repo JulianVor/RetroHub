@@ -20,7 +20,7 @@ Nur für einen Betreiber hinter dem authentifizierten HTTPS-Dashboard gemäß [B
 
 Für das zusätzliche Compose-Profil RH_ORIGIN auf die vollständige HTTPS-Adresse ohne abschließenden Schrägstrich setzen. RH_GOOGLE_CLIENT_FILE und RH_GOOGLE_KEY_FILE sind absolute Pfade außerhalb des Repositorys zur Web-Client-JSON und zu einem separaten Fernet-Schlüssel. Schlüssel einmalig per `python -c "from cryptography.fernet import Fernet; open('google.key','xb').write(Fernet.generate_key())"` in einem privaten Verzeichnis mit restriktiven Rechten erzeugen. Beide Dateien nur für den Betreiber und die Container-UID 10001 lesbar bereitstellen. Optionales Setup mit `docker compose -f compose.yaml -f compose.google.yaml config --quiet` prüfen und dieselbe Dateikombination für den Betrieb verwenden.
 
-Die SQLite-Tabelle google_links enthält verschlüsselte Refresh-Tokens, E-Mail-Adressen, Verknüpfungsdaten und Aktivitätsstatus. Schlüssel getrennt vom Datenbankbackup sichern. Frühere Backups können noch getrennte Freigaben enthalten. Bei Verlust oder Kompromittierung bei Google widerrufen. Kein Hintergrundabgleich, keine Google-Routen auf dem Handy-Port.
+Die SQLite-Tabelle google_links enthält verschlüsselte Refresh-Tokens, E-Mail-Adressen, Verknüpfungsdaten und Aktivitätsstatus. Schlüssel getrennt vom Datenbankbackup sichern. Frühere Backups können noch getrennte Freigaben enthalten. Bei Verlust oder Kompromittierung bei Google widerrufen. Kein Hintergrundabgleich, Google-Daten gehen nur verschlüsselt an das gekoppelte W995.
 
 ## Alternative · eigenständiger Desktop-Planer
 

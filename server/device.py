@@ -1,4 +1,5 @@
 """W995 local sessions. All operations run under the dashboard session lock."""
+import asyncio
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 import struct
@@ -6,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import remember
+from . import remember, weather
 import time
 from html import escape
 
@@ -14,6 +15,8 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.credentials import Credentials
+from fastapi import Response
+from starlette.concurrency import run_in_threadpool
 
 from planner.google import Planner
 
@@ -30,8 +33,6 @@ def active(session):
 
 
 def change(session, action, fields):
-    if not session["local"]:
-        raise PermissionError()
     dev = active(session)
     if action == "pair" and not dev:
         session["device"] = dict(key=AESGCMSIV.generate_key(bit_length=128),
@@ -52,7 +53,7 @@ def change(session, action, fields):
             try:
                 remember.save(session, dict(dev, allowed=allowed))
             except Exception:
-                session["notice"] = "Freigabe nicht gespeichert. Windows-Speicher prüfen."
+                session["notice"] = "Freigabe nicht gespeichert. Speicher prüfen."
                 return
         dev["allowed"] = allowed
         session["notice"] = "Dienst auf dem W995 freigegeben."
@@ -63,7 +64,7 @@ def change(session, action, fields):
                 try:
                     remember.save(session,dev,first=True)
                 except Exception:
-                    session["notice"]="Speichern fehlgeschlagen. Bestehende Kopplung im ursprünglichen Browser widerrufen oder Windows-Speicher prüfen."
+                    session["notice"]="Speichern fehlgeschlagen. Bestehende Kopplung im ursprünglichen Browser widerrufen oder Speicher prüfen."
                     return
                 dev["remembered"]=True
             dev["verified"] = True
@@ -76,20 +77,30 @@ def change(session, action, fields):
                 session.pop("device")
 
 
+def drop(session, service):
+    """Withdraw one service on the server. Weather and the pairing itself stay."""
+    dev = active(session)
+    if not dev or service not in dev["allowed"]:
+        return
+    allowed = {k: v for k, v in dev["allowed"].items() if k != service}
+    if dev.get("remembered"):
+        remember.save(session, dict(dev, allowed=allowed))
+    dev["allowed"] = allowed
+    dev.get("previews", {}).pop(service, None)
+
+
 def panel(session):
-    if not session["local"]:
-        return ""
     def button(action,label,more=""):
         return (f'<form method="post" action="/integrations"><input type="hidden" name="csrf" value="{session["csrf"]}">'
                 f'<input type="hidden" name="service" value="device">{more}<button name="action" value="{action}">{label}</button></form>')
     dev=active(session)
     html='<article><h2>W995 · Gerätefreigabe</h2>'
     if not dev:
-        html+='<p>Zuerst Google verbinden. Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf die jetzt aktiven Dienste, einschließlich Abhaken bei Tasks. Ohne Konto ist nur ein Verbindungstest möglich.</p>'
+        html+='<p>Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf Wetter und die jetzt aktiven Google-Dienste, einschließlich Abhaken bei Tasks. Google-Dienste lassen sich auch später freigeben.</p>'
         html+=button("pair","W995 koppeln")
     else:
         names=", ".join("Kalender" if k=="calendar" else "Tasks" for k in dev["allowed"])
-        html+="<p>Freigabe für "+escape(names or "Verbindungstest ohne Google")+"</p>"
+        html+="<p>Freigabe für "+escape(names or "Wetter ohne Google")+"</p>"
         if dev.get("remembered"):
             html+='<p>Verbunden · automatisch nach Neustart. Bei Verlust sofort widerrufen.</p>'
         elif dev["verified"]:
@@ -100,7 +111,9 @@ def panel(session):
                 qr=segno.make_qr(digits.replace(" ",""),error="m").svg_inline(scale=8,light="white")
                 html+='<p>Am W995 „W995 koppeln“ und „QR scannen“ wählen. Fünf Minuten gültig. Code geheim halten.</p>'+qr
                 html+='<details><summary>40 Ziffern manuell eingeben</summary><code>'+digits+'</code></details>'
-            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label><input type="checkbox" name="remember" value="yes"> Dauerhaft verbinden (ab 0.2.4). Jeder mit entsperrtem Handy kann zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel, Windows schützt Schlüssel und Google-Zugänge. Dieser Browser bleibt angemeldet.</label>')
+            guard=("Windows schützt Schlüssel und Google-Zugänge. Dieser Browser bleibt angemeldet." if session["local"]
+                   else "Der Server speichert den Schlüssel verschlüsselt.")
+            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label><input type="checkbox" name="remember" value="yes"> Dauerhaft verbinden (ab 0.2.4). Jeder mit entsperrtem Handy kann zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel. '+guard+'</label>')
         if dev["verified"]:
             if "grant_id" not in dev:
                 dev["grant_id"] = secrets.token_hex(16)
@@ -251,6 +264,11 @@ def operate(session,dev,command,config):
         return "OK"
     if command=="warm":
         return warm(session,dev,config) if dev.get("remembered") else "E\tNur dauerhaft gekoppelt."
+    if command=="weather":
+        result=weather.forecast(True)
+        if result.status_code==404:
+            return "NOPLACE"
+        return result.body.decode("utf8") if result.status_code==200 else "E\tWetter nicht verfügbar."
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]
@@ -338,15 +356,15 @@ def operate(session,dev,command,config):
     raise ValueError()
 
 
-def receive(packet):
-    from .connections import sessions, lock, settings
+def receive(packet, server=False):
+    from .connections import sessions, lock, settings, phone
     if not 29<=len(packet)<=128 or packet[:4]!=b"RHQ1":
         return None
     counter=int.from_bytes(packet[4:12],"big")
     with lock:
-        for session in list(sessions.values()):
-            if not session["local"] or session["until"]<=time.monotonic():
-                continue
+        now=time.monotonic()
+        candidates=[phone()] if server else [s for s in sessions.values() if s["local"] and s["until"]>now]
+        for session in candidates:
             dev=active(session)
             if not dev or counter<=dev["counter"]:
                 continue
@@ -359,9 +377,27 @@ def receive(packet):
             try:
                 if dev.get("remembered"):
                     remember.save(session,dev)
-                result=operate(session,dev,raw.decode("ascii"),settings(True))
+                result=operate(session,dev,raw.decode("ascii"),settings(not server))
             except Exception:
                 result="E\tNicht bestätigt. Liste neu laden und prüfen."
             nonce=b"RHA1"+packet[4:12]
             return nonce+cipher.encrypt(nonce,result.encode("utf8"),AAD)
     return None
+
+
+async def exchange(request, handler):
+    """Shared HTTP contract of POST /v1/sync. The packet itself is the authentication."""
+    h=request.headers
+    n=h.get("content-length","")
+    if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,3}",n) or not 29<=int(n)<=128:
+        return Response(status_code=413)
+    if h.get("content-type")!="application/octet-stream":
+        return Response(status_code=415)
+    try:
+        packet=await asyncio.wait_for(request.body(),10)
+    except TimeoutError:
+        return Response(status_code=408)
+    result=await run_in_threadpool(handler,packet)
+    if result is None:
+        return Response(status_code=403)
+    return Response(result,media_type="application/octet-stream",headers={"Cache-Control":"no-store"})
