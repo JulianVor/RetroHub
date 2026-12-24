@@ -9,6 +9,7 @@ import os
 import re
 import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener
@@ -18,6 +19,7 @@ from .weather import NoRedirect
 ICONS = "https://cloud.geofox.de/icon/linename?"
 FRESH = 30*86400
 missing = {}
+pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="retrohub-style")
 
 
 def parse(svg):
@@ -83,3 +85,8 @@ def style(x, name):
         r, g, b = (int(back[i:i+2], 16) for i in (0, 2, 4))
         text = "000000" if 299*r+587*g+114*b > 150000 else "ffffff"
     return [back, text, "o"]
+
+
+def styles(lines):
+    """Styles for {name: departure}. New lines are looked up side by side."""
+    return dict(zip(lines, pool.map(style, lines.values(), lines)))

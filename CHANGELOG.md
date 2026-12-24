@@ -1,3 +1,9 @@
+# 0.4.0 · In der Nähe
+
+- Neuer Menüpunkt „In der Nähe“: Haltestellen im Umkreis per GPS finden und alle Abfahrten ansehen
+- Umkreis im Dashboard einstellbar, 50 bis 1000 m, anfangs 100 m
+- Standort und gefundene Haltestellen werden nicht gespeichert
+
 # 0.3.2 · Linienfarben
 
 - Offizielle Linienfarben im Dashboard und am W995

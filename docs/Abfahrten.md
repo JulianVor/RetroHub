@@ -10,6 +10,15 @@ Busse, Trams, U-Bahnen, S-Bahnen und Fähren an ausgewählten Haltestellen, mit 
 
 Die Linienauswahl entsteht aus den aktuellen Fahrten und dem nächsten Werktag ab 7 und 16 Uhr. Fehlt eine Linie, etwa ein Schulbus in den Ferien, später über **Linien ändern** ergänzen. Gespeicherte Richtungen bleiben erhalten. Eine Richtung umfasst alle Fahrtziele der Linie in dieser Richtung, auch verkürzte Fahrten. Findet eine Haltestelle nach einem Fahrplanwechsel nichts mehr, neu suchen und auswählen.
 
+## In der Nähe
+
+Der Menüpunkt „In der Nähe“ bestimmt am W995 per GPS den Standort und listet die Haltestellen im Umkreis. OK zeigt alle Linien und Richtungen einer Haltestelle, Zurück führt zur Liste. Taste 0 sucht neu.
+
+- Den Umkreis legt das Dashboard unter Abfahrten fest: 50 bis 1000 m, anfangs 100 m. Entfernungen sind Luftlinie.
+- Das Telefon fragt nach der Erlaubnis für den Standort. Die erste Ortung kann bis zu zwei Minuten dauern, in Gebäuden klappt sie oft nicht.
+- Ist GPS ungenauer als der Umkreis, fehlen eventuell Haltestellen. Die App zeigt die Genauigkeit an.
+- Der Standort geht verschlüsselt an den Server und wird dort nicht gespeichert. Transitous oder hvv erhalten ihn auf etwa 100 m gerundet. Die gefundenen Haltestellen bleiben nur im Arbeitsspeicher.
+
 ## Hamburg mit hvv-Daten
 
 Transitous kann einzelne Linien auslassen. Seit dem 13.12.2026 fehlte dort zum Beispiel die Linie 141. Für das hvv-Gebiet lässt sich die offizielle Geofox-API ergänzen.
@@ -35,6 +44,8 @@ Farben am Handy brauchen App und Server ab 0.3.2. Zuerst den Server aktualisiere
 server/transit.py ruft /api/v1/geocode und /api/v6/stoptimes von [Transitous](https://transitous.org/) ab. Abfahrten bleiben 30 Sekunden im Arbeitsspeicher, die Auswahl liegt in der SQLite-Tabelle transit. Das Handy sendet den Befehl bus über den verschlüsselten Endpunkt POST /v1/sync. Antwort ist höchstens 4500 Byte groß: `B`, Uhrzeit, dann je Haltestelle `H`, Name, ok oder error, Datenquelle und Zeilen mit Linie, erwarteter Zeit, Minuten, Status (`P` Plan, `L` mit Verspätung in Minuten, `X` Ausfall) und Ziel.
 
 `bus 2` ergänzt jede Zeile um Hintergrund, Schriftfarbe und Form (h Sechseck, r Rechteck, p Pille, f Fähre, o neutral), leer ohne Angabe. server/linestyle.py bestimmt die Werte.
+
+`near Breite Länge Genauigkeit` (Grad mal 100000, Meter) liefert die Haltestellen als Liste, `stop Nummer` die Abfahrten eines Eintrags im Format von `bus 2`. mobile/jsr179 enthält nur Signaturen der Standort-API zum Übersetzen.
 
 server/hvv.py ruft checkName und departureList der [Geofox-API](https://gti.geofox.de/) auf, signiert mit HMAC-SHA1 nach Vorgabe des Anbieters.
 

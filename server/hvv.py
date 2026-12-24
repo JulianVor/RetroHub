@@ -55,9 +55,21 @@ def call(method, **payload):
     return data
 
 
-def lookup(**name):
-    data = call("checkName", theName=dict(type="STATION", **name), maxList=8, allowTypeSwitch=False)
+def lookup(limit=8, options=None, **name):
+    data = call("checkName", theName=dict(type="STATION", **name), maxList=limit, allowTypeSwitch=False, **(options or {}))
     return [x for x in data.get("results", []) if x.get("type") == "STATION" and x.get("id") and x.get("name")]
+
+
+def place(x):
+    return dict(id=PREFIX+x["id"], name=x.get("combinedName") or x["name"], area=x.get("city") or "",
+                modes=", ".join(LABELS[s] for s in LABELS if s in x.get("serviceTypes", [])),
+                station={k: x[k] for k in ("id", "name", "city", "combinedName", "type") if x.get(k)})
+
+
+def around(lat, lon, metres):
+    """Stops as (lat, lon, stop)."""
+    found = lookup(50, dict(maxDistance=metres, coordinateType="EPSG_4326"), coordinate=dict(x=lon, y=lat))
+    return [(x["coordinate"]["y"], x["coordinate"]["x"], place(x)) for x in found if x.get("coordinate")]
 
 
 def search(text):
@@ -65,10 +77,7 @@ def search(text):
     city, _, rest = text.partition(" ")
     if not found and rest:
         found = lookup(name=rest, city=city.rstrip(","))
-    return [dict(id=PREFIX+x["id"], name=x.get("combinedName") or x["name"], area=x.get("city") or "",
-                 modes=", ".join(LABELS[s] for s in LABELS if s in x.get("serviceTypes", [])),
-                 station={k: x[k] for k in ("id", "name", "city", "combinedName", "type") if x.get(k)})
-            for x in found[:8]]
+    return [place(x) for x in found[:8]]
 
 
 def mode(line):

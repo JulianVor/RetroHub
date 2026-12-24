@@ -273,6 +273,18 @@ def operate(session,dev,command,config):
         return transit.board()
     if command=="bus 2":
         return transit.board(True)
+    near=re.fullmatch(r"near (-?[0-9]{1,8}) (-?[0-9]{1,8}) ([0-9]{1,5})",command)
+    if near:
+        lat,lon,accuracy=(int(n) for n in near.groups())
+        if abs(lat)>8500000 or abs(lon)>18000000:
+            return "E\tStandort ungültig."
+        # Only in memory, so that the phone can open one of these stops.
+        text,dev["near"]=transit.nearby_list(lat/100000,lon/100000,accuracy)
+        return text
+    if re.fullmatch("stop [0-9]{1,2}",command):
+        found=dev.get("near",[])
+        i=int(command[5:])
+        return transit.compose([found[i]],True,30) if i<len(found) else "E\tBitte Haltestellen neu suchen."
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]

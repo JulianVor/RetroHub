@@ -22,7 +22,7 @@ public class MenuSmoke extends RetroHub implements Runnable {
             List menu=(List)field(this,RetroHub.class,"menu");
             List options=(List)field(this,RetroHub.class,"options");
             Command back=(Command)field(this,RetroHub.class,"back");
-            check(menu,new String[]{"Wetter","Kalender","Aufgaben","Abfahrten"});
+            check(menu,new String[]{"Wetter","Kalender","Aufgaben","Abfahrten","In der Nähe"});
             check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein"});
             Command open=(Command)field(this,RetroHub.class,"openOptions");
             if(open.getCommandType()!=Command.SCREEN || !"Optionen".equals(open.getLabel()))

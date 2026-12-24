@@ -1,5 +1,6 @@
 """Operator-selected departures. Germany-wide from Transitous, Hamburg optionally from hvv."""
 import json
+import math
 import os
 import re
 import secrets
@@ -23,12 +24,14 @@ from planner.google import BERLIN
 from . import hvv, linestyle
 from .weather import NoRedirect
 
-VERSION = "0.3.2"
+VERSION = "0.4.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
+MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
 PAGE = Path(__file__).with_name("transit.html").read_text(encoding="utf8")
 HVV = '<p>Daten: <a href="https://www.hvv.de/">www.hvv.de</a></p>'
 MAX_STOPS, MAX_LINES, MAX_ROWS = 6, 40, 8
+RADIUS, NEAREST, REACH = (50, 1000), 20, 1100
 csrf = secrets.token_hex(24)
 lock = Lock()
 drafts = {}
@@ -70,6 +73,17 @@ def stops(new=None):
         return json.loads(row[0]) if row else []
 
 
+def radius(new=None):
+    """Search radius in metres for stops near the phone."""
+    with closing(database()) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS nearby(id INTEGER PRIMARY KEY CHECK(id=1), radius INTEGER)")
+        if new is not None:
+            db.execute("INSERT OR REPLACE INTO nearby VALUES(1,?)", (new,))
+            return new
+        row = db.execute("SELECT radius FROM nearby").fetchone()
+        return row[0] if row else 100
+
+
 def clean(text, size=80):
     return " ".join(str(text or "").split())[:size]
 
@@ -100,6 +114,59 @@ def transitous(text):
             area = next((a["name"] for a in m.get("areas", []) if a.get("default")), "")
             found.append(dict(id=m["id"], name=m["name"], area=area, modes=", ".join(modes)))
     return found[:8]
+
+
+def around(lat, lon):
+    """Platforms as (lat, lon, stop). One platform id returns the departures of the whole stop."""
+    high = REACH/111320
+    wide = high/math.cos(math.radians(lat))
+    return [(x["lat"], x["lon"], dict(id=x["stopId"], name=x["name"], modes=", ".join(MODES[m] for m in MODES if m in x["modes"])))
+            for x in fetch("v1/map/stops", min=f"{lat-high:.4f},{lon-wide:.4f}", max=f"{lat+high:.4f},{lon+wide:.4f}")
+            if set(MODES) & set(x.get("modes") or [])]
+
+
+def nearby(lat, lon):
+    """Stops as (metres, stop), nearest first. Position and result are not stored.
+
+    Providers only see a position rounded to about 100 m. Distances are computed here.
+    """
+    found = []
+    if hvv.account():
+        try:
+            found = hvv.around(round(lat, 3), round(lon, 3), REACH)
+        except Exception:
+            if not contact():
+                raise
+    if not found and (contact() or not hvv.account()):
+        found = around(round(lat, 3), round(lon, 3))
+    best = {}
+    for y, x, stop in found:
+        metres = round(111320*math.hypot(y-lat, (x-lon)*math.cos(math.radians(lat))))
+        stop = dict(stop, name=clean(stop["name"], 40))
+        old = best.get(stop["name"])
+        modes = {m for s in (stop, old and old[1]) if s for m in s["modes"].split(", ") if m}
+        near = (metres, stop) if old is None or metres < old[0] else old
+        best[stop["name"]] = (near[0], dict(near[1], modes=", ".join(m for m in MODE_ORDER if m in modes)))
+    return sorted(best.values(), key=lambda r: (r[0], r[1]["name"]))
+
+
+def nearby_list(lat, lon, accuracy):
+    """Phone text and the stops it refers to."""
+    try:
+        found = nearby(lat, lon)
+    except Exception:
+        return "E\tFahrplandaten gerade nicht erreichbar.", []
+    limit = radius()
+    inside = [r for r in found if r[0] <= limit][:NEAREST]
+    gps = f"±{accuracy} m" if accuracy else ""
+    if not inside:
+        text = f"E\tKeine Haltestelle im Umkreis von {limit} m."
+        if found:
+            text += f" Die nächste ist {found[0][1]['name']}, {found[0][0]} m."
+        return text+(f" GPS-Genauigkeit {gps}." if gps else "")+" Der Umkreis lässt sich im Dashboard unter Abfahrten ändern.", []
+    title = f"Umkreis {limit} m"+(f" ({gps})" if gps else "")
+    rows = [f"{i}\t{metres} m · {stop['modes']}\t{stop['name']}" for i, (metres, stop) in enumerate(inside)]
+    return "\n".join([f"N\t0\t{len(rows)}\t{title}", *rows]), [stop for _, stop in inside]
 
 
 def events(stop, **params):
@@ -139,14 +206,14 @@ def directions(stop):
                 entry = found.setdefault(tuple(key), (x, Counter()))
                 entry[1][clean(x.get("headsign") or x.get("tripTo", {}).get("name"))] += 1
     lines = {key[1]: x for key, (x, _) in found.items()}
-    styles = dict(zip(lines, pool.map(linestyle.style, lines.values(), lines)))
+    styles = linestyle.styles(lines)
     rows = [dict(key=list(key), mode=MODES.get(x.get("mode"), ""), style=styles[key[1]],
                  to=[name for name, _ in heads.most_common(3)]) for key, (x, heads) in found.items()]
     return sorted(rows, key=lambda r: (natural(r["key"][1]), r["key"]))
 
 
 def departures(stop):
-    """Next departures of the chosen directions as (time, delay or None, cancelled, line, destination, style)."""
+    """Next departures, only of the chosen directions if there are any, as (time, delay or None, cancelled, line, destination, style)."""
     with lock:
         old = cache.get(stop["id"])
     if old and time.monotonic()-old[0] < 30:
@@ -157,20 +224,20 @@ def departures(stop):
             if len(cache) >= 2*MAX_STOPS:
                 cache.clear()
             cache[stop["id"]] = (time.monotonic(), found)
-    chosen = {tuple(line["key"]) for line in stop["lines"]}
-    rows, styles = {}, {}
+    if "lines" in stop:
+        chosen = {tuple(line["key"]) for line in stop["lines"]}
+        found = [x for x in found if tuple(direction(x)) in chosen]
+    rows, styles = {}, linestyle.styles({direction(x)[1]: x for x in found})
+    if "lines" in stop:
+        looks.update({(stop["id"], line): style for line, style in styles.items()})
     for x in found:
         key = direction(x)
-        if tuple(key) not in chosen:
-            continue
         place = x["place"]
         when = datetime.fromisoformat(place["departure"])
         plan = datetime.fromisoformat(place.get("scheduledDeparture") or place["departure"])
         delay = round((when-plan).total_seconds()/60) if x.get("realTime") else None
         off = bool(x.get("cancelled") or x.get("tripCancelled") or place.get("cancelled"))
         to = clean(x.get("headsign") or x.get("tripTo", {}).get("name"), 40)
-        if key[1] not in styles:
-            styles[key[1]] = looks[(stop["id"], key[1])] = linestyle.style(x, key[1])
         rows[(key[1], to, plan)] = (when, delay, off, key[1], to, styles[key[1]])
     return sorted(rows.values(), key=lambda r: (r[0], r[3], r[4]))
 
@@ -185,6 +252,10 @@ def board(colours=False):
         return "E\tIm Dashboard unter Abfahrten eine Haltestelle einrichten."
     if not contact() and not hvv.account():
         return "E\tAuf dem Server fehlt der Zugang zu Fahrplandaten."
+    return compose(saved, colours, MAX_ROWS)
+
+
+def compose(saved, colours, most):
     jobs = [pool.submit(departures, stop) for stop in saved]
     now = datetime.now(timezone.utc)
     blocks = []
@@ -195,13 +266,13 @@ def board(colours=False):
         except Exception:
             found, state = [], "error"
         rows = []
-        for when, delay, off, line, to, style in found[:MAX_ROWS]:
+        for when, delay, off, line, to, style in found[:most]:
             mark = "X" if off else "P" if delay is None else f"L{delay}"
             minutes = max(0, int((when-now).total_seconds()//60))
             rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}"+("\t"+",".join(style or ()) if colours else ""))
         source = "hvv.de" if "station" in stop else "transitous.org"
         blocks.append((f"H\t{clean(stop['name'], 40)}\t{state}\t{source}", rows))
-    for limit in range(MAX_ROWS, -1, -1):
+    for limit in range(most, -1, -1):
         text = "\n".join([f"B\t{now.astimezone(BERLIN):%H:%M}",
                           *(line for head, rows in blocks for line in (head, *rows[:limit]))])
         if len(text.encode()) <= 4500:
@@ -262,6 +333,12 @@ def act(fields):
         return "<h2>Haltestelle auswählen</h2>"+"".join(form("pick",
             f'<button class="place"><span>{escape(s["name"])}<small>{escape(" · ".join(filter(None, (s["area"], s["modes"]))))}</small></span><b>Linien →</b></button>',
             token=token, i=i) for i, s in enumerate(found))
+    if action == "radius":
+        metres = fields.get("metres", [""])[0]
+        if not re.fullmatch("[0-9]{2,4}", metres) or not RADIUS[0] <= int(metres) <= RADIUS[1]:
+            return f"<p role='alert'>Der Umkreis muss zwischen {RADIUS[0]} und {RADIUS[1]} m liegen.</p>"
+        radius(int(metres))
+        return None
     if action in ("pick", "save"):
         with lock:
             data = drafts.get(fields["token"][0])
@@ -310,7 +387,9 @@ def render(content=""):
         find = ("<p role='alert'>Einmalig einrichten: Der Fahrplandienst Transitous verlangt eine Kontaktangabe. Trage in der .env "
                 "<b>RH_CONTACT</b> mit einer E-Mail-Adresse oder Webseite ein und starte die App neu. "
                 "Die Angabe wird bei jeder Abfrage an Transitous übertragen.</p>")
-    return HTMLResponse(PAGE.replace("@stops", blocks or "<p>Noch keine Haltestelle eingerichtet.</p>")
+    around = form("radius", f'<label for="metres">Umkreis in Metern</label><div class="row"><input id="metres" type="number" name="metres" '
+                  f'required min="{RADIUS[0]}" max="{RADIUS[1]}" value="{radius()}"><button class="secondary">Speichern</button></div>')
+    return HTMLResponse(PAGE.replace("@radius", around).replace("@stops", blocks or "<p>Noch keine Haltestelle eingerichtet.</p>")
                         .replace("@find", find).replace("@content", content))
 
 

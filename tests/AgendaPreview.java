@@ -20,6 +20,10 @@ public class AgendaPreview extends RetroHub {
                 {"","","Brötchen und frische Erdbeeren"},
                 {"","","Kaffeebohnen"},
                 {"","","Blumen"}});
+            render("near","N","Umkreis 100 m (±12 m)",new String[][]{
+                {"0","12 m · Bus","Eißendorfer Pferdeweg (Nord)"},
+                {"1","64 m · Bus","An der Eiche"},
+                {"2","91 m · Bus, S-Bahn","Harburg Rathaus"}});
             for(int offset:new int[]{1,6}) {
                 String data="M\t202612\t"+offset+"\t24";
                 for(int i=1;i<=31;i++)

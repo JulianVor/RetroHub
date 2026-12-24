@@ -4,7 +4,7 @@ public final class Agenda extends Canvas {
     private final PhonePlanner owner;
     private final String[][] rows;
     private final String title;
-    private final boolean sources,tasks,daily;
+    private final boolean sources,tasks,daily,near;
     private final Image icon;
     private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
     private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
@@ -24,6 +24,7 @@ public final class Agenda extends Canvas {
         daily=mode.equals("D");
         sources=mode.equals("S");
         tasks=service.equals("tasks");
+        near=mode.equals("N");
         icon=RetroHub.product(service);
     }
 
@@ -31,9 +32,9 @@ public final class Agenda extends Canvas {
 
     protected void keyPressed(int key) {
         int action=getGameAction(key);
-        if(key==KEY_POUND && !tasks && !daily) { owner.month(0,0); return; }
+        if(key==KEY_POUND && !tasks && !daily && !near) { owner.month(0,0); return; }
         if(key==KEY_NUM0) { if(!daily) owner.reload(); return; }
-        if(action==LEFT && !sources) { owner.sources(); return; }
+        if(action==LEFT && !sources && !near) { owner.sources(); return; }
         if(rows.length==0) return;
         if(action==FIRE || action==RIGHT) { owner.choose(index); return; }
         if(action!=DOWN && action!=UP) return;
@@ -106,6 +107,7 @@ public final class Agenda extends Canvas {
         String hint=rows.length==0?"0  Neu laden":sources?"OK  Auswählen":tasks?"OK  Aufgabe öffnen":"OK  Termin öffnen";
         if(tasks && rows.length>0) hint=sources?"Liste auswählen":"Aufgabe auswählen";
         if(!tasks && !daily) hint=sources?"OK  Öffnen    #  Monat":"0  Neu laden";
+        if(near) hint="OK  Abfahrten    0  Neu suchen";
         label(g,normal,note==null?hint:note,8,bottom+3,w-16,note==null?0xaedaff:0x7affbb);
     }
 }

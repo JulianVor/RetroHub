@@ -6,13 +6,19 @@ import struct
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import uvicorn
 from tests.test_device import setup, Demo
 from server import connections as c, device as d
 from lan_test import create
 
-cp=os.pathsep.join(["build/microemulator-2.0.4.jar","dist/RetroHub.jar","build"])
+cp=os.pathsep.join(["build/microemulator-2.0.4.jar","dist/RetroHub.jar","build","build/gps"])
+os.makedirs("build/gps",exist_ok=True)
+stubs=Path("mobile/jsr179")
+fake=Path("tests/location")
+subprocess.run(["javac","--release","8","-d","build/gps",*map(str,fake.rglob("*.java")),
+                *(str(p) for p in stubs.rglob("*.java") if p.name!="LocationProvider.java")],check=True)
 subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",cp,"-d","build","tests/SyncSmoke.java"],check=True)
 s=setup()
 s["device"]["key"]=struct.pack(">8H",*range(1,9))
@@ -22,6 +28,16 @@ d.api_for=lambda *_:demo
 c.settings=lambda *_:None
 original=d.operate
 d.transit.board=lambda colours=False:"B\t16:27\nH\tKöln\tok\n9\t16:31\t4\tL1\tDüsseldorf\te2001a,ffffff,h"
+asked=[]
+
+
+def nearby_list(*args):
+    asked.append(args)
+    return "N\t0\t2\tUmkreis 100 m\n0\t12 m · Bus\tAnger\n1\t80 m · Bus\tKöln",[dict(name="Anger"),dict(name="Köln")]
+
+
+d.transit.nearby_list=nearby_list
+d.transit.compose=lambda stops,colours,most:"B\t16:27\nH\t%s\tok\tx\n9\t16:31\t4\tL1\tNord\t"%stops[0]["name"]
 from fastapi import Response
 d.weather.forecast=lambda curve:Response(("W2 Köln\n24.12.2026 12:00\n3 °C · Klar\n9 km/h · 0,0 mm\n"
     +"Fr 1/4° Regen 40%\n"*5+" ".join("%02d:3"%h for h in range(24))+"\n").encode())
@@ -70,6 +86,7 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
         log=proc.communicate()[0]
     print(log.decode(errors="replace")[-1400:])
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
+    assert asked==[(53.45877,-9.95655,12)]
     print("Encrypted response sizes",received)
 server.should_exit=True
 thread.join()

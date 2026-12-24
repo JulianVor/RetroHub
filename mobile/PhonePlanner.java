@@ -63,10 +63,12 @@ public final class PhonePlanner implements CommandListener,Runnable {
         Form f=new Form("Privater Planer");
         f.append(text);
         if(link!=null && service==null) f.addCommand(close);
+        if("near".equals(service) && link!=null) f.addCommand(reload);
         show(f);
     }
 
     public void clear() {
+        abort();
         quickCalendar=quickTasks=false;
         grid=null;
         board=null;
@@ -81,10 +83,49 @@ public final class PhonePlanner implements CommandListener,Runnable {
         digits=null;
     }
 
-    static final int BUS=3, PAIR=9;
+    static final int BUS=3, NEAR=4, PAIR=9;
+    private Position position;
+
+    private static boolean board(String cmd) { return cmd.equals("bus") || cmd.startsWith("stop "); }
+
+    /** Back from a board: nearby stops return to their list, saved ones to the menu. */
+    private void leave() {
+        board=null;
+        display.setCurrent("near".equals(service) && list!=null?(Displayable)list:home);
+    }
+
+    private void locate() {
+        list=null;
+        rows=null;
+        board=null;
+        position=new Position(this);
+        Form f=new Form("In der Nähe");
+        f.append("Suche GPS-Signal …\nDas kann bis zu zwei Minuten dauern. Am besten unter freiem Himmel.");
+        show(f);
+        new Thread(position).start();
+    }
+
+    private void abort() {
+        Position old=position;
+        position=null;
+        if(old!=null) old.stop();
+    }
+
+    void located(final Position from,final String place,final String error) {
+        display.callSerially(new Runnable() {
+            public void run() {
+                if(position!=from) return;
+                position=null;
+                if(error!=null) message(error);
+                else if(link==null || System.currentTimeMillis()>=expiry) { clear(); message("Sitzung abgelaufen. Neu koppeln."); }
+                else fetch("near "+place);
+            }
+        });
+    }
 
     public boolean open(String host,int choice,Displayable home) {
         if(busy) return false;
+        abort();
         this.home=home;
         if(!host.equals(base) || System.currentTimeMillis()>=expiry) clear();
         grid=null;
@@ -104,7 +145,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(choice==PAIR) {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else {
-            service=choice==1 ? "calendar" : choice==BUS ? "bus" : "tasks";
+            service=choice==1 ? "calendar" : choice==BUS ? "bus" : choice==NEAR ? "near" : "tasks";
             if(choice==1 && quickCalendar) {
                 quickCalendar=false;
                 focus=0;
@@ -113,6 +154,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
                 quickTasks=false;
                 fetch("quick open tasks");
             } else if(choice==BUS) { boardPage=0; fetch("bus"); }
+            else if(choice==NEAR) locate();
             else if(choice==1) month(0,0);
             else reload();
         }
@@ -191,13 +233,13 @@ public final class PhonePlanner implements CommandListener,Runnable {
             new Thread(this).start();
             return;
         }
-        if(cmd.equals("bus") && board!=null) {
+        if(board(cmd) && board!=null) {
             board.note("Aktualisiere …");
             new Thread(this).start();
             return;
         }
         f.append(cmd.startsWith("done ")?"Aufgabe wird abgehakt …":service==null?"Verbindung …":
-                 service.equals("bus")?"Lade Abfahrten …":service.equals("tasks")?"Lade Aufgaben …":"Lade Kalender …");
+                 cmd.startsWith("near ")?"Suche Haltestellen …":board(cmd)?"Lade Abfahrten …":service.equals("tasks")?"Lade Aufgaben …":"Lade Kalender …");
         f.setCommandListener(this);
         display.setCurrent(f);
         new Thread(this).start();
@@ -206,15 +248,16 @@ public final class PhonePlanner implements CommandListener,Runnable {
     public void commandAction(Command c,Displayable d) {
         if(busy) {
             // A background refresh must not lock the board.
-            if(c==back && d==board && board!=null) { boardPage=-1; board=null; display.setCurrent(home); }
+            if(c==back && d==board && board!=null) { boardPage=-1; leave(); }
             return;
         }
         if(c==back) {
-            if(d==board) { board=null; display.setCurrent(home); return; }
+            abort();
+            if(d==board) { leave(); return; }
             if(d==code) { code.setString(""); code=null; digits=null; }
             if(d==grid) { grid=null; display.setCurrent(home); return; }
             if(grid!=null && (d==list || list==null)) { list=null; rows=null; show(grid); return; }
-            if(d==list && !mode.equals("S")) { sources(); return; }
+            if(d==list && !mode.equals("S") && !mode.equals("N")) { sources(); return; }
             if(d!=list && list!=null) display.setCurrent(list);
             else { list=null; rows=null; display.setCurrent(home); }
             return;
@@ -268,6 +311,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
     void reload() {
         if(busy) return;
         if("bus".equals(service)) fetch("bus");
+        else if("near".equals(service)) {
+            if(board!=null) fetch(command);
+            else locate();
+        }
         else if(list!=null && "tasks".equals(service) && "S".equals(mode)) fetch("refreshOverview");
         else fetch("open "+service);
     }
@@ -288,6 +335,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     void choose(int i) {
         if(busy || rows==null || i>=rows.length) return;
         if(mode.equals("S")) { fetch("list "+rows[i][0]); return; }
+        if(mode.equals("N")) { boardPage=0; board=null; fetch("stop "+rows[i][0]); return; }
         selected=i;
         boolean task=mode.equals("T");
         Form card=new Form(task?"Aufgabe":"Termin");
@@ -333,7 +381,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     private void result(String text) {
-        if(command.equals("bus")) { departures(text); return; }
+        if(board(command)) { departures(text); return; }
         list=null;
         rows=null;
         if(command.equals("close")) {
@@ -379,7 +427,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
                     if(mode.equals("S")) list.addCommand(reload);
                     else if(rows.length>0) list.addCommand(details);
                 } else {
-                    if(rows.length>0) list.addCommand(mode.equals("S")?openList:details);
+                    if(rows.length>0) list.addCommand(mode.equals("T")?details:openList);
                     list.addCommand(reload);
                 }
             } else list.addCommand(agenda);
