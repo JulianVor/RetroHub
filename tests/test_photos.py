@@ -1,6 +1,7 @@
 import time
 
 import pytest
+from fastapi.testclient import TestClient
 from google.auth.exceptions import RefreshError
 
 from server import app as s, connections as c, device as d, photos as p
@@ -135,6 +136,18 @@ def test_google_trouble(phone, error, text):
     assert transfer(phone, line) == "E\tGoogle hat das Foto nicht angenommen: No space"
     phone.google.result = None
     assert phone.bulk(b"L"+line.encode()) == "L\t0" and transfer(phone, line) == "DONE"
+
+
+def test_chunked_request(phone, monkeypatch):
+    # Sony Ericsson phones send larger bodies in pieces, without a length.
+    def pieces(data, **_):
+        return TestClient(s.app).post("/v1/sync", content=iter([data[:3000], data[3000:]]),
+                                      headers={"content-type": "application/octet-stream"})
+    line = f"a/A.JPG\t{len(JPEG)}\t0"
+    monkeypatch.setitem(phone.bulk.__globals__, "post", pieces)
+    assert transfer(phone, line) == "DONE" and phone.google.uploads == [JPEG]
+    assert pieces(b"x"*(d.BULK+1)).status_code == 413 and pieces(b"x").status_code == 413
+    assert TestClient(s.app).post("/v1/ping", content=iter([b"x"])).status_code == 413
 
 
 def test_needs_grant(phone):

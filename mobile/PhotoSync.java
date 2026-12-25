@@ -6,7 +6,7 @@ import javax.microedition.rms.RecordStore;
 
 /** Sends new camera photos to the server. Started by hand, and only while the router at home answers. */
 final class PhotoSync implements Runnable,CommandListener {
-    static final int CHUNK=49152, BATCH=400;
+    static final int CHUNK=16384, BATCH=400;
     private static final String[] USUAL={"192.168.178.1","192.168.2.1","192.168.0.1","192.168.1.1"};
     private final Display display;
     private final Displayable home;
@@ -25,6 +25,7 @@ final class PhotoSync implements Runnable,CommandListener {
     private String gateway="";
     private String wifi;
     private boolean askOwn=true;
+    private int slice=CHUNK;
     private String details="";
     private Camera camera;
     private Vector fresh;
@@ -287,7 +288,8 @@ final class PhotoSync implements Runnable,CommandListener {
             String reply;
             try { reply=command!=null?link.send(command):link.bulk(part); }
             catch(Exception ex) {
-                if(n==3 || stop) throw new Problem("Verbindung zum Server unterbrochen. Schon übertragene Fotos bleiben gespeichert.");
+                if(n==3 || stop) throw new Problem("Verbindung zum Server unterbrochen ("+reason(ex)+"). Schon übertragene Fotos bleiben gespeichert.");
+                if(part!=null && part.length>1029 && part[0]=='D') throw new IOException(reason(ex));
                 Thread.sleep(n*2000);
                 continue;
             }
@@ -318,11 +320,14 @@ final class PhotoSync implements Runnable,CommandListener {
         try {
             in=camera.read(url);
             byte[] block=new byte[CHUNK+5];
-            for(int at=0,part=0;at<size;part++) {
+            for(int at=0,checked=-200000;at<size;) {
                 if(stop) return null;
-                if(part%4==0 && !still()) {
-                    if(!stop) throw new Problem("WLAN verloren. Schon übertragene Fotos bleiben gespeichert.");
-                    return null;
+                if(at-checked>=200000) {
+                    checked=at;
+                    if(!still()) {
+                        if(!stop) throw new Problem("WLAN verloren. Schon übertragene Fotos bleiben gespeichert.");
+                        return null;
+                    }
                 }
                 int want=(int)Math.min(CHUNK,size-at), have=0;
                 while(have<want) {
@@ -330,13 +335,23 @@ final class PhotoSync implements Runnable,CommandListener {
                     if(got<0) throw new Problem("Foto nicht lesbar: "+url.substring(8));
                     have+=got;
                 }
-                block[0]='D';
-                for(int b=0;b<4;b++) block[1+b]=(byte)(at>>>(24-8*b));
-                byte[] exact=block;
-                if(want<CHUNK) { exact=new byte[want+5]; System.arraycopy(block,0,exact,0,want+5); }
-                ask(exact,null);
-                at+=want;
-                progress(title+"\n"+amount(at)+" von "+amount(size),(int)(at*100L/size));
+                for(int done=0;done<want;) {
+                    if(stop) return null;
+                    int now=Math.min(slice,want-done);
+                    byte[] part=new byte[now+5];
+                    part[0]='D';
+                    for(int b=0;b<4;b++) part[1+b]=(byte)(at>>>(24-8*b));
+                    System.arraycopy(block,5+done,part,5,now);
+                    try { ask(part,null); }
+                    catch(IOException big) {
+                        // Some networks and phones only pass small packets. Sizes stay divisible, so repeats fit.
+                        slice=Math.max(1024,slice/4);
+                        continue;
+                    }
+                    done+=now;
+                    at+=now;
+                    progress(title+"\n"+amount(at)+" von "+amount(size),(int)(at*100L/size));
+                }
             }
         } finally {
             if(in!=null) try { in.close(); } catch(IOException ignored) {}

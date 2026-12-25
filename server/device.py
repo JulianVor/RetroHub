@@ -431,18 +431,30 @@ def receive(packet, server=False):
     return None
 
 
+async def body(request):
+    data=bytearray()
+    async for part in request.stream():
+        data+=part
+        if len(data)>BULK:
+            return None
+    return bytes(data)
+
+
 async def exchange(request, handler):
     """Shared HTTP contract of POST /v1/sync. The packet itself is the authentication."""
     h=request.headers
     n=h.get("content-length","")
-    if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,5}",n) or not 29<=int(n)<=BULK:
+    pieces=h.get("transfer-encoding")=="chunked"
+    if not pieces and ("transfer-encoding" in h or not re.fullmatch("[0-9]{1,5}",n) or not 29<=int(n)<=BULK):
         return Response(status_code=413)
     if h.get("content-type")!="application/octet-stream":
         return Response(status_code=415)
     try:
-        packet=await asyncio.wait_for(request.body(),10 if int(n)<=128 else 30)
+        packet=await asyncio.wait_for(body(request),30 if pieces or int(n)>128 else 10)
     except TimeoutError:
         return Response(status_code=408)
+    if packet is None or len(packet)<29:
+        return Response(status_code=413)
     result=await run_in_threadpool(handler,packet)
     if result is None:
         return Response(status_code=403)

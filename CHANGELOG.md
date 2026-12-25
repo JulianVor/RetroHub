@@ -1,3 +1,8 @@
+# 0.7.2 · Fotoübertragung
+
+- Der Server nimmt Foto-Pakete auch ohne Längenangabe an
+- Kleinere Pakete, die sich bei Problemen von selbst weiter verkleinern. Fehlermeldungen nennen die Ursache
+
 # 0.7.1 · WLAN-Erkennung
 
 - Die App erkennt das WLAN zuerst an der eigenen Netzadresse, dann am Router, und wartet länger auf Antwort

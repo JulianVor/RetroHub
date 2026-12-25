@@ -127,7 +127,12 @@ import lan_test
 original_receive=lan_test.receive
 lan_test.phone_allowed=lambda:True
 received=[]
+big=[]
 def corrupt_second(packet):
+    # Large packets never arrive, so the phone has to shrink them.
+    if len(packet)>1100:
+        big.append(len(packet))
+        return None
     answer=original_receive(packet)
     received.append(len(answer))
     if len(received)==2:
@@ -153,6 +158,7 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
     assert asked==[(53.45877,-9.95655,12)]
     assert sorted(uploaded)==sorted([("COPY.JPG",one),("ö 2.jpg",two)]),[(n,len(x)) for n,x in uploaded]
+    assert big==[16384+33,4096+33],big
     assert questions==["Größe? "+"ä€"*75]
     print("Encrypted response sizes",received)
 server.should_exit=True

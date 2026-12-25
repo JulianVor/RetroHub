@@ -119,7 +119,9 @@ public final class DeviceLink {
             OutputStream out=c.openOutputStream();
             try { out.write(nonce); out.write(sealed); }
             finally { out.close(); }
-            if(c.getResponseCode()!=200 || c.getLength()<29 || c.getLength()>5000) throw new IOException();
+            int status=c.getResponseCode();
+            if(status!=200) throw new IOException("HTTP "+status);
+            if(c.getLength()<29 || c.getLength()>5000) throw new IOException("Länge "+c.getLength());
             DataInputStream in=c.openDataInputStream();
             try {
                 nonce[2]=65;

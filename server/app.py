@@ -52,7 +52,11 @@ async def guard(request: Request, call_next):
         return Response(status_code=429, headers={"Retry-After": "10"})
     limit = {"/": 512, "/integrations": 512, "/transit": 2048, "/chatgpt": 9999, "/v1/sync": BULK}.get(request.url.path, 0) if request.method == "POST" else 0
     length = h.get("content-length", "0")
-    if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,5}", length) or int(length) > limit:
+    # The phone sends larger bodies in pieces. exchange() limits those while reading.
+    pieces = request.method == "POST" and request.url.path == "/v1/sync" and h.get("transfer-encoding") == "chunked"
+    if pieces:
+        length = "0"
+    if "transfer-encoding" in h and not pieces or not re.fullmatch("[0-9]{1,5}", length) or int(length) > limit:
         return Response(status_code=413)
     if request.url.query and (request.url.path != "/google/callback" or len(request.url.query)>4096):
         return Response(status_code=400)
