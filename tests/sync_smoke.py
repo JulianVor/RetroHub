@@ -85,6 +85,15 @@ s["links"]["photos"]=dict(active=True,uid="f",email="a@example.org")
 s["device"]["allowed"]["photos"]="f"
 old=Path("build/card/c/pictures/camera_semc/OLD.JPG").stat()
 ph.remember(ph.account(s["links"]["photos"]),ph.fingerprint("camera_semc/OLD.JPG\t%d\t%d"%(old.st_size,old.st_mtime)),"x")
+from contextlib import contextmanager
+pod=d.podcasts
+pod.feeds.episodes=lambda url: ("Testshow",[("123","Offline","01.01.26","https://example.org/a.mp3")])
+pod.refresh("https://example.org/test",True)
+@contextmanager
+def mock_audio(url,limit,seconds):
+    data=b"ID3"+b"x"*73000
+    yield iter([data]),len(data)
+pod.feeds.source=mock_audio
 demo.session=None
 uploaded=[]
 ph.upload=lambda session,who,name,data:uploaded.append((name,data))
@@ -161,6 +170,9 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
     assert asked==[(53.45877,-9.95655,12)]
     assert sorted(uploaded)==sorted([("COPY.JPG",one),("ö 2.jpg",two)]),[(n,len(x)) for n,x in uploaded]
     assert big==[16384+33,4096+33],big
+    music=list(Path("build/card/e/Music/RetroHub").glob("*.mp3"))
+    assert len(music)==1 and music[0].read_bytes()==b"ID3"+b"x"*73000
+    assert pod.listing(pod.shows()[0][0])[0][-1]==813
     assert questions==["Größe? "+"ä€"*75]
     print("Encrypted response sizes",received)
 server.should_exit=True

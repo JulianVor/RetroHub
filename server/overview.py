@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from html import escape
 
 from planner.google import BERLIN
-from . import chatgpt, connections, photos, transit, weather
+from . import chatgpt, connections, photos, podcasts, transit, weather
 from .device import LABELS
 from .layout import confirm, more, page, pill
 
@@ -64,6 +64,10 @@ def render(request, csrf, stats, choices="", code=""):
     tiles += tile("Abfahrten", f"{len(stops)} Haltestelle"+("" if len(stops) == 1 else "n"), "good" if stops else "",
                   escape(", ".join(s["name"] for s in stops)) or "Haltestellen und Linien für das Handy auswählen.",
                   "/transit", "Bearbeiten" if stops else "Einrichten")
+    subs = podcasts.shows()
+    tiles += tile("Podcasts", f"{len(subs)} Abo"+("" if len(subs)==1 else "s"), "good" if subs else "",
+                  escape(", ".join(row[1] for row in subs)) or "Brainpain, Gemischtes Hack oder einen anderen Podcast wählen.",
+                  "/podcasts", "Meine Folgen" if subs else "Entdecken")
     saved = chatgpt.store()
     model = next((m["name"] for m in saved.get("models", []) if m["slug"] == saved.get("model")), "") if saved.get("refresh") else ""
     tiles += tile("ChatGPT", *(("Verbunden", "good", "Modell: "+escape(model or "automatisch"), "/chatgpt", "Öffnen") if saved.get("refresh")

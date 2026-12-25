@@ -1,3 +1,9 @@
+# 0.10.0 · Podcasts
+
+- Schnellwahl für Brainpain und Gemischtes Hack sowie Namenssuche im Dashboard
+- MP3-Downloads über die bestehende Kopplung, lokale Wiedergabe und Weiterhören auf dem W995
+- Hörstand pro Folge mit Abgleich beim Aufruf der Abos und manueller Markierung für den Walkman
+
 # 0.9.0 · Mehrere Wetterorte
 
 - Bis zu sechs Orte im Dashboard hinzufügen, sortieren und entfernen, der bisherige Ort bleibt erhalten

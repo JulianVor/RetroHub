@@ -1,4 +1,8 @@
-# RetroHub 0.9.0
+# RetroHub 0.10.0
+
+## Podcasts
+
+Im [Dashboard](https://retrohub.fotosvorju.de/podcasts) Brainpain oder Gemischtes Hack abonnieren oder per Namen suchen. Auf dem W995 unter **Podcasts → Abos** Folgen im WLAN herunterladen und offline unter **Weiterhören** fortsetzen. [Einrichtung, Speicher und Hörstand](docs/Podcasts.md)
 
 Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen Server nutzen. Für den Server gilt [W995 mit dem Server verbinden](docs/Betrieb.md#w995-mit-dem-server-verbinden), auch unterwegs und ohne PC.
 

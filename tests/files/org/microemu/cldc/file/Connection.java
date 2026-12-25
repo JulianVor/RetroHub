@@ -8,7 +8,7 @@ import javax.microedition.io.file.FileConnection;
 public class Connection implements org.microemu.microedition.io.ConnectionImplementation {
     public javax.microedition.io.Connection openConnection(String name,int mode,boolean timeouts) throws IOException {
         if(System.getProperty("test.denied")!=null) throw new SecurityException();
-        if(!name.startsWith("file:///") || mode!=1) throw new IOException(name);
+        if(!name.startsWith("file:///") || name.contains("..")) throw new IOException(name);
         final File file=new File("build/card/"+name.substring(8).replace(":",""));
         return new FileConnection() {
             private boolean closed;
@@ -33,7 +33,14 @@ public class Connection implements org.microemu.microedition.io.ConnectionImplem
                 };
             }
             public DataInputStream openDataInputStream() throws IOException { return new DataInputStream(openInputStream()); }
-            public OutputStream openOutputStream() throws IOException { throw new IOException(); }
+            public long availableSize() { return file.getUsableSpace(); }
+            public void mkdir() throws IOException { if(!file.mkdir()) throw new IOException(); }
+            public void delete() throws IOException { if(!file.delete()) throw new IOException(); }
+            public void create() throws IOException { if(!file.createNewFile()) throw new IOException(); }
+            public void rename(String name) throws IOException {
+                if(!file.renameTo(new File(file.getParentFile(),name))) throw new IOException();
+            }
+            public OutputStream openOutputStream() throws IOException { return new FileOutputStream(file); }
             public DataOutputStream openDataOutputStream() throws IOException { throw new IOException(); }
         };
     }

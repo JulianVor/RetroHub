@@ -69,6 +69,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     public void clear() {
+        if(podcasts!=null) { podcasts.shutdown(); podcasts=null; }
         abort();
         kept=null;
         chat=null;
@@ -87,7 +88,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         digits=null;
     }
 
-    static final int BUS=3, CONTACTS=4, CHAT=5, PHOTOS=6, PAIR=9;
+    static final int BUS=3, CONTACTS=4, CHAT=5, PHOTOS=6, PODCASTS=7, PAIR=9;
     private final Command store=new Command("Im Telefon speichern",Command.SCREEN,1);
     private final java.util.Vector stored=new java.util.Vector();
     private String person;
@@ -122,6 +123,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
         });
     }
 
+    private Podcasts podcasts;
+    void pausePodcast() { if(podcasts!=null) podcasts.pause(); }
     private PhotoSync photos;
     private Chat chat;
     private TextBox input;
@@ -270,7 +273,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
                 if(link!=null) expiry=Long.MAX_VALUE;
             } catch(Exception ex) { message("Speicherfehler."); return true; }
         }
-        if(link==null) options();
+        if(choice==PODCASTS) {
+            podcasts=new Podcasts(display,home,link,host);
+            podcasts.begin();
+        } else if(link==null) options();
         else if(proof!=null) showProof();
         else if(choice==PAIR) {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");

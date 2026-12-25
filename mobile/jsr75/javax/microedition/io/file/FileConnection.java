@@ -9,4 +9,9 @@ public interface FileConnection extends StreamConnection {
     boolean isDirectory();
     long fileSize() throws IOException;
     long lastModified();
+    long availableSize();
+    void mkdir() throws IOException;
+    void create() throws IOException;
+    void rename(String name) throws IOException;
+    void delete() throws IOException;
 }

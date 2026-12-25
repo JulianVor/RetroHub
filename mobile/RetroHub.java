@@ -26,7 +26,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.9.0", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.10.0", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Kalender", product("calendar"));
         menu.append("Aufgaben", product("tasks"));
@@ -34,6 +34,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         menu.append("Kontakte", product("contacts"));
         menu.append("ChatGPT", product("chatgpt"));
         menu.append("Fotos", product("photos"));
+        menu.append("Podcasts", Podcasts.icon());
         menu.addCommand(openOptions);
         parent=menu;
         options=new List("Optionen",List.IMPLICIT);
@@ -433,6 +434,6 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         });
     }
 
-    protected void pauseApp() {}
+    protected void pauseApp() { if(planner!=null) planner.pausePodcast(); }
     protected void destroyApp(boolean unconditional) { stopped=true; if(planner!=null) planner.clear(); }
 }

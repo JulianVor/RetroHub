@@ -177,7 +177,7 @@ final class PhotoSync implements Runnable,CommandListener {
     private static boolean home(String address) { return address!=null && address.startsWith("192.168."); }
 
     /** The own address decides, or else a router that answers. */
-    private boolean connected() {
+    boolean connected() {
         details="";
         String own=own(true);
         if(home(own)) { wifi=null; return true; }
@@ -223,7 +223,7 @@ final class PhotoSync implements Runnable,CommandListener {
         }
     }
 
-    private boolean still() { return wifi==null?home(own(false)):wifi(new String[]{wifi}); }
+    boolean still() { return wifi==null?home(own(false)):wifi(new String[]{wifi}); }
 
     public void run() {
         try {

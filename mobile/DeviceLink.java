@@ -96,16 +96,21 @@ public final class DeviceLink {
 
     public synchronized String send(String command) throws Exception {
         if(!warmed && command.startsWith("quick ")) command=command.substring(6);
-        return exchange((byte)'Q',command.getBytes("UTF-8"));
+        return new String(exchange((byte)'Q',command.getBytes("UTF-8"),5000),"UTF-8");
+    }
+
+    public synchronized byte[] podcast(String token,int offset) throws Exception {
+        if(requests>=60000) { allocate(); requests=0; }
+        return exchange((byte)'Q',("pod part "+token+" "+offset).getBytes("UTF-8"),32803);
     }
 
     /** Photo parts. A long upload may use up the counter range, then a new one starts. */
     public synchronized String bulk(byte[] body) throws Exception {
         if(requests>=60000) { allocate(); requests=0; }
-        return exchange((byte)'P',body);
+        return new String(exchange((byte)'P',body,5000),"UTF-8");
     }
 
-    private String exchange(byte kind,byte[] body) throws Exception {
+    private byte[] exchange(byte kind,byte[] body,int limit) throws Exception {
         if(++requests>=65536) throw new IOException();
         counter++;
         byte[] nonce={82,72,kind,49,0,0,0,0,0,0,0,0};
@@ -121,14 +126,14 @@ public final class DeviceLink {
             finally { out.close(); }
             int status=c.getResponseCode();
             if(status!=200) throw new IOException("HTTP "+status);
-            if(c.getLength()<29 || c.getLength()>5000) throw new IOException("Länge "+c.getLength());
+            if(c.getLength()<29 || c.getLength()>limit) throw new IOException("Länge "+c.getLength());
             DataInputStream in=c.openDataInputStream();
             try {
                 nonce[2]=65;
                 for(int j=0;j<12;j++) if(in.readByte()!=nonce[j]) throw new IOException();
                 byte[] data=new byte[(int)c.getLength()-12];
                 in.readFully(data);
-                return new String(crypt(false,nonce,data),"UTF-8");
+                return crypt(false,nonce,data);
             } finally { in.close(); }
         } finally { c.close(); }
     }

@@ -1,0 +1,90 @@
+import re
+import socket
+import time
+from contextlib import contextmanager
+
+import pytest
+from fastapi.testclient import TestClient
+
+from server import app, podcasts as pod, podcast_source as feeds
+
+
+@pytest.fixture
+def ui(tmp_path,monkeypatch):
+    monkeypatch.setenv("RH_DB",str(tmp_path/"test.sqlite"))
+    monkeypatch.setenv("RH_KEY","k"*32)
+    monkeypatch.setattr(app,"count",0)
+    monkeypatch.setattr(feeds,"read",lambda url,n:b"""<rss><channel><title>A &amp; B</title>
+        <item><guid>1</guid><title>&lt;test&gt;</title><pubDate>Sat, 03 Jan 2026 10:00:00 GMT</pubDate>
+        <enclosure url="https://test.example/show.mp3" type="audio/mpeg"/></item>
+        <item><enclosure url="http://test.example/2.mp3"/></item></channel></rss>""")
+    return TestClient(app.app,headers={"X-RetroHub-Key":"k"*32})
+
+
+def test_subscribe_and_resume(ui,monkeypatch):
+    assert TestClient(app.app).get("/podcasts").status_code==403
+    assert ui.post("/podcasts",data=dict(action="add",id="hack")).status_code==403
+    def send(action,key):
+        return ui.post("/podcasts",data=dict(action=action,id=key,csrf=pod.csrf)).text
+    start=ui.get("/podcasts").text
+    assert "Brainpain" in start and "Gemischtes Hack" in start
+    page=send("add","hack")
+    assert "&lt;test&gt;" in page and "A &amp; B" in page and "03.01.26" in page
+    assert len(pod.shows())==1
+    dev={}
+    key=pod.command(dev,"pod").splitlines()[1].split("\t")[0]
+    reply=pod.command(dev,"pod list "+key)
+    assert "https://" not in reply and len(reply.splitlines())==2
+    uid=reply.splitlines()[1].split("\t")[0]
+    assert pod.command(dev,"pod pos "+uid+" 813")=="OK"
+    assert "Weiter bei 13:33" in send("refresh",key)
+    assert "1 von 1 gehört" in send("heard",uid)
+    assert pod.command(dev,"pod list "+key).endswith("\t-1")
+    send("remove",key)
+    assert pod.shows()==[]
+    assert "1 von 1 gehört" in send("add","hack")
+    assert "0 von 1 gehört" in send("reset",uid)
+    monkeypatch.setattr(feeds,"read",lambda *a: b"bad xml")
+    assert pod.command(dev,"pod refresh "+key).startswith("C\n")
+
+
+def test_catalog(ui,monkeypatch):
+    monkeypatch.setattr(feeds,"search",lambda q:[("My show","Name","https://example.org/feed")])
+    page=ui.post("/podcasts",data=dict(action="search",term="show",csrf=pod.csrf)).text
+    assert "My show" in page and "example.org" not in page
+    token=re.search('name="id" value="([a-f0-9]{24})"',page)[1]
+    ui.post("/podcasts",data=dict(action="add",id=token,csrf=pod.csrf))
+    assert pod.shows()[0][0]==pod.ident("https://example.org/feed")
+
+
+def test_network_guards(monkeypatch):
+    for url in ("http://example.org","https://example.org:8080","file:///tmp/x","https://x@y/"):
+        with pytest.raises(ValueError):
+            feeds.endpoint(url)
+    for ip in ("127.0.0.1","169.254.169.254","10.0.0.1","192.168.1.1","224.0.0.1"):
+        monkeypatch.setattr(socket,"getaddrinfo",lambda *a:[(0,0,0,0,(ip,443))])
+        with pytest.raises(ValueError):
+            feeds.public_ip("example.org")
+    monkeypatch.setattr(feeds,"read",lambda *a:b'<!DOCTYPE rss [<!ENTITY x "test">]><rss>&x;</rss>')
+    with pytest.raises(ValueError,match="DTD"):
+        feeds.episodes("https://example.org")
+
+
+def test_audio_bound_to_device(ui,monkeypatch):
+    @contextmanager
+    def mock(*args):
+        yield iter([b"ID3"+b"x"*50000]),0
+    monkeypatch.setattr(feeds,"source",mock)
+    pod.refresh("https://example.org",True)
+    uid=pod.listing(pod.shows()[0][0])[0][0]
+    dev={}
+    token=pod.command(dev,"pod audio "+uid)[1:]
+    cmd="pod part "+token+" "
+    assert pod.command({},cmd+"0").startswith("E")
+    for i in range(100):
+        part=pod.command(dev,cmd+"0")
+        if part!="WAIT":
+            break
+        time.sleep(.01)
+    assert part[:3]==b"MP3" and int.from_bytes(part[3:7],"big")==50003
+    assert part[7:]+pod.command(dev,cmd+"32768")[7:]==b"ID3"+b"x"*50000

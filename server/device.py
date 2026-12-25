@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import chatgpt, contacts, photos, remember, transit, weather
+from . import chatgpt, contacts, photos, podcasts, remember, transit, weather
 from .layout import confirm, pill
 import time
 
@@ -287,6 +287,8 @@ def operate(session,dev,command,config):
         if result.status_code==404:
             return "NOPLACE"
         return result.body.decode("utf8") if result.status_code==200 else "E\tWetter nicht verfügbar."
+    if command=="pod" or command.startswith("pod "):
+        return podcasts.command(dev,command)
     if command=="bus":
         return transit.board()
     if command=="bus 2":
@@ -429,7 +431,7 @@ def receive(packet, server=False):
             except Exception:
                 result="E\tNicht bestätigt. Liste neu laden und prüfen."
             nonce=b"RHA1"+packet[4:12]
-            return nonce+cipher.encrypt(nonce,result.encode("utf8"),AAD)
+            return nonce+cipher.encrypt(nonce,result if isinstance(result,bytes) else result.encode("utf8"),AAD)
     return None
 
 

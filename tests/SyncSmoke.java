@@ -224,6 +224,69 @@ public class SyncSmoke extends RetroHub {
         if(display.getCurrent()!=home) throw new Exception("chat home");
     }
 
+    static final class TestPlayer implements javax.microedition.media.Player {
+        long time;
+        int state=STARTED;
+        public long setMediaTime(long value) { return time=value; }
+        public long getMediaTime() { return time; }
+        public long getDuration() { return 5400000000L; }
+        public int getState() { return state; }
+        public void start() { state=STARTED; }
+        public void stop() { state=PREFETCHED; }
+        public void close() { state=CLOSED; }
+        public void prefetch() {}
+        public void realize() {}
+        public void deallocate() {}
+        public void setLoopCount(int count) {}
+        public String getContentType() { return "audio/mpeg"; }
+        public void addPlayerListener(javax.microedition.media.PlayerListener l) {}
+        public void removePlayerListener(javax.microedition.media.PlayerListener l) {}
+        public javax.microedition.media.Control[] getControls() { return null; }
+        public javax.microedition.media.Control getControl(String type) { return null; }
+    }
+
+    private void podcasts(DeviceLink link) throws Exception {
+        javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+        javax.microedition.lcdui.Form home=new javax.microedition.lcdui.Form("Menü");
+        String host="podtest"+System.currentTimeMillis();
+        Podcasts ui=new Podcasts(display,home,link,host);
+        field(ui,"gauge",new javax.microedition.lcdui.Gauge(null,false,100,0));
+        field(ui,"working",home);
+        PhotoSync wifi=new PhotoSync(display,home,link);
+        field(wifi,"askOwn",Boolean.FALSE);
+        field(wifi,"gateway","127.0.0.1:18771");
+        String sub=link.send("pod").substring(2,22);
+        String id=link.send("pod list "+sub).substring(2,22);
+        PodcastFiles files=(PodcastFiles)field(ui,"files",null);
+        PodcastFiles.Track t=new PodcastFiles.Track();
+        t.title="Offline"; t.show="Test"; t.date=""; t.id=id;
+        files.download(t,link,wifi,ui);
+        TestPlayer player=new TestPlayer();
+        player.time=813900000L;
+        field(ui,"track",t); field(ui,"player",player); field(ui,"playing",home);
+        ui.pause();
+        if(player.state==TestPlayer.STARTED) throw new Exception("pause");
+        ui.shutdown();
+        PodcastFiles restored=new PodcastFiles(host);
+        restored.load();
+        PodcastFiles.Track saved=restored.find(id);
+        if(!"Weiter bei 13:33".equals(saved.status()) || !saved.url.endsWith(".mp3")) throw new Exception("bookmark");
+        restored.flush(link);
+        if(!link.send("pod list "+sub).endsWith("\t813")) throw new Exception("progress");
+        Podcasts.seek(player,saved.seconds);
+        if(player.time!=813000000L) throw new Exception("resume");
+        Podcasts offline=new Podcasts(display,home,null,host);
+        offline.begin();
+        field(offline,"track",saved);
+        field(offline,"player",player);
+        offline.playerUpdate(player,javax.microedition.media.PlayerListener.END_OF_MEDIA,null);
+        Thread.sleep(180);
+        PodcastFiles checked=new PodcastFiles(host);
+        checked.load();
+        if(checked.find(id).seconds!=-1) throw new Exception("heard");
+        saved.url=""; restored.save(saved);
+    }
+
     private void photos(DeviceLink link) throws Exception {
         String[] good={"192.168.178.1","10.0.0.138","172.31.0.1"}, bad={"8.8.8.8","172.32.0.1","192.168.1","192.168.1.256","fritz.box",""};
         for(int i=0;i<good.length;i++) if(!PhotoSync.local(good[i])) throw new Exception(good[i]);
@@ -334,6 +397,7 @@ public class SyncSmoke extends RetroHub {
             contacts(link,host);
             chat(link,host);
             photos(link);
+            podcasts(link);
             if(!link.send("close").equals("OK")) throw new Exception("close");
             System.out.println("SYNC_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
