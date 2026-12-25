@@ -1,4 +1,4 @@
-# RetroHub 0.7.3
+# RetroHub 0.8.0
 
 Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen Server nutzen. Für den Server gilt [W995 mit dem Server verbinden](docs/Betrieb.md#w995-mit-dem-server-verbinden), auch unterwegs und ohne PC.
 
@@ -12,7 +12,7 @@ Kamerafotos im WLAN zu Google Fotos hochladen: [Fotos](docs/Fotos.md).
 
 ## Kalender, Google Tasks und Kontakte
 
-Unter [Konten und Dienste](http://127.0.0.1:18767/integrations) Kalender, Tasks und Kontakte einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Anschließend [W995 koppeln und synchronisieren](docs/Kopplung.md). Optional bleibt das W995 nach dem Neustart gekoppelt. Die automatische Freigabe erfordert Windows und einen vertrauenswürdigen PC.
+Unter [W995 & Konten](http://127.0.0.1:18767/integrations) Kalender, Tasks und Kontakte einzeln verbinden, pausieren oder trennen. Dafür einmalig einen [Google-Webclient einrichten](docs/Google.md). Anschließend [W995 koppeln und synchronisieren](docs/Kopplung.md). Optional bleibt das W995 nach dem Neustart gekoppelt. Die automatische Freigabe erfordert Windows und einen vertrauenswürdigen PC.
 
 ## Wetter im heimischen WLAN
 

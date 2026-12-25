@@ -11,24 +11,23 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from html import escape
-from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, urlencode
 from urllib.request import Request as Upstream, build_opener
 
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from planner.google import BERLIN
 from . import hvv, linestyle
+from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.7.3"
+VERSION = "0.8.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
-PAGE = Path(__file__).with_name("transit.html").read_text(encoding="utf8")
 HVV = '<p>Daten: <a href="https://www.hvv.de/">www.hvv.de</a></p>'
 MAX_STOPS, MAX_LINES, MAX_ROWS = 6, 40, 8
 RADIUS, NEAREST, REACH = (50, 1000), 20, 1100
@@ -379,7 +378,8 @@ def render(content=""):
         buttons = form("edit", '<button class="secondary">Linien ändern</button>', stop=stop["id"])
         if i:
             buttons += form("up", '<button class="secondary">Nach oben</button>', stop=stop["id"])
-        buttons += form("remove", '<button class="danger">Entfernen</button>', stop=stop["id"])
+        buttons += confirm("Entfernen", "Haltestelle und ausgewählte Linien entfernen?",
+                       form("remove", '<button class="danger">Jetzt entfernen</button>', stop=stop["id"]))
         blocks += f'<article><h2>{escape(stop["name"])}</h2>{HVV if "station" in stop else ""}<ul>{lines}</ul><div class="row">{buttons}</div></article>'
     find = form("search", '<label for="q">Haltestelle mit Ort</label><div class="row"><input id="q" type="text" name="q" '
                 'required minlength="3" maxlength="80" placeholder="z. B. Erfurt Anger"><button>Suchen</button></div>')
@@ -389,8 +389,14 @@ def render(content=""):
                 "Die Angabe wird bei jeder Abfrage an Transitous übertragen.</p>")
     around = form("radius", f'<label for="metres">Umkreis in Metern</label><div class="row"><input id="metres" type="number" name="metres" '
                   f'required min="{RADIUS[0]}" max="{RADIUS[1]}" value="{radius()}"><button class="secondary">Speichern</button></div>')
-    return HTMLResponse(PAGE.replace("@radius", around).replace("@stops", blocks or "<p>Noch keine Haltestelle eingerichtet.</p>")
-                        .replace("@find", find).replace("@content", content))
+    return page("/transit", "Abfahrten", "Diese Haltestellen stehen am gekoppelten W995 unter „Abfahrten“.",
+        (f"<main>{content}</main>" if content else "")+(blocks or "<p>Noch keine Haltestelle eingerichtet.</p>")
+        +f"<article><h2>Haltestelle hinzufügen</h2>{find}</article><article><h2>In der Nähe</h2>"
+        "<p>Am W995 findet „In der Nähe“ in den Optionen der Abfahrten per GPS alle Haltestellen um dich herum. Der Server speichert weder Standort noch gefundene Haltestellen.</p>"
+        f"{around}</article>",
+        "Gesucht wird bei den aktuellen Fahrten und am nächsten Werktag. Fehlt eine Linie, zum Beispiel ein Schulbus in den Ferien, später über „Linien ändern“ ergänzen. "
+        'Fahrplan- und Echtzeitdaten: <a href="https://transitous.org/sources/">Transitous und Quellen</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-Mitwirkende</a>. '
+        'Für Haltestellen mit hvv-Kennzeichnung: Hamburger Verkehrsverbund, <a href="https://www.hvv.de/">www.hvv.de</a>. Alle Angaben ohne Gewähr.')
 
 
 def handle(fields):

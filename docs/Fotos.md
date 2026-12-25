@@ -6,8 +6,8 @@ Das W995 schickt neue Kamerafotos über den eigenen Server zu Google Fotos, ins 
 
 1. Im vorhandenen Google-Projekt die [Photos Library API](https://console.cloud.google.com/apis/library/photoslibrary.googleapis.com) aktivieren.
 2. Unter [Datenzugriff](https://console.cloud.google.com/auth/scopes) den Bereich `https://www.googleapis.com/auth/photoslibrary.appendonly` eintragen. Er erlaubt nur das Hochladen.
-3. Im Dashboard unter Konten und Dienste „Google Fotos“ verbinden.
-4. Weiter unten bei „W995 · Gerätefreigabe“ die Fotos freigeben. Eine neue Kopplung ist nicht nötig.
+3. Im Dashboard unter W995 & Konten „Google Fotos“ verbinden.
+4. Oben auf derselben Seite bei „W995 · Gerätefreigabe“ die Fotos freigeben. Eine neue Kopplung ist nicht nötig.
 
 ## Benutzen
 

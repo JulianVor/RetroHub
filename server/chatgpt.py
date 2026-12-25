@@ -16,7 +16,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime
 from html import escape
-from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import requests
@@ -27,10 +26,12 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from planner.google import BERLIN
+
+from .layout import confirm, page, pill
 
 ISSUER = "https://auth.openai.com"
 ACCOUNTS = ISSUER+"/api/accounts/"
@@ -38,7 +39,6 @@ API = "https://api.openai.com/v1"
 CALLBACK = "http://127.0.0.1:1455/auth/callback"
 PLAN = "chatgpt.tokens.use.direct"
 SCOPE = "openid profile email offline_access resource.invoke "+PLAN
-PAGE = Path(__file__).with_name("chatgpt.html").read_text(encoding="utf8")
 QUESTION, ANSWER, SECONDS = 400, 20000, 180
 TURNS, KEEP, BYTES = 20, 6*3600, 4300
 LOST = {"invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired", "refresh_token_invalidated",
@@ -468,7 +468,7 @@ def render(content=""):
     else:
         options = "".join(f'<option value="{escape(m["slug"])}"{" selected" if m["slug"] == saved["model"] else ""}>{escape(m["name"])}</option>'
                           for m in saved["models"])
-        card = (f'<h2>Verbunden</h2><p><b>{escape(saved["email"])}</b><br>Nutzt deinen ChatGPT-Tarif · '
+        card = (f'<div class="top"><h2>Dein Tarif</h2>{pill("Verbunden", "good")}</div><p><b>{escape(saved["email"])}</b><br>Nutzt deinen ChatGPT-Tarif · '
                 '<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Nutzung verwalten ↗</a></p>')
         if options:
             card += form("model", f'<label for="m">Modell</label><div class="row"><select id="m" name="slug">{options}</select>'
@@ -476,9 +476,13 @@ def render(content=""):
             card += form("test", '<label for="q">Testfrage</label><div class="row"><input id="q" type="text" name="q" required '
                          f'maxlength="{QUESTION}" value="Antworte nur mit: Hallo W995!"><button>Fragen</button></div>'
                          "<small>Die Antwort kann eine Minute dauern.</small>")
-        card += ('<div class="row">'+form("models", '<button class="secondary">Modelle neu laden</button>')
-                 +form("leave", '<button class="danger">Abmelden</button>')+"</div>")
-    return HTMLResponse(PAGE.replace("@card", card).replace("@content", content))
+        card += ('<div class="row list">'+form("models", '<button class="secondary">Modelle neu laden</button>')
+                 +confirm("Abmelden", "ChatGPT am W995 geht danach erst nach neuer Anmeldung wieder.",
+                      form("leave", '<button class="danger">Jetzt abmelden</button>'))+"</div>")
+    return page("/chatgpt", "ChatGPT", "Am gekoppelten W995 fragen und die Antwort dort lesen.",
+        (f"<main>{content}</main>" if content else "")+f"<article>{card}</article>",
+        "Fragen und der laufende Chat gehen zur Beantwortung an OpenAI. Für aktuelle Themen sucht ChatGPT im Internet. RetroHub hält den Chat nur im Arbeitsspeicher: "
+        "Er verschwindet nach sechs Stunden ohne Nutzung, beim Neustart oder mit „Neuer Chat“. Antworten können falsch sein. Tarifnutzung über „Sign in with ChatGPT“ ist bei OpenAI eine Vorschau.")
 
 
 def act(action, fields):

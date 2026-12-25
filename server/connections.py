@@ -14,7 +14,7 @@ from urllib.parse import parse_qs
 
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import AuthorizedSession
 from google_auth_oauthlib.flow import Flow
@@ -22,16 +22,17 @@ from starlette.concurrency import run_in_threadpool
 
 from planner.google import CONTACTS, PHOTOS, Planner, SCOPES
 from . import contacts, device, photos, remember
+from .layout import page, pill
 
 LOCAL = "http://127.0.0.1:18767"
 CALLBACK = "/google/callback"
-PAGE = Path(__file__).with_name("connections.html").read_text(encoding="utf8")
 SERVICES = {"calendar": ("Kalender", SCOPES[:2]), "tasks": ("Tasks", SCOPES[2:]),
             "contacts": ("Kontakte", [CONTACTS]), "photos": ("Fotos", [PHOTOS])}
-CARDS = {"calendar": ("31", "Termine für sieben Tage lesen. Deine Kalender bleiben unverändert.", "Kalender öffnen"),
-         "tasks": ("✓", "Listen und offene Aufgaben ansehen. Abhaken erst nach Bestätigung. Google erteilt dafür Schreibzugriff auf Tasks.", "Listen öffnen"),
-         "contacts": ("@", "Kontakte lesen und auf Wunsch einzeln im Telefonbuch des W995 anlegen. Bei Google bleibt alles unverändert.", "Kontakte öffnen"),
-         "photos": ("▣", "Fotos vom W995 zu Google Fotos hochladen, ins Album „Sony Ericsson W995“. RetroHub kann deine Fotos bei Google weder sehen noch löschen.", "Stand ansehen")}
+BACK = ' <a href="/integrations">Abbrechen</a>'
+CARDS = {"calendar": ("Termine für sieben Tage lesen. Deine Kalender bleiben unverändert.", "Kalender öffnen"),
+         "tasks": ("Listen und offene Aufgaben ansehen. Abhaken erst nach Bestätigung. Google erteilt dafür Schreibzugriff auf Tasks.", "Listen öffnen"),
+         "contacts": ("Kontakte lesen und auf Wunsch einzeln im Telefonbuch des W995 anlegen. Bei Google bleibt alles unverändert.", "Kontakte öffnen"),
+         "photos": ("Fotos vom W995 zu Google Fotos hochladen, ins Album „Sony Ericsson W995“. RetroHub kann deine Fotos bei Google weder sehen noch löschen.", "Stand ansehen")}
 sessions = {}
 lock = RLock()
 
@@ -98,6 +99,20 @@ def holder(session):
     return shared
 
 
+def state(request):
+    """Phone and Google links for the start page, without starting a session."""
+    local=request.scope.get("retrohub_local",False)
+    with lock:
+        if local:
+            session=sessions.get(request.cookies.get("rh-preview",""),dict(local=True))
+            links=grants(session)
+        else:
+            session=phone()
+            links=session["links"]
+        dev=device.active(session)
+        return dev and dict(dev), dict(links)
+
+
 def begin(config, key, session):
     scopes = ["openid", "https://www.googleapis.com/auth/userinfo.email", *SERVICES[key][1]]
     flow = Flow.from_client_config({"web":config}, scopes, autogenerate_code_verifier=True)
@@ -152,11 +167,11 @@ def render(session, config, content=""):
     blocks = []
     for key, (kind, _) in SERVICES.items():
         link = links.get(key)
-        state = ("Aktiv" if link["active"] else "Pausiert") if link else "Nicht verbunden"
-        icon, description, opening = CARDS[key]
+        state = pill(*(("Aktiv","good") if link["active"] else ("Pausiert","warn")) if link else ("Nicht verbunden",))
+        description, opening = CARDS[key]
         account = ""
         if link:
-            account = f'<b>{escape(link["email"])}</b><p>Verknüpft am {link["linked"]}</p>'
+            account = f'<p><b>{escape(link["email"])}</b><small>Verknüpft am {link["linked"]}</small></p>'
             buttons = form(session,key,"toggle","Deaktivieren" if link["active"] else "Aktivieren",link["uid"],"secondary")
             buttons += form(session,key,"unlink","Trennen",link["uid"],"danger")
             if link["active"]:
@@ -165,8 +180,8 @@ def render(session, config, content=""):
             buttons = form(session,key,"connect","Mit Google verbinden")
         else:
             buttons = '<a href="#setup">Einrichtung anzeigen ↓</a>'
-        blocks.append(f'<article><div class="top"><i>{icon}</i><small>{state}</small></div>'
-                      f'<h2>Google {kind}</h2><p>{description}</p>{account}<section>{buttons}</section></article>')
+        blocks.append(f'<article><div class="top"><h2>Google {kind}</h2>{state}</div>'
+                      f'<p>{description}</p>{account}<div class="row end">{buttons}</div></article>')
     setup = ""
     if not config:
         target = LOCAL+CALLBACK if session["local"] else escape(os.getenv("RH_ORIGIN","https://deine-domain.example"))+CALLBACK
@@ -177,9 +192,11 @@ def render(session, config, content=""):
         <code>{target}</code><p>Speichere die heruntergeladene JSON-Datei {dest}. Lade diese Seite anschließend neu.</p>
         <a href="https://console.cloud.google.com/auth/clients">Google Cloud Console öffnen ↗</a></article>"""
     note = escape(session.pop("notice",""))
-    mode = "Lokaler Zugriff · Dauerhafte Freigabe über W995 koppeln" if session["local"] else "Private Serververbindungen"
-    html = PAGE.replace("@mode",mode).replace("@notice",note).replace("@setup",setup).replace("@cards","".join(blocks))
-    return HTMLResponse(html.replace("@phone",device.panel(holder(session))).replace("@content",content))
+    return page("/integrations","W995 &amp; Konten","Handy koppeln, Google-Dienste verbinden und für das Handy freigeben.",
+        f"<output>{note}</output><main>{content}</main>{device.panel(holder(session))}"
+        f'<h2>Google-Dienste</h2><div class="grid">{"".join(blocks)}</div>{setup}',
+        'Deaktivieren pausiert einen Dienst. Trennen löscht die Verbindung in RetroHub. Die Freigabe bei Google kannst du unter '
+        '<a href="https://myaccount.google.com/connections">Kontozugriff</a> widerrufen. Das kann alle Dienste betreffen.')
 
 
 def read_view(session, config, key, action, value, link):
@@ -191,7 +208,7 @@ def read_view(session, config, key, action, value, link):
             raise ValueError()
         if action=="forget":
             return ("<h2>Merkliste löschen?</h2><p>Bei Google bleibt alles erhalten. Beim nächsten Abgleich überträgt das W995 alle Fotos erneut.</p>"
-                    +button("forgotten","Merkliste löschen",value)+'<a href="/integrations">Abbrechen</a>')
+                    +button("forgotten","Merkliste löschen",value)+BACK)
         if action=="forgotten":
             photos.forget(link)
         count,last=photos.summary(link)
@@ -209,7 +226,7 @@ def read_view(session, config, key, action, value, link):
             except Exception as error:
                 return f"<p>{escape(contacts.trouble(error))}</p>"
             return f"<h2>{len(rows)} Kontakte</h2>"+"".join(
-                f'<div class="row"><b>{escape(p["name"])}</b><small>{escape(next((v[2] for v in p["lines"] if v[0] in "TE"),""))}</small></div>' for p in rows)
+                f'<div class="row list"><b>{escape(p["name"])}</b><small>{escape(next((v[2] for v in p["lines"] if v[0] in "TE"),""))}</small></div>' for p in rows)
         sources=api.sources(SERVICES[key][0])
         view=dict(uid=uid,api=api,sources=sources,choices={})
         session["view"]=view
@@ -217,7 +234,7 @@ def read_view(session, config, key, action, value, link):
         for source in sources:
             ref=secrets.token_hex(12)
             view["choices"][ref]=source
-            html+=button("load",escape(source.name),ref)
+            html+=form(session,key,"load",escape(source.name),ref,"place")
         return html if sources else "<p>Keine Einträge gefunden.</p>"
     view=session["view"]
     if view["uid"]!=uid:
@@ -227,7 +244,7 @@ def read_view(session, config, key, action, value, link):
         task=view["tasks"][value]
         view["confirm"]=value
         return (f'<h2>Aufgabe wirklich abhaken?</h2><p>{escape(view["source"].name)} · {escape(task.title)}</p>'
-                +button("complete","Bei Google abhaken",value)+'<a href="/integrations">Abbrechen</a>')
+                +button("complete","Bei Google abhaken",value)+BACK)
     if action=="complete":
         if view.pop("confirm",None)!=value:
             raise ValueError()
@@ -244,7 +261,7 @@ def read_view(session, config, key, action, value, link):
     if key=="calendar":
         html+="<p>Nächste sieben Tage · Berliner Zeit</p>"
     for item in entries:
-        html+=f'<div class="row"><small>{escape(item.when)}</small><b>{escape(item.title)}</b>'
+        html+=f'<div class="row list"><small>{escape(item.when)}</small><b>{escape(item.title)}</b>'
         if item.task_id and item.etag:
             ref=secrets.token_hex(12)
             view["tasks"][ref]=item
@@ -277,7 +294,7 @@ def handle(session, path, params, fields):
     if action in ("toggle","unlink","remove") and value==link["uid"]:
         if action=="unlink":
             return render(session,config,"<h2>Verbindung lokal löschen?</h2><p>Google-Daten bleiben erhalten.</p>"
-                          +form(session,key,"remove","Verbindung löschen",value,"danger")+'<a href="/integrations">Abbrechen</a>')
+                          +form(session,key,"remove","Verbindung löschen",value,"danger")+BACK)
         if session["local"]:
             remember.revoke(session)
         else:

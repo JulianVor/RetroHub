@@ -8,14 +8,13 @@ from urllib.parse import parse_qs
 from . import weather
 from contextlib import closing
 from datetime import datetime, timezone
-from pathlib import Path
 from threading import Lock
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, Response, RedirectResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response, RedirectResponse
 
 app = FastAPI(openapi_url=None)
-PAGE = Path(__file__).with_name("index.html").read_text(encoding="utf8")
 lock = Lock()
 window = count = 0
 phone_window = phone_count = 0
@@ -110,7 +109,7 @@ from .device import BULK, exchange, receive
 app.include_router(routes(authorized))
 from . import transit
 app.include_router(transit.routes(authorized))
-from . import chatgpt
+from . import chatgpt, overview
 app.include_router(chatgpt.routes(authorized))
 
 
@@ -153,13 +152,9 @@ async def dashboard(request: Request):
             weather.select(code, int(index))
             return RedirectResponse("/", status_code=303)
         else:
-            choices = f'<form method="post"><h3>Ort für {code} auswählen</h3>' + (
+            choices = f'<form method="post"><h2>Ort für {code} auswählen</h2>' + (
                 f'<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="code" value="{code}">')
             for i, (name, state, lat, lon) in enumerate(options):
                 choices += f'<button class="place" name="place" value="{i}">{escape(name)} · {escape(state)} <b>Übernehmen →</b></button>'
             choices += "</form>"
-    row = weather.current()
-    location = escape(row["code"]+" "+row["name"]) if row else "Noch kein Ort gewählt"
-    hits, total, last = stats()
-    page = PAGE.replace("@hits", str(hits)).replace("@total", str(total)).replace("@last", last)
-    return HTMLResponse(page.replace("@csrf", csrf).replace("@code", code).replace("@location", location).replace("@choices", choices))
+    return await run_in_threadpool(overview.render, request, csrf, stats(), choices, code)

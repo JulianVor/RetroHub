@@ -1,3 +1,11 @@
+# 0.8.0 · Neues Dashboard
+
+- Startseite als Übersicht: aktuelles Wetter mit fünf Tagen, W995, Abfahrten, ChatGPT und Google auf einen Blick, mit Hinweis auf fehlende Freigaben
+- Gleiches Menü auf allen Seiten, W995-Freigabe steht jetzt oben
+- Dunkle Darstellung nach Einstellung des Geräts, bessere Bedienung am Smartphone
+- Rückfrage vor dem Entfernen einer Haltestelle, dem Aufheben der Kopplung und dem Abmelden
+- Nur der Server ändert sich, die App 0.7.2 bleibt
+
 # 0.7.3 · Google-Fehler bei Fotos
 
 - Lehnt Google ein Foto ab, stehen der genaue Grund am W995 und im Protokoll des Servers

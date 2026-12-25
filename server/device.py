@@ -8,8 +8,8 @@ from datetime import datetime
 from planner.google import BERLIN
 import segno
 from . import chatgpt, contacts, photos, remember, transit, weather
+from .layout import confirm, pill
 import time
-from html import escape
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
@@ -97,21 +97,20 @@ def drop(session, service):
 
 
 def panel(session):
-    def button(action,label,more=""):
+    def button(action,label,more="",look=""):
         return (f'<form method="post" action="/integrations"><input type="hidden" name="csrf" value="{session["csrf"]}">'
-                f'<input type="hidden" name="service" value="device">{more}<button name="action" value="{action}">{label}</button></form>')
+                f'<input type="hidden" name="service" value="device">{more}<button class="{look}" name="action" value="{action}">{label}</button></form>')
     dev=active(session)
-    html='<article><h2>W995 · Gerätefreigabe</h2>'
+    state=pill("Nicht gekoppelt","warn") if not dev else pill("Verbunden","good") if dev["verified"] else pill("Kopplung läuft","warn")
+    html=f'<article><div class="top"><h2>W995 · Gerätefreigabe</h2>{state}</div>'
     if not dev:
         html+='<p>Die Kopplung gibt dem Handy wahlweise dauerhaft oder für 30 Minuten Zugriff auf Wetter, Abfahrten, ein verbundenes ChatGPT und die jetzt aktiven Google-Dienste, einschließlich Abhaken bei Tasks. Google-Dienste lassen sich auch später freigeben.</p>'
         html+=button("pair","W995 koppeln")
     else:
-        names=", ".join(LABELS[k][0] for k in dev["allowed"])
-        html+="<p>Freigabe für "+escape(names or "Wetter und Abfahrten ohne Google")+"</p>"
         if dev.get("remembered"):
-            html+='<p>Verbunden · automatisch nach Neustart. Bei Verlust sofort widerrufen.</p>'
+            html+='<p>Die Verbindung bleibt auch nach einem Neustart bestehen. Wetter, Abfahrten und ein verbundenes ChatGPT sind immer dabei.</p>'
         elif dev["verified"]:
-            html+=f'<p>Verbunden · noch {(int(dev["expires"]-time.monotonic())+59)//60} Minuten</p>'
+            html+=f'<p>Noch {(int(dev["expires"]-time.monotonic())+59)//60} Minuten. Wetter, Abfahrten und ein verbundenes ChatGPT sind immer dabei.</p>'
         else:
             digits=" ".join("%05d"%n for n in struct.unpack(">8H",dev["key"]))
             if not dev.get("proof"):
@@ -120,23 +119,26 @@ def panel(session):
                 html+='<details><summary>40 Ziffern manuell eingeben</summary><code>'+digits+'</code></details>'
             guard=("Windows schützt Schlüssel und Google-Zugänge. Dieser Browser bleibt angemeldet." if session["local"]
                    else "Der Server speichert den Schlüssel verschlüsselt.")
-            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label><input type="checkbox" name="remember" value="yes"> Dauerhaft verbinden (ab 0.2.4). Jeder mit entsperrtem Handy kann auf die freigegebenen Dienste zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel. '+guard+'</label>')
+            html+=button("verify","Freigeben",'<label>Prüfzahl vom Handy<input type="text" name="proof" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><label class="line"><input type="checkbox" name="remember" value="yes"><span><b>Dauerhaft verbinden</b><small>Jeder mit entsperrtem Handy kann auf die freigegebenen Dienste zugreifen und Aufgaben abhaken. Das Handy speichert den Schlüssel. '+guard+'</small></span></label>')
         if dev["verified"]:
             if "grant_id" not in dev:
                 dev["grant_id"] = secrets.token_hex(16)
             for key, (label, access) in LABELS.items():
-                if key in dev["allowed"]:
-                    continue
                 link = session.get("links", {}).get(key)
-                if not link or not link["active"]:
-                    html += f"<p>Google {label} oben verbinden und anschließend hier freigeben.</p>"
-                    continue
-                html += f'<p>{escape(link["email"])} · {access}</p>'
-                html += button("grant", label+" für W995 freigeben",
-                    f'<input type="hidden" name="target" value="{key}">'
-                    f'<input type="hidden" name="uid" value="{link["uid"]}">'
-                    f'<input type="hidden" name="device_id" value="{dev["grant_id"]}">')
-        html+=button("revoke","Sitzung widerrufen")
+                if key in dev["allowed"]:
+                    end = pill("Freigegeben", "good")
+                elif not link or not link["active"]:
+                    end = pill("Pausiert" if link else "Unten verbinden")
+                else:
+                    end = button("grant", label+" für W995 freigeben",
+                        f'<input type="hidden" name="target" value="{key}">'
+                        f'<input type="hidden" name="uid" value="{link["uid"]}">'
+                        f'<input type="hidden" name="device_id" value="{dev["grant_id"]}">')
+                html += f'<div class="row list"><b>{label}<small>{access}</small></b>{end}</div>'
+            html += '<div class="list">'+confirm("Kopplung aufheben", "Das Handy verliert sofort jeden Zugriff und muss neu gekoppelt werden.",
+                                            button("revoke", "Jetzt aufheben", look="danger"))+"</div>"
+        else:
+            html+='<p></p>'+button("revoke","Abbrechen",look="secondary")
     return html+"</article>"
 
 

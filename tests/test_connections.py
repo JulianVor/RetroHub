@@ -86,7 +86,7 @@ def test_lifecycle(ui,monkeypatch):
     r=send(ui,"open","abc")
     assert "Liste &lt;B&gt;" in r.text
     def ref(r,action):
-        return re.search('name="value" value="([^"]+)"><button class="" name="action" value="'+action+'"',r.text)[1]
+        return re.search('name="value" value="([^"]+)"><button class="[^"]*" name="action" value="'+action+'"',r.text)[1]
     r=send(ui,"load",ref(r,"load"))
     task=ref(r,"confirm")
     r=send(ui,"confirm",task)
