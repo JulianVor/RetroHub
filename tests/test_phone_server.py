@@ -150,9 +150,9 @@ def test_public_boundary(ui):
     assert TestClient(s.app).get("/v1/weather").status_code == 403
     assert TestClient(s.app).get("/v1/sync").status_code == 405
     assert post(b"x"*28).status_code == 413
-    assert post(b"x"*129).status_code == 413
+    assert post(b"x"*(d.BULK+1)).status_code == 413
     assert post(b"x"*40, **{"content-type": "text/plain"}).status_code == 415
     assert post(b"RHQ1"+b"x"*40).status_code == 403
     # More than two full windows, so a change of the 10 second window does not matter.
-    assert 429 in [post(b"x"*40).status_code for _ in range(125)]
+    assert 429 in [post(b"x"*40).status_code for _ in range(245)]
     assert ui.get("/integrations").status_code == 200

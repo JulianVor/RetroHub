@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import chatgpt, contacts, remember, transit, weather
+from . import chatgpt, contacts, photos, remember, transit, weather
 import time
 from html import escape
 
@@ -21,9 +21,10 @@ from starlette.concurrency import run_in_threadpool
 from planner.google import Planner
 
 LABELS = {"calendar": ("Kalender", "Termine lesen"), "tasks": ("Tasks", "Aufgaben lesen und abhaken"),
-          "contacts": ("Kontakte", "Kontakte lesen")}
+          "contacts": ("Kontakte", "Kontakte lesen"), "photos": ("Fotos", "Fotos hochladen")}
 AAD = b"RetroHub W995 /v1/sync 1"
 PAGE = 6
+BULK = photos.CHUNK+64  # Photo parts. Everything else fits into 128 bytes.
 
 
 def active(session):
@@ -91,6 +92,8 @@ def drop(session, service):
     dev.get("previews", {}).pop(service, None)
     if service=="contacts":
         dev.pop("people", None)
+    if service=="photos":
+        dev.pop("photo", None)
 
 
 def panel(session):
@@ -303,6 +306,8 @@ def operate(session,dev,command,config):
         return locked(session,dev,"contacts") or contacts.command(dev,command,link["uid"],lambda:api_for(config,link))
     if re.fullmatch(r"chat( new| [0-9]{1,3})?|ask [0-9]{1,3}|say [0-9]{1,3} [^\n]+",command):
         return chatgpt.command(dev,command)
+    if command in ("photos","photo"):
+        return locked(session,dev,"photos") or photos.command(dev,command,session["links"]["photos"])
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]
@@ -389,9 +394,16 @@ def operate(session,dev,command,config):
     raise ValueError()
 
 
+def bulk(session,dev,raw,config):
+    if not dev["verified"]:
+        return "E\tAm PC freigeben."
+    link=session.get("links",{}).get("photos")
+    return locked(session,dev,"photos") or photos.packet(dev,raw,link,lambda:api_for(config,link).session)
+
+
 def receive(packet, server=False):
     from .connections import sessions, lock, settings, phone
-    if not 29<=len(packet)<=128 or packet[:4]!=b"RHQ1":
+    if not 29<=len(packet)<={b"RHQ1":128,b"RHP1":BULK}.get(packet[:4],0):
         return None
     counter=int.from_bytes(packet[4:12],"big")
     with lock:
@@ -410,7 +422,8 @@ def receive(packet, server=False):
             try:
                 if dev.get("remembered"):
                     remember.save(session,dev)
-                result=operate(session,dev,raw.decode("utf8"),settings(not server))
+                result=(bulk(session,dev,raw,settings(not server)) if packet[:4]==b"RHP1"
+                        else operate(session,dev,raw.decode("utf8"),settings(not server)))
             except Exception:
                 result="E\tNicht bestätigt. Liste neu laden und prüfen."
             nonce=b"RHA1"+packet[4:12]
@@ -422,12 +435,12 @@ async def exchange(request, handler):
     """Shared HTTP contract of POST /v1/sync. The packet itself is the authentication."""
     h=request.headers
     n=h.get("content-length","")
-    if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,3}",n) or not 29<=int(n)<=128:
+    if "transfer-encoding" in h or not re.fullmatch("[0-9]{1,5}",n) or not 29<=int(n)<=BULK:
         return Response(status_code=413)
     if h.get("content-type")!="application/octet-stream":
         return Response(status_code=415)
     try:
-        packet=await asyncio.wait_for(request.body(),10)
+        packet=await asyncio.wait_for(request.body(),10 if int(n)<=128 else 30)
     except TimeoutError:
         return Response(status_code=408)
     result=await run_in_threadpool(handler,packet)

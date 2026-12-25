@@ -31,5 +31,5 @@ def test_limits(client, monkeypatch):
     assert client.get("/").status_code == 429
     assert client.get("/v1/ping").status_code == 200
     monkeypatch.setattr(s, "phone_window", int(s.time.monotonic()/10))
-    monkeypatch.setattr(s, "phone_count", 60)
+    monkeypatch.setattr(s, "phone_count", 120)
     assert client.get("/v1/ping").status_code == 429

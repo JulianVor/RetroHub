@@ -20,17 +20,18 @@ from google.auth.transport.requests import AuthorizedSession
 from google_auth_oauthlib.flow import Flow
 from starlette.concurrency import run_in_threadpool
 
-from planner.google import CONTACTS, Planner, SCOPES
-from . import contacts, device, remember
+from planner.google import CONTACTS, PHOTOS, Planner, SCOPES
+from . import contacts, device, photos, remember
 
 LOCAL = "http://127.0.0.1:18767"
 CALLBACK = "/google/callback"
 PAGE = Path(__file__).with_name("connections.html").read_text(encoding="utf8")
 SERVICES = {"calendar": ("Kalender", SCOPES[:2]), "tasks": ("Tasks", SCOPES[2:]),
-            "contacts": ("Kontakte", [CONTACTS])}
+            "contacts": ("Kontakte", [CONTACTS]), "photos": ("Fotos", [PHOTOS])}
 CARDS = {"calendar": ("31", "Termine für sieben Tage lesen. Deine Kalender bleiben unverändert.", "Kalender öffnen"),
          "tasks": ("✓", "Listen und offene Aufgaben ansehen. Abhaken erst nach Bestätigung. Google erteilt dafür Schreibzugriff auf Tasks.", "Listen öffnen"),
-         "contacts": ("@", "Kontakte lesen und auf Wunsch einzeln im Telefonbuch des W995 anlegen. Bei Google bleibt alles unverändert.", "Kontakte öffnen")}
+         "contacts": ("@", "Kontakte lesen und auf Wunsch einzeln im Telefonbuch des W995 anlegen. Bei Google bleibt alles unverändert.", "Kontakte öffnen"),
+         "photos": ("▣", "Fotos vom W995 zu Google Fotos hochladen, ins Album „Sony Ericsson W995“. RetroHub kann deine Fotos bei Google weder sehen noch löschen.", "Stand ansehen")}
 sessions = {}
 lock = RLock()
 
@@ -171,7 +172,7 @@ def render(session, config, content=""):
         target = LOCAL+CALLBACK if session["local"] else escape(os.getenv("RH_ORIGIN","https://deine-domain.example"))+CALLBACK
         dest = "im Benutzerordner unter .retrohub/google.json" if session["local"] else "als Docker-Secret google_client"
         setup = f"""<article id="setup"><h2>Google einmalig einrichten</h2>
-        <p>Aktiviere Calendar API, Tasks API und People API für die gewünschten Dienste im eigenen Google-Projekt. Hinterlege dein Konto als Testnutzer.
+        <p>Aktiviere Calendar API, Tasks API, People API und Photos Library API für die gewünschten Dienste im eigenen Google-Projekt. Hinterlege dein Konto als Testnutzer.
         Erstelle einen OAuth-Client vom Typ <b>Webanwendung</b> mit dieser Weiterleitungsadresse.</p>
         <code>{target}</code><p>Speichere die heruntergeladene JSON-Datei {dest}. Lade diese Seite anschließend neu.</p>
         <a href="https://console.cloud.google.com/auth/clients">Google Cloud Console öffnen ↗</a></article>"""
@@ -185,6 +186,17 @@ def read_view(session, config, key, action, value, link):
     uid = link["uid"]
     def button(action,label,value):
         return form(session,key,action,label,value)
+    if key=="photos":
+        if uid!=value or action not in ("open","forget","forgotten"):
+            raise ValueError()
+        if action=="forget":
+            return ("<h2>Merkliste löschen?</h2><p>Bei Google bleibt alles erhalten. Beim nächsten Abgleich überträgt das W995 alle Fotos erneut.</p>"
+                    +button("forgotten","Merkliste löschen",value)+'<a href="/integrations">Abbrechen</a>')
+        if action=="forgotten":
+            photos.forget(link)
+        count,last=photos.summary(link)
+        return (f"<h2>{count} Fotos hochgeladen</h2>"+(f"<p>Zuletzt am {last}</p>" if last else "<p>Am W995 „Fotos“ öffnen, um den Abgleich zu starten.</p>")
+                +(button("forget","Merkliste löschen …",value) if count else ""))
     if action=="open":
         if uid!=value:
             raise ValueError()

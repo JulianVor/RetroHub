@@ -1,0 +1,40 @@
+package org.microemu.cldc.file;
+
+import java.io.*;
+import java.util.*;
+import javax.microedition.io.file.FileConnection;
+
+/** Fake phone files below build/card. Streams end with their connection, the strict reading of the specification. */
+public class Connection implements org.microemu.microedition.io.ConnectionImplementation {
+    public javax.microedition.io.Connection openConnection(String name,int mode,boolean timeouts) throws IOException {
+        if(System.getProperty("test.denied")!=null) throw new SecurityException();
+        if(!name.startsWith("file:///") || mode!=1) throw new IOException(name);
+        final File file=new File("build/card/"+name.substring(8).replace(":",""));
+        return new FileConnection() {
+            private boolean closed;
+            public Enumeration list() throws IOException {
+                Vector out=new Vector();
+                String[] names=file.list();
+                Arrays.sort(names);
+                for(String n:names) out.add(new File(file,n).isDirectory()?n+"/":n);
+                return out.elements();
+            }
+            public boolean exists() { return file.exists(); }
+            public boolean isDirectory() { return file.isDirectory(); }
+            public long fileSize() { return file.length(); }
+            public long lastModified() { return file.lastModified(); }
+            public void close() { closed=true; }
+            public InputStream openInputStream() throws IOException {
+                return new FileInputStream(file) {
+                    public int read(byte[] b,int off,int len) throws IOException {
+                        if(closed) throw new IOException("closed");
+                        return super.read(b,off,Math.min(len,7000));
+                    }
+                };
+            }
+            public DataInputStream openDataInputStream() throws IOException { return new DataInputStream(openInputStream()); }
+            public OutputStream openOutputStream() throws IOException { throw new IOException(); }
+            public DataOutputStream openDataOutputStream() throws IOException { throw new IOException(); }
+        };
+    }
+}

@@ -17,7 +17,7 @@ public class SyncSmoke extends RetroHub {
     }
 
     private static Object field(Object o,String name,Object value) throws Exception {
-        java.lang.reflect.Field f=PhonePlanner.class.getDeclaredField(name);
+        java.lang.reflect.Field f=o.getClass().getDeclaredField(name);
         f.setAccessible(true);
         if(value!=null) f.set(o,value);
         return f.get(o);
@@ -84,7 +84,7 @@ public class SyncSmoke extends RetroHub {
     private static String text(javax.microedition.lcdui.Displayable d) {
         javax.microedition.lcdui.Form f=(javax.microedition.lcdui.Form)d;
         String all="";
-        for(int i=0;i<f.size();i++) all+=((javax.microedition.lcdui.StringItem)f.get(i)).getText()+"|";
+        for(int i=0;i<f.size();i++) if(f.get(i) instanceof javax.microedition.lcdui.StringItem) all+=((javax.microedition.lcdui.StringItem)f.get(i)).getText()+"|";
         return all;
     }
 
@@ -106,7 +106,7 @@ public class SyncSmoke extends RetroHub {
             if(display.getCurrent() instanceof javax.microedition.lcdui.Form && text(display.getCurrent()).startsWith(start)) return text(display.getCurrent());
             Thread.sleep(20);
         }
-        throw new Exception("expected "+start);
+        throw new Exception("expected "+start+" got "+display.getCurrent()+(display.getCurrent() instanceof javax.microedition.lcdui.Form?text(display.getCurrent()):""));
     }
 
     /** Scroll, jump by letter, details, save from details and from the list. */
@@ -224,6 +224,43 @@ public class SyncSmoke extends RetroHub {
         if(display.getCurrent()!=home) throw new Exception("chat home");
     }
 
+    private void photos(DeviceLink link) throws Exception {
+        String[] good={"192.168.178.1","10.0.0.138","172.31.0.1"}, bad={"8.8.8.8","172.32.0.1","192.168.1","192.168.1.256","fritz.box",""};
+        for(int i=0;i<good.length;i++) if(!PhotoSync.local(good[i])) throw new Exception(good[i]);
+        for(int i=0;i<bad.length;i++) if(PhotoSync.local(bad[i])) throw new Exception(bad[i]);
+        javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+        javax.microedition.lcdui.Displayable home=new javax.microedition.lcdui.Form("Menü");
+        System.setProperty("microedition.io.file.FileConnection.version","1.0");
+        System.setProperty("fileconn.dir.photos","file:///c:/pictures/");
+        PhotoSync p=new PhotoSync(display,home,link);
+        javax.microedition.lcdui.Command start=(javax.microedition.lcdui.Command)field(p,"start",null);
+        field(p,"gateway","127.0.0.1:18772");
+        p.begin();
+        wait("Kein WLAN erkannt");
+        field(p,"gateway","127.0.0.1:18771");
+        System.setProperty("test.denied","1");
+        p.begin();
+        wait("Zugriff auf die Fotos wurde nicht");
+        System.clearProperty("test.denied");
+        p.begin();
+        wait("3 neue Fotos von 4, zusammen 0,2 MB");
+        p.commandAction(start,display.getCurrent());
+        wait("Fertig. 2 Fotos hochgeladen. 1 übersprungen");
+        p.begin();
+        wait("Alles aktuell. 4 Fotos");
+        // The network disappears between check and upload.
+        new java.io.File("build/card/e/DCIM/101MSDCF/NEU.JPG").delete();
+        java.nio.file.Files.write(java.nio.file.Paths.get("build/card/e/DCIM/101MSDCF/NEU.JPG"),new byte[]{-1,-40,3,4,5});
+        p.begin();
+        wait("1 neues Foto von 5");
+        field(p,"wifi","127.0.0.1:18772");
+        p.commandAction(start,display.getCurrent());
+        wait("WLAN verloren");
+        p.commandAction((javax.microedition.lcdui.Command)field(p,"back",null),display.getCurrent());
+        Thread.sleep(80);
+        if(display.getCurrent()!=home) throw new Exception("photos home");
+    }
+
     public void startApp() {
         super.startApp();
         // Off the event thread, because the screens change through it.
@@ -268,6 +305,7 @@ public class SyncSmoke extends RetroHub {
             near(link,host);
             contacts(link,host);
             chat(link,host);
+            photos(link);
             if(!link.send("close").equals("OK")) throw new Exception("close");
             System.out.println("SYNC_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }

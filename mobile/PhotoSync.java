@@ -1,0 +1,303 @@
+import java.io.*;
+import java.util.Vector;
+import javax.microedition.io.*;
+import javax.microedition.lcdui.*;
+import javax.microedition.rms.RecordStore;
+
+/** Sends new camera photos to the server. Started by hand, and only while the router at home answers. */
+final class PhotoSync implements Runnable,CommandListener {
+    static final int CHUNK=49152, BATCH=400;
+    private static final String[] USUAL={"192.168.178.1","192.168.2.1","192.168.0.1","192.168.1.1"};
+    private final Display display;
+    private final Displayable home;
+    private final DeviceLink link;
+    private final Command back=new Command("Zurück",Command.BACK,1);
+    private final Command start=new Command("Hochladen",Command.OK,1);
+    private final Command again=new Command("Neu prüfen",Command.SCREEN,2);
+    private final Command router=new Command("Router-Adresse",Command.SCREEN,3);
+    private final Command keep=new Command("Speichern",Command.OK,1);
+    private StringItem state;
+    private Form form;
+    private Gauge bar;
+    private TextBox edit;
+    private volatile boolean stop;
+    private boolean ready;
+    private String gateway="";
+    private String wifi;
+    private Camera camera;
+    private Vector fresh;
+
+    PhotoSync(Display display,Displayable home,DeviceLink link) {
+        this.display=display;
+        this.home=home;
+        this.link=link;
+        try { gateway=saved(null); } catch(Exception ignored) {}
+    }
+
+    boolean stopped() { return stop; }
+
+    void begin() {
+        stop=false;
+        ready=false;
+        screen("Suche dein WLAN …",false);
+        new Thread(this).start();
+    }
+
+    private void screen(String text,boolean gauge) {
+        form=new Form("Fotos");
+        state=new StringItem(null,text);
+        form.append(state);
+        bar=null;
+        if(gauge) form.append(bar=new Gauge(null,false,100,0));
+        form.addCommand(back);
+        form.setCommandListener(this);
+        display.setCurrent(form);
+    }
+
+    /** Percent, or -1 without a bar. */
+    void progress(final String text,final int percent) {
+        display.callSerially(new Runnable() {
+            public void run() {
+                if(stop) return;
+                state.setText(text);
+                if(bar!=null && percent>=0) bar.setValue(percent);
+            }
+        });
+    }
+
+    private void finish(final String text,final boolean offer) {
+        display.callSerially(new Runnable() {
+            public void run() {
+                if(stop) return;
+                screen(text,false);
+                ready=offer;
+                form.addCommand(offer?start:again);
+                form.addCommand(router);
+            }
+        });
+    }
+
+    public void commandAction(Command c,Displayable d) {
+        if(d==edit) {
+            if(c==keep) {
+                String value=edit.getString().trim();
+                if(value.length()>0 && !local(value)) { edit.setTitle("Beginnt mit 192.168, 10 oder 172"); return; }
+                gateway=value;
+                try { saved(value); } catch(Exception ignored) {}
+                begin();
+            } else display.setCurrent(form);
+            return;
+        }
+        if(c==back) { stop=true; display.setCurrent(home); }
+        else if(c==again) begin();
+        else if(c==router) {
+            edit=new TextBox("Router-Adresse",gateway,15,TextField.ANY);
+            edit.addCommand(keep);
+            edit.addCommand(back);
+            edit.setCommandListener(this);
+            display.setCurrent(edit);
+        } else if(c==start && ready) {
+            screen("Starte …",true);
+            new Thread(this).start();
+        }
+    }
+
+    private static String saved(String value) throws Exception {
+        RecordStore db=RecordStore.openRecordStore("rh-router",true);
+        try {
+            if(value!=null) {
+                byte[] b=value.getBytes("UTF-8");
+                if(db.getNumRecords()==0) db.addRecord(b,0,b.length);
+                else db.setRecord(1,b,0,b.length);
+                return value;
+            }
+            byte[] b=db.getNumRecords()>0?db.getRecord(1):null;
+            return b==null?"":new String(b,"UTF-8");
+        } finally { db.closeRecordStore(); }
+    }
+
+    /** Private IPv4 addresses cannot be reached through the mobile network. */
+    static boolean local(String address) {
+        String[] part=PhonePlanner.split(address,'.');
+        if(part.length!=4) return false;
+        int[] n=new int[4];
+        try {
+            for(int i=0;i<4;i++) {
+                n[i]=Integer.parseInt(part[i]);
+                if(n[i]<0 || n[i]>255 || part[i].length()>3) return false;
+            }
+        } catch(NumberFormatException bad) { return false; }
+        return n[0]==10 || n[0]==192 && n[1]==168 || n[0]==172 && n[1]>=16 && n[1]<32;
+    }
+
+    /** Any normal page of the router proves the home network. A proxy of the operator would answer with 5xx. */
+    static boolean answers(String address) {
+        HttpConnection c=null;
+        try {
+            c=(HttpConnection)Connector.open("http://"+address+"/",Connector.READ,true);
+            int code=c.getResponseCode();
+            return code>=200 && code<404;
+        } catch(Exception no) { return false; }
+        finally { if(c!=null) try { c.close(); } catch(IOException ignored) {} }
+    }
+
+    /** Asks all candidates at once, because a missing address may take long to fail. */
+    private boolean wifi(final String[] candidates) {
+        final String[] found={null};
+        final int[] open={candidates.length};
+        for(int i=0;i<candidates.length;i++) {
+            final String address=candidates[i];
+            new Thread(new Runnable() {
+                public void run() {
+                    boolean yes=answers(address);
+                    synchronized(found) {
+                        if(yes && found[0]==null) found[0]=address;
+                        open[0]--;
+                        found.notifyAll();
+                    }
+                }
+            }).start();
+        }
+        long end=System.currentTimeMillis()+12000;
+        synchronized(found) {
+            while(found[0]==null && open[0]>0 && !stop) {
+                long left=end-System.currentTimeMillis();
+                if(left<=0) break;
+                try { found.wait(Math.min(left,500)); } catch(InterruptedException ex) { break; }
+            }
+            if(found[0]!=null) wifi=found[0];
+            return found[0]!=null;
+        }
+    }
+
+    private boolean still() { return wifi(new String[]{wifi}); }
+
+    public void run() {
+        try {
+            if(ready) { ready=false; upload(); }
+            else check();
+        } catch(SecurityException ex) {
+            finish("Zugriff auf die Fotos wurde nicht erlaubt. In den Berechtigungen der App das Lesen von Benutzerdaten erlauben.",false);
+        } catch(OutOfMemoryError ex) { finish("Zu wenig Speicher. App neu starten.",false); }
+        catch(Problem ex) { finish(ex.getMessage(),false); }
+        catch(Throwable ex) { finish("Abgebrochen ("+ex.getClass().getName()+"). Schon übertragene Fotos bleiben gespeichert.",false); }
+    }
+
+    private static final class Problem extends Exception {
+        Problem(String text) { super(text); }
+    }
+
+    private void check() throws Exception {
+        if(!wifi(gateway.length()>0?new String[]{gateway}:USUAL)) {
+            if(!stop) throw new Problem("Kein WLAN erkannt. Fotos gehen nur über dein WLAN, damit kein Datenvolumen verbraucht wird.\n\n"
+                +(gateway.length()>0?"Der Router "+gateway+" antwortet nicht.":"Keine der üblichen Router-Adressen antwortet.")
+                +" Bist du verbunden, trage unter Router-Adresse die Adresse deines Routers ein.");
+            return;
+        }
+        String hello=ask(new byte[0],"photos");
+        if(System.getProperty("microedition.io.file.FileConnection.version")==null) throw new Problem("Dieses Gerät gibt Apps keine Dateien frei.");
+        progress("Suche Fotos …",-1);
+        camera=new Camera(this);
+        camera.find();
+        int all=camera.lines.size();
+        if(all==0) throw new Problem("Keine Kamerafotos gefunden."+(camera.places.length()==0?" Kein Ordner DCIM vorhanden.":" Durchsucht:"+camera.places));
+        fresh=new Vector();
+        long bytes=0;
+        for(int from=0;from<all && !stop;from+=BATCH) {
+            progress("Vergleiche mit Google …",-1);
+            StringBuffer list=new StringBuffer("L");
+            int to=Math.min(all,from+BATCH);
+            for(int i=from;i<to;i++) { if(i>from) list.append('\n'); list.append(camera.lines.elementAt(i)); }
+            String known=ask(list.toString().getBytes("UTF-8"),null);
+            if(!known.startsWith("L\t") || known.length()!=2+to-from) throw new Problem("Server aktualisieren.");
+            for(int i=from;i<to;i++) if(known.charAt(2+i-from)=='0') {
+                fresh.addElement(new Integer(i));
+                bytes+=size(i);
+            }
+        }
+        if(fresh.size()==0) finish("Alles aktuell. "+all+" Fotos sind schon hochgeladen.",false);
+        else finish(fresh.size()+(fresh.size()==1?" neues Foto":" neue Fotos")+" von "+all+", zusammen "+amount(bytes)
+            +".\n\nBeim Hochladen die App geöffnet lassen. Zurück bricht ab, der Rest folgt beim nächsten Mal.",true);
+    }
+
+    private static String amount(long bytes) {
+        long tenth=bytes*10/1048576;
+        return tenth/10+","+tenth%10+" MB";
+    }
+
+    private long size(int i) {
+        return Long.parseLong(PhonePlanner.split((String)camera.lines.elementAt(i),'\t')[1]);
+    }
+
+    /** Sends a text command or a binary part, three attempts. Every part may arrive twice. */
+    private String ask(byte[] part,String command) throws Exception {
+        for(int n=1;;n++) {
+            String reply;
+            try { reply=command!=null?link.send(command):link.bulk(part); }
+            catch(Exception ex) {
+                if(n==3 || stop) throw new Problem("Verbindung zum Server unterbrochen. Schon übertragene Fotos bleiben gespeichert.");
+                Thread.sleep(n*2000);
+                continue;
+            }
+            if(reply.startsWith("E\t")) throw new Problem(reply.substring(2));
+            return reply;
+        }
+    }
+
+    private void upload() throws Exception {
+        int total=fresh.size(), sent=0, known=0;
+        for(int n=0;n<total && !stop;n++) {
+            int i=((Integer)fresh.elementAt(n)).intValue();
+            String line=(String)camera.lines.elementAt(i);
+            String title="Foto "+(n+1)+" von "+total;
+            if(size(i)>15000000L) { known++; continue; }
+            String result=photo((String)camera.urls.elementAt(i),line,size(i),title);
+            if(result==null) return;
+            if(result.equals("KNOWN")) known++; else sent++;
+        }
+        if(!stop) finish("Fertig. "+sent+(sent==1?" Foto":" Fotos")+" hochgeladen."
+            +(known>0?" "+known+" übersprungen, weil schon vorhanden oder über 15 MB.":"")+"\n\nIn Google Fotos im Album Sony Ericsson W995.",false);
+    }
+
+    private String photo(String url,String line,long size,String title) throws Exception {
+        progress(title,0);
+        ask(("S"+line).getBytes("UTF-8"),null);
+        InputStream in=null;
+        try {
+            in=camera.read(url);
+            byte[] block=new byte[CHUNK+5];
+            for(int at=0,part=0;at<size;part++) {
+                if(stop) return null;
+                if(part%4==0 && !still()) {
+                    if(!stop) throw new Problem("WLAN verloren. Schon übertragene Fotos bleiben gespeichert.");
+                    return null;
+                }
+                int want=(int)Math.min(CHUNK,size-at), have=0;
+                while(have<want) {
+                    int got=in.read(block,5+have,want-have);
+                    if(got<0) throw new Problem("Foto nicht lesbar: "+url.substring(8));
+                    have+=got;
+                }
+                block[0]='D';
+                for(int b=0;b<4;b++) block[1+b]=(byte)(at>>>(24-8*b));
+                byte[] exact=block;
+                if(want<CHUNK) { exact=new byte[want+5]; System.arraycopy(block,0,exact,0,want+5); }
+                ask(exact,null);
+                at+=want;
+                progress(title+"\n"+amount(at)+" von "+amount(size),(int)(at*100L/size));
+            }
+        } finally {
+            if(in!=null) try { in.close(); } catch(IOException ignored) {}
+            camera.close();
+        }
+        String result=ask(new byte[]{'E'},null);
+        progress(title+"\nGoogle speichert …",100);
+        for(int n=0;result.equals("WAIT");n++) {
+            if(stop) return null;
+            if(n==90) throw new Problem("Google Fotos antwortet nicht. Bitte später fortsetzen.");
+            Thread.sleep(n<3?700:2000);
+            result=ask(null,"photo");
+        }
+        return result;
+    }
+}

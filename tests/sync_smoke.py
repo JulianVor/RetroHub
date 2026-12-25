@@ -16,8 +16,8 @@ from lan_test import create
 cp=os.pathsep.join(["build/microemulator-2.0.4.jar","dist/RetroHub.jar","build","build/gps"])
 os.makedirs("build/gps",exist_ok=True)
 stubs=[*Path("mobile/jsr179").rglob("*.java"),*Path("mobile/jsr75").rglob("*.java")]
-fakes=[*Path("tests/location").rglob("*.java"),*Path("tests/pim").rglob("*.java")]
-subprocess.run(["javac","--release","8","-d","build/gps",*map(str,fakes),
+fakes=[*Path("tests/location").rglob("*.java"),*Path("tests/pim").rglob("*.java"),*Path("tests/files").rglob("*.java")]
+subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",cp,"-d","build/gps",*map(str,fakes),
                 *(str(p) for p in stubs if p.name not in [f.name for f in fakes])],check=True)
 subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",cp,"-d","build","tests/SyncSmoke.java"],check=True)
 s=setup()
@@ -66,6 +66,41 @@ def slow(turn,messages):
 
 
 gpt.answer=slow
+# Photos: a memory card with four camera photos, one of them known, one of them a copy.
+import http.server
+import shutil
+ph=d.photos
+os.environ["RH_DB"]="build/photos.sqlite"
+Path("build/photos.sqlite").unlink(missing_ok=True)
+shutil.rmtree("build/card",ignore_errors=True)
+one=b"\xff\xd8"+os.urandom(100_000)
+two=b"\xff\xd8"+os.urandom(3*ph.CHUNK//4)
+files={"e/DCIM/100MSDCF/DSC00001.JPG":one,"e/DCIM/100MSDCF/ö 2.jpg":two,"e/DCIM/101MSDCF/COPY.JPG":one,
+       "c/pictures/camera_semc/OLD.JPG":b"\xff\xd8old","c/pictures/Wallpaper.jpg":b"\xff\xd8w","e/DCIM/100MSDCF/MOV1.MP4":b"m"}
+for name,data in files.items():
+    path=Path("build/card",name)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_bytes(data)
+s["links"]["photos"]=dict(active=True,uid="f",email="a@example.org")
+s["device"]["allowed"]["photos"]="f"
+old=Path("build/card/c/pictures/camera_semc/OLD.JPG").stat()
+ph.remember(ph.account(s["links"]["photos"]),ph.fingerprint("camera_semc/OLD.JPG\t%d\t%d"%(old.st_size,old.st_mtime)),"x")
+demo.session=None
+uploaded=[]
+ph.upload=lambda session,who,name,data:uploaded.append((name,data))
+
+
+class Router(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length","0")
+        self.end_headers()
+
+    def log_message(self,*_):
+        pass
+
+
+threading.Thread(target=http.server.HTTPServer(("127.0.0.1",18771),Router).serve_forever,daemon=True).start()
 from fastapi import Response
 d.weather.forecast=lambda curve:Response(("W2 Köln\n24.12.2026 12:00\n3 °C · Klar\n9 km/h · 0,0 mm\n"
     +"Fr 1/4° Regen 40%\n"*5+" ".join("%02d:3"%h for h in range(24))+"\n").encode())
@@ -90,6 +125,7 @@ def operate(session,dev,command,config):
 d.operate=operate
 import lan_test
 original_receive=lan_test.receive
+lan_test.phone_allowed=lambda:True
 received=[]
 def corrupt_second(packet):
     answer=original_receive(packet)
@@ -108,13 +144,15 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
                        "org.microemu.app.Headless","SyncSmoke"],
                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
     try:
-        log=proc.communicate(timeout=30)[0]
+        log=proc.communicate(timeout=45)[0]
     except subprocess.TimeoutExpired:
         proc.kill()
         log=proc.communicate()[0]
+    Path("build/sync.log").write_bytes(log)
     print(log.decode(errors="replace")[-1400:],"SYNC_OK" if b"SYNC_OK" in log else "SYNC_FAILED")
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
     assert asked==[(53.45877,-9.95655,12)]
+    assert sorted(uploaded)==sorted([("COPY.JPG",one),("ö 2.jpg",two)]),[(n,len(x)) for n,x in uploaded]
     assert questions==["Größe? "+"ä€"*75]
     print("Encrypted response sizes",received)
 server.should_exit=True

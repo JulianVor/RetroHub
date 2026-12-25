@@ -1,0 +1,172 @@
+"""Photos from the phone to Google Photos. One at a time, only in memory.
+
+Google shows an app nothing but its own uploads, so RetroHub remembers what it has sent.
+"""
+import hashlib
+import os
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import datetime
+
+from google.auth.exceptions import RefreshError, TransportError
+
+from planner.google import BERLIN
+
+API = "https://photoslibrary.googleapis.com/v1/"
+ALBUM = "Sony Ericsson W995"
+SIZE, CHUNK, BATCH = 15_000_000, 49152, 4000
+workers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="retrohub-photo")
+
+
+class Trouble(Exception):
+    """Carries a text for the user."""
+
+
+def database():
+    db = sqlite3.connect(os.getenv("RH_DB", "retrohub.sqlite"))
+    db.execute("CREATE TABLE IF NOT EXISTS photos(account TEXT, key TEXT, content TEXT, stamp TEXT, PRIMARY KEY(account, key))")
+    db.execute("CREATE TABLE IF NOT EXISTS photo_album(account TEXT PRIMARY KEY, id TEXT)")
+    return db
+
+
+def account(link):
+    # Survives a new sign-in, which test projects need every week.
+    return hashlib.sha256(link["email"].lower().encode()).hexdigest()
+
+
+def fingerprint(line):
+    """Name, size and time from the phone. The phone's clock zone moves times by whole quarters, so only the rest counts."""
+    name, size, seconds = line.split("\t")
+    return hashlib.sha256(f"{name}\t{int(size)}\t{int(seconds) % 900}".encode()).hexdigest()
+
+
+def remember(who, key, content):
+    with closing(database()) as db, db:
+        db.execute("INSERT OR REPLACE INTO photos VALUES(?,?,?,?)", (who, key, content, f"{datetime.now(BERLIN):%d.%m.%Y %H:%M}"))
+
+
+def summary(link):
+    with closing(database()) as db:
+        return db.execute("SELECT count(DISTINCT content), (SELECT stamp FROM photos WHERE account=?1 ORDER BY rowid DESC LIMIT 1) "
+                          "FROM photos WHERE account=?1", (account(link),)).fetchone()
+
+
+def forget(link):
+    with closing(database()) as db, db:
+        db.execute("DELETE FROM photos WHERE account=?", (account(link),))
+
+
+def album(who, session, fresh=False):
+    with closing(database()) as db, db:
+        row = db.execute("SELECT id FROM photo_album WHERE account=?", (who,)).fetchone()
+        if row and not fresh:
+            return row[0]
+    with session.post(API+"albums", json=dict(album=dict(title=ALBUM)), timeout=(5, 30)) as reply:
+        check(reply)
+        ident = reply.json()["id"]
+    with closing(database()) as db, db:
+        db.execute("INSERT OR REPLACE INTO photo_album VALUES(?,?)", (who, ident))
+    return ident
+
+
+def check(reply):
+    if reply.status_code in (200, 207):
+        return
+    if reply.status_code in (401, 403):
+        raise Trouble("Google verweigert den Zugriff. In der Google Cloud Console die Photos Library API aktivieren.")
+    if reply.status_code == 429:
+        raise Trouble("Google nimmt gerade keine weiteren Fotos an. Bitte später fortsetzen.")
+    raise Trouble(f"Google Fotos meldet einen Fehler ({reply.status_code}).")
+
+
+def upload(session, who, name, data):
+    with session.post(API+"uploads", data=data, timeout=(5, 90), headers={
+            "Content-Type": "application/octet-stream", "X-Goog-Upload-Content-Type": "image/jpeg",
+            "X-Goog-Upload-Protocol": "raw"}) as reply:
+        check(reply)
+        token = reply.text
+    item = dict(simpleMediaItem=dict(fileName=name, uploadToken=token))
+    for fresh in (False, True):
+        with session.post(API+"mediaItems:batchCreate", timeout=(5, 60),
+                          json=dict(albumId=album(who, session, fresh), newMediaItems=[item])) as reply:
+            if reply.status_code in (400, 404) and not fresh:
+                continue  # The album was deleted. Make a new one.
+            check(reply)
+            result = reply.json()["newMediaItemResults"][0]
+        if not result.get("mediaItem", {}).get("id"):
+            text = " ".join(str(result.get("status", {}).get("message", "")).split())[:80]
+            raise Trouble("Google hat das Foto nicht angenommen"+(f": {text}" if text else "."))
+        return
+
+
+def work(job, connect, who):
+    """Runs beside the phone requests."""
+    try:
+        data = bytes(job.pop("data"))
+        content = hashlib.sha256(data).hexdigest()
+        with closing(database()) as db:
+            known = db.execute("SELECT 1 FROM photos WHERE account=? AND content=?", (who, content)).fetchone()
+        if not known:
+            upload(connect(), who, job["name"], data)
+        remember(who, job["key"], content)
+        job["result"] = "KNOWN" if known else "DONE"
+    except Trouble as error:
+        job["result"] = "E\t"+str(error)
+    except RefreshError:
+        job["result"] = "E\tGoogle-Anmeldung abgelaufen. Fotos im Dashboard trennen und neu verbinden."
+    except (OSError, TransportError):
+        job["result"] = "E\tGoogle Fotos ist gerade nicht erreichbar."
+    except Exception:  # Never leave the phone waiting.
+        job["result"] = "E\tFoto konnte nicht verarbeitet werden."
+
+
+def command(dev, text, link):
+    if text == "photos":
+        return f"F\t{summary(link)[0]}"
+    job = dev.get("photo")
+    if not job or not job.get("sent"):
+        return "E\tÜbertragung unterbrochen. Bitte neu starten."
+    return job.get("result", "WAIT")
+
+
+def packet(dev, raw, link, connect):
+    """L lists photos, S starts one, D adds bytes, E ends it. Repeated parts are harmless."""
+    kind, body = raw[:1], raw[1:]
+    who = account(link)
+    if kind == b"L":
+        keys = [fingerprint(line) for line in body.decode("utf8").split("\n")]
+        if len(keys) > BATCH:
+            raise ValueError()
+        with closing(database()) as db:
+            known = {row[0] for row in db.execute("SELECT key FROM photos WHERE account=?", (who,))}
+        return "L\t"+"".join("1" if key in known else "0" for key in keys)
+    if kind == b"S":
+        line = body.decode("utf8")
+        name, size, _ = line.split("\t")
+        if not 4 <= int(size) <= SIZE:
+            return "E\tFoto ist zu groß."
+        dev["photo"] = dict(key=fingerprint(line), name=name.rsplit("/", 1)[-1][:200], size=int(size), data=bytearray())
+        return "OK"
+    job = dev.get("photo")
+    if not job:
+        return "E\tÜbertragung unterbrochen. Bitte neu starten."
+    if kind == b"D" and not job.get("sent"):
+        at, part = int.from_bytes(body[:4], "big"), body[4:]
+        have = len(job["data"])
+        if part and at+len(part) <= have and job["data"][at:at+len(part)] == part:
+            return "OK"
+        if not part or at != have or have+len(part) > job["size"]:
+            return "E\tÜbertragung unterbrochen. Bitte neu starten."
+        job["data"] += part
+        return "OK"
+    if kind == b"E":
+        if job.get("sent"):
+            return "WAIT"
+        if len(job["data"]) != job["size"] or job["data"][:2] != b"\xff\xd8":
+            dev.pop("photo")
+            return "E\tKein vollständiges JPEG-Foto."
+        job["sent"] = True
+        workers.submit(work, job, connect, who)
+        return "WAIT"
+    raise ValueError()

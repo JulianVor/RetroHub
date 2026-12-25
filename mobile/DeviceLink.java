@@ -96,11 +96,21 @@ public final class DeviceLink {
 
     public synchronized String send(String command) throws Exception {
         if(!warmed && command.startsWith("quick ")) command=command.substring(6);
+        return exchange((byte)'Q',command.getBytes("UTF-8"));
+    }
+
+    /** Photo parts. A long upload may use up the counter range, then a new one starts. */
+    public synchronized String bulk(byte[] body) throws Exception {
+        if(requests>=60000) { allocate(); requests=0; }
+        return exchange((byte)'P',body);
+    }
+
+    private String exchange(byte kind,byte[] body) throws Exception {
         if(++requests>=65536) throw new IOException();
         counter++;
-        byte[] nonce={82,72,81,49,0,0,0,0,0,0,0,0};
+        byte[] nonce={82,72,kind,49,0,0,0,0,0,0,0,0};
         for(int i=0;i<8;i++) nonce[11-i]=(byte)(counter>>>(8*i));
-        byte[] sealed=crypt(true,nonce,command.getBytes("UTF-8"));
+        byte[] sealed=crypt(true,nonce,body);
         HttpConnection c=(HttpConnection)Connector.open(base+"/v1/sync",Connector.READ_WRITE,true);
         try {
             c.setRequestMethod(HttpConnection.POST);

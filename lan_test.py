@@ -4,7 +4,7 @@ from ipaddress import IPv4Address, IPv4Network
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
-from server.app import allowed, ping, weather_response
+from server.app import allowed, phone_allowed, ping, weather_response
 from server.device import exchange, receive
 
 ranges = [IPv4Network(s) for s in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
@@ -22,7 +22,7 @@ def create(phone):
 
     @app.post("/v1/sync")
     async def sync(request: Request):
-        if request.client.host != phone or request.url.query or not allowed():
+        if request.client.host != phone or request.url.query or not phone_allowed():
             return Response(status_code=403)
         return await exchange(request, receive)
 

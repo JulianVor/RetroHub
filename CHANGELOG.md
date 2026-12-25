@@ -1,3 +1,10 @@
+# 0.7.0 · Fotos zu Google Fotos
+
+- Neue Kamerafotos vom W995 zu Google Fotos hochladen, von Hand gestartet und nur im WLAN
+- Bereits hochgeladene Fotos werden an Name, Größe, Zeit und Inhalt erkannt
+- Größere Pakete nur für Fotos, Limit für Handyanfragen 120 je 10 Sekunden
+- Google-Symbol [Fotos](https://www.gstatic.com/images/branding/product/1x/photos_24dp.png)
+
 # 0.6.1 · ChatGPT mit Websuche
 
 - ChatGPT sucht bei aktuellen Fragen im Internet. Erlaubt OpenAI das für Modell oder Konto nicht, antwortet es ohne Suche
