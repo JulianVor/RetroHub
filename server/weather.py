@@ -1,4 +1,4 @@
-"""One operator-selected forecast per installation."""
+"""Forecasts for the operator-selected places of this installation."""
 import json
 import math
 import os
@@ -18,6 +18,7 @@ from fastapi import Response
 
 lock = Lock()
 retry = {}
+MAX_SPOTS = 6
 DAILY = ("temperature_2m_min", "temperature_2m_max", "weather_code", "precipitation_probability_max")
 
 
@@ -35,22 +36,51 @@ def places(code):
 def database():
     db = sqlite3.connect(os.getenv("RH_DB", "retrohub.sqlite"))
     db.row_factory = sqlite3.Row
-    db.execute("""CREATE TABLE IF NOT EXISTS weather (
-        id INTEGER PRIMARY KEY CHECK(id=1), code TEXT, name TEXT, lat REAL, lon REAL,
-        stamp REAL DEFAULT 0, body BLOB)""")
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='spots'").fetchone():
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""CREATE TABLE IF NOT EXISTS spots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, rank INTEGER, code TEXT, name TEXT, lat REAL, lon REAL,
+                stamp REAL DEFAULT 0, body BLOB)""")
+            # Until 0.8.0 there was exactly one place.
+            if (db.execute("SELECT 1 FROM sqlite_master WHERE name='weather'").fetchone()
+                    and not db.execute("SELECT 1 FROM spots").fetchone()):
+                db.execute("INSERT INTO spots(rank,code,name,lat,lon) SELECT 0,code,name,lat,lon FROM weather")
     return db
 
 
-def current():
+def spots():
     with closing(database()) as db:
-        return db.execute("SELECT * FROM weather").fetchone()
+        return db.execute("SELECT * FROM spots ORDER BY rank,id").fetchall()
 
 
 def select(code, index):
+    """Add a place at the end. False if the list is full."""
     name, _, lat, lon = places(code)[index]
     with closing(database()) as db, db:
-        db.execute("INSERT OR REPLACE INTO weather(id,code,name,lat,lon) VALUES(1,?,?,?,?)",
-                   (code, name, lat, lon))
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM spots WHERE code=? AND name=?", (code, name)).fetchone():
+            return True
+        count, last = db.execute("SELECT count(*), coalesce(max(rank),0) FROM spots").fetchone()
+        if count >= MAX_SPOTS:
+            return False
+        db.execute("INSERT INTO spots(rank,code,name,lat,lon) VALUES(?,?,?,?,?)", (last+1, code, name, lat, lon))
+        return True
+
+
+def remove(spot):
+    with closing(database()) as db, db:
+        db.execute("DELETE FROM spots WHERE id=?", (spot,))
+
+
+def move_up(spot):
+    with closing(database()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        order = [r[0] for r in db.execute("SELECT id FROM spots ORDER BY rank,id")]
+        if spot in order[1:]:
+            at = order.index(spot)
+            order[at-1:at+1] = order[at], order[at-1]
+            db.executemany("UPDATE spots SET rank=? WHERE id=?", list(enumerate(order)))
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -58,12 +88,14 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch(lat, lon):
-    params = urlencode(dict(latitude=lat, longitude=lon, timezone="Europe/Berlin",
+def fetch(points):
+    """One request for all places, answers in the same order."""
+    params = urlencode(dict(latitude=",".join(str(p[0]) for p in points), longitude=",".join(str(p[1]) for p in points), timezone="Europe/Berlin",
         forecast_days=6, hourly="temperature_2m", current="temperature_2m,weather_code,wind_speed_10m,precipitation",
         daily=",".join(DAILY)))
     with build_opener(NoRedirect).open("https://api.open-meteo.com/v1/forecast?" + params, timeout=6) as r:
-        return json.loads(r.read(32769) if int(r.headers.get("Content-Length", 0)) <= 32768 else b"")
+        data = json.loads(r.read(131073) if int(r.headers.get("Content-Length", 0)) <= 131072 else b"")
+        return data if isinstance(data, list) else [data]
 
 
 def condition(code):
@@ -128,29 +160,55 @@ def payload(body, curve):
     return b"W1 "+b"".join(lines[:9])[3:]
 
 
-def forecast(curve=False):
-    # Keep one upstream request in flight. Never reuse data across a place change.
+def refresh(rows, curve):
+    """Pairs of place and current text, or None while the source does not answer."""
+    # Keep one upstream request in flight.
     with lock:
-        row = current()
-        if not row:
-            return Response(status_code=404)
-        key = (row["code"], row["lat"], row["lon"])
-        body = row["body"]
-        if not body or time.time()-row["stamp"] >= 900 or (curve and body.startswith(b"W1 ")):
-            if time.monotonic() < retry.get(key, 0):
-                return Response(status_code=503)
+        now = time.monotonic()
+        for key in [k for k, until in retry.items() if until <= now]:
+            del retry[key]
+        known = {r["id"]: r["body"] for r in rows if r["body"] and time.time()-r["stamp"] < 900
+                 and not (curve and r["body"].startswith(b"W1 "))}
+        due = [r for r in rows if r["id"] not in known and r["id"] not in retry]
+        if due:
             try:
-                body = encode(row["name"], fetch(*key[1:]))
-                if len(body) > 512:
+                answers = fetch([(r["lat"], r["lon"]) for r in due])
+                if len(answers) != len(due):
                     raise ValueError()
-            except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError):
-                retry.clear()
-                retry[key] = time.monotonic()+30
-                return Response(status_code=503)
+            except (OSError, ValueError, TypeError):
+                answers = [None]*len(due)
             with closing(database()) as db, db:
-                updated = db.execute("""UPDATE weather SET body=?,stamp=?
-                    WHERE code=? AND lat=? AND lon=? AND name=?""",
-                    (body, time.time(), *key, row["name"]))
-                if not updated.rowcount:
-                    return Response(status_code=409)
-        return Response(payload(body,curve), media_type="text/plain", headers={"Cache-Control":"no-store"})
+                for row, data in zip(due, answers):
+                    try:
+                        body = encode(row["name"], data)
+                        if len(body) > 512:
+                            raise ValueError()
+                    except (ValueError, TypeError, KeyError, IndexError, OverflowError):
+                        retry[row["id"]] = now+30
+                        continue
+                    known[row["id"]] = body
+                    db.execute("UPDATE spots SET body=?,stamp=? WHERE id=?", (body, time.time(), row["id"]))
+    return [(r, known.get(r["id"])) for r in rows]
+
+
+def reply(body):
+    return Response(body, media_type="text/plain", headers={"Cache-Control":"no-store"})
+
+
+def forecast(curve=False):
+    """First place only, for apps before 0.9.0."""
+    rows = spots()[:1]
+    if not rows:
+        return Response(status_code=404)
+    body = refresh(rows, curve)[0][1]
+    return reply(payload(body, curve)) if body else Response(status_code=503)
+
+
+def forecasts():
+    """All places in order. W0 marks one without data."""
+    found = refresh(spots(), True)
+    if not found:
+        return Response(status_code=404)
+    if not any(body for _, body in found):
+        return Response(status_code=503)
+    return reply(b"".join(payload(body, True) if body else f'W0 {row["name"]}\n'.encode() for row, body in found))

@@ -298,7 +298,26 @@ public class SyncSmoke extends RetroHub {
             if(DeviceLink.restore(host)!=null) throw new Exception("forget");
             if(!link.warmIfFirst() || link.warmIfFirst()) throw new Exception("startup");
             byte[] sky=loadWeather(host,link);
-            if(sky[1]!=50 || !decode(sky).startsWith("Köln\n")) throw new Exception("weather");
+            String[] places=places(new String(sky,"UTF-8"));
+            if(places.length!=3 || !places[0].startsWith("Köln\n") || !places[1].equals("Bonn\n") || !places[2].startsWith("Wien\n")) throw new Exception("weather");
+            WeatherCanvas view=new WeatherCanvas(places,"Stand",7);
+            int right=view.getKeyCode(javax.microedition.lcdui.Canvas.RIGHT), left=view.getKeyCode(javax.microedition.lcdui.Canvas.LEFT);
+            int[] keys={right,right,right,left}, pages={1,2,0,2};
+            javax.microedition.lcdui.Graphics paper=javax.microedition.lcdui.Image.createImage(240,260).getGraphics();
+            for(int i=0;i<4;i++) {
+                view.keyPressed(keys[i]);
+                view.keyPressed(view.getKeyCode(javax.microedition.lcdui.Canvas.DOWN));
+                view.draw(paper,240,260);
+                if(view.page()!=pages[i]) throw new Exception("place "+i);
+            }
+            // A forecast saved by an older app has no mark.
+            if(places(places[0]).length!=1) throw new Exception("old forecast");
+            String[] broken={"W2 Köln\n","W1 a\nb\n","W0 \n","W0 Bonn"};
+            for(int i=0;i<broken.length;i++) {
+                boolean refused=false;
+                try { places(broken[i]); } catch(java.io.IOException expected) { refused=true; }
+                if(!refused) throw new Exception("broken "+i);
+            }
             if(new Departures(null,link.send("bus 2"),5).page()!=0) throw new Exception("bus");
             String groups=link.send("quick open tasks");
             String id=groups.substring(groups.lastIndexOf('\n')+1).substring(0,24);

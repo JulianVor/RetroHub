@@ -20,13 +20,22 @@ public class WeatherPreview extends RetroHub {
             render(sample,260,"weather");
             render(sample,226,"scrolled");
             render(extreme,260,"winter");
+            several=new String[]{"Ort A\n"+sample.substring(sample.indexOf('\n')+1),sample,"Bad Musterstadt\n"};
+            render(sample,260,"places");
+            page=2;
+            render(sample,260,"missing");
+            several=null;
             System.out.println("PREVIEW_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();
     }
 
+    private String[] several;
+    private int page=1;
+
     private void render(String data,int h,String name) throws Exception {
         WeatherCanvas chart=new WeatherCanvas(decode(("W2 "+data).getBytes("UTF-8")),"Gespeichert");
+        if(several!=null) chart=new WeatherCanvas(several,"Stand",page);
         Image img=Image.createImage(240,h);
         chart.draw(img.getGraphics(),240,h);
         if(name.equals("scrolled")) {

@@ -26,7 +26,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.7.2", List.IMPLICIT);
+        menu = new List("RetroHub  /  0.9.0", List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Kalender", product("calendar"));
         menu.append("Aufgaben", product("tasks"));
@@ -80,7 +80,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                 try {
                     if(stopped || !saved.warmIfFirst() || stopped || !startupWeather) return;
                     byte[] data=loadWeather(host,saved);
-                    value=data==null?"":decode(data);
+                    value=data==null?"":checked(data);
                     size=data==null?0:data.length;
                 } catch(Exception ignored) { return; }
                 Display.getDisplay(RetroHub.this).callSerially(new Runnable() {
@@ -277,30 +277,67 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         return s.substring(3);
     }
 
+    /** All places of one answer, without their format marks. The mark of a place without data is W0. */
+    static String[] places(String s) throws IOException {
+        // Saved by an app before 0.9.0.
+        if(!marked(s,0)) return new String[]{s};
+        java.util.Vector out=new java.util.Vector();
+        int start=0;
+        while(start<s.length()) {
+            int end=s.indexOf('\n',start)+1;
+            if(end==0) throw new IOException();
+            while(end<s.length() && !marked(s,end)) {
+                end=s.indexOf('\n',end)+1;
+                if(end==0) throw new IOException();
+            }
+            String one=s.substring(start,end);
+            if(one.startsWith("W0 ") && one.length()>4 && one.indexOf('\n')==one.length()-1) out.addElement(one.substring(3));
+            else out.addElement(decode(one.getBytes("UTF-8")));
+            start=end;
+        }
+        String[] all=new String[out.size()];
+        out.copyInto(all);
+        return all;
+    }
+
+    private static boolean marked(String s,int at) {
+        return s.length()>at+3 && s.charAt(at)=='W' && s.charAt(at+1)>='0' && s.charAt(at+1)<='2' && s.charAt(at+2)==' ';
+    }
+
+    private static String checked(byte[] data) throws IOException {
+        String s=new String(data,"UTF-8");
+        if(!marked(s,0)) throw new IOException();
+        places(s);
+        return s;
+    }
+
     private DeviceLink weatherLink;
+    private int place;
 
     /** Paired devices use the encrypted channel, the LAN test works without pairing. */
     static byte[] loadWeather(String host,DeviceLink link) throws Exception {
         if(link==null) return loadWeather(host);
-        String reply=link.send("weather");
+        String reply=link.send("weather all");
         if(reply.equals("NOPLACE")) return null;
         if(!reply.startsWith("W")) throw new IOException();
         return reply.getBytes("UTF-8");
     }
 
+    private static final int LIMIT=4096;
+
     static byte[] loadWeather(String host) throws IOException {
         HttpConnection h=(HttpConnection)Connector.open(host+"/v1/weather",Connector.READ_WRITE,true);
         try {
-            h.setRequestProperty("X-RetroHub-Weather","2");
+            h.setRequestProperty("X-RetroHub-Weather","3");
             int status=h.getResponseCode();
             if(status==404) return null;
-            if(status!=200 || h.getLength()>512) throw new IOException();
+            if(status!=200 || h.getLength()>LIMIT) throw new IOException();
             DataInputStream in=h.openDataInputStream();
             try {
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
                 int ch;
                 while((ch=in.read())!=-1) {
-                    if(out.size()>=512) throw new IOException();
+                    if(out.size()>=LIMIT) throw new IOException();
                     out.write(ch);
                 }
                 if(h.getLength()>=0 && h.getLength()!=out.size()) throw new IOException();
@@ -331,9 +368,10 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
 
     private void weatherView(String data,String state) {
         Displayable f;
+        if(weatherScreen instanceof WeatherCanvas) place=((WeatherCanvas)weatherScreen).page();
         if(data!=null && data.length()>0) {
-            try { f=new WeatherCanvas(data,state); }
-            catch(IllegalArgumentException ex) { f=new Form("Daten prüfen · Neu laden"); }
+            try { f=new WeatherCanvas(places(data),state,place); }
+            catch(Exception ex) { f=new Form("Daten prüfen · Neu laden"); }
         } else {
             Form empty=new Form("Wetter");
             empty.append(state.equals("Gespeichert") ? "Ort im Dashboard wählen, dann Neu laden." : state);
@@ -355,7 +393,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                 cache("");
                 note="Ort im Dashboard wählen oder Server prüfen.";
             } else {
-                data=decode(raw);
+                data=checked(raw);
                 size=raw.length;
                 note=cache(data)==null ? "Speichern fehlgeschlagen" : "Stand";
             }

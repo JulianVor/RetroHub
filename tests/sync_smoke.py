@@ -102,8 +102,10 @@ class Router(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.HTTPServer(("127.0.0.1",18771),Router).serve_forever,daemon=True).start()
 from fastapi import Response
-d.weather.forecast=lambda curve:Response(("W2 Köln\n24.12.2026 12:00\n3 °C · Klar\n9 km/h · 0,0 mm\n"
-    +"Fr 1/4° Regen 40%\n"*5+" ".join("%02d:3"%h for h in range(24))+"\n").encode())
+def sky(name,temp):
+    return ("W2 %s\n24.12.2026 12:00\n%d °C · Klar\n9 km/h · 0,0 mm\n"%(name,temp)
+        +"Fr 1/4° Regen 40%\n"*5+" ".join("%02d:3"%h for h in range(24))+"\n")
+d.weather.forecasts=lambda:Response((sky("Köln",3)+"W0 Bonn\n"+sky("Wien",4)).encode())
 # Exercise the encrypted start command without writing a real pairing file.
 d.remember.save=lambda *_:None
 d.remember.revoke=lambda session:session.pop("device",None)

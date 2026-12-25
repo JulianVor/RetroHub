@@ -1,15 +1,18 @@
 import javax.microedition.lcdui.*;
 
-/** W1/W2 snapshot. Uses the system command bar and the actual available canvas height. */
+/** W1/W2 snapshots, one per place, left and right switch. Uses the system command bar and the actual available canvas height. */
 public final class WeatherCanvas extends Canvas {
     private static final int WHITE=0xffffff, ICE=0x9fe5ff, GOLD=0xffd37a;
     private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
     private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
     private final Font large=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_LARGE);
-    private final String city, stamp, temp, sky, wind, rain, status;
+    private final String status;
+    private String city, stamp, temp, sky, wind, rain;
     private final String[][] days=new String[5][5];
     private int selected=-1, scroll;
-    private final int[][] hourly;
+    private int[][] hourly;
+    private final String[] places;
+    private int page;
 
     static int[][] trend(String data) {
         String[] parts=PhonePlanner.split(data.substring(data.lastIndexOf('\n',data.length()-2)+1,data.length()-1),' ');
@@ -31,7 +34,29 @@ public final class WeatherCanvas extends Canvas {
         return line.substring(start,end);
     }
 
-    public WeatherCanvas(String data,String state) {
+    public WeatherCanvas(String data,String state) { this(new String[]{data},state,0); }
+
+    public WeatherCanvas(String[] places,String state,int page) {
+        this.places=places;
+        status=state.equals("Alter Stand · Abruf fehlgeschlagen") ? "Offline" :
+               state.equals("Speichern fehlgeschlagen") ? "Ungesichert" : state;
+        // Checks every place before the first one is shown.
+        for(int i=0;i<places.length;i++) load(i);
+        load(page>=0 && page<places.length ? page : 0);
+    }
+
+    int page() { return page; }
+
+    /** A single line is a place without data. */
+    private void load(int number) {
+        page=number;
+        selected=-1;
+        String data=places[number];
+        if(data.indexOf('\n')==data.length()-1) {
+            city=part(data,0,data.length()-1);
+            temp=null;
+            return;
+        }
         String[] lines=new String[9];
         int pos=0;
         for(int i=0;i<9;i++) {
@@ -42,8 +67,6 @@ public final class WeatherCanvas extends Canvas {
         hourly=pos<data.length()?trend(data):null;
         city=lines[0];
         stamp=lines[1];
-        status=state.equals("Alter Stand · Abruf fehlgeschlagen") ? "Offline" :
-               state.equals("Speichern fehlgeschlagen") ? "Ungesichert" : state;
         int split=lines[2].indexOf(" · ");
         temp=part(lines[2],0,split);
         sky=part(lines[2],split+3,lines[2].length());
@@ -130,7 +153,11 @@ public final class WeatherCanvas extends Canvas {
 
     protected void keyPressed(int code) {
         int action=getGameAction(code);
-        if(action==DOWN) selected=selected==4 ? -1 : selected+1;
+        if(action==LEFT || action==RIGHT) {
+            if(places.length<2) return;
+            load((page+(action==RIGHT?1:places.length-1))%places.length);
+        } else if(temp==null) return;
+        else if(action==DOWN) selected=selected==4 ? -1 : selected+1;
         else if(action==UP) selected=selected<0 ? 4 : selected-1;
         else if(action==FIRE) selected=-1;
         else return;
@@ -173,8 +200,28 @@ public final class WeatherCanvas extends Canvas {
 
     protected void paint(Graphics g) { draw(g,getWidth(),getHeight()); }
 
+    /** Arrows beside the title and one dot per place. */
+    private void pager(Graphics g,int w,int title) {
+        if(places.length<2) return;
+        int y=title/2;
+        g.setColor(GOLD);
+        g.fillTriangle(2,y,7,y-5,7,y+5);
+        g.fillTriangle(w-3,y,w-8,y-5,w-8,y+5);
+        int x=(w-places.length*8+4)/2;
+        for(int i=0;i<places.length;i++) box(g,i==page?GOLD:0x5f8fb5,x+i*8,title-3,4,3);
+    }
+
     public void draw(Graphics g,int w,int h) {
-        int l=line(), title=l+4, foot=l+2;
+        int l=line(), title=l+4, foot=l+2, side=places.length>1?12:9;
+        if(temp==null) {
+            box(g,0x0c2036,0,0,w,h);
+            box(g,0x145981,0,0,w,title);
+            label(g,bold,city,WHITE,side,title/2,w-2*side,Graphics.LEFT);
+            pager(g,w,title);
+            label(g,normal,"Gerade nicht verfügbar.",WHITE,w/2,h/2-l/2,w-8,Graphics.HCENTER);
+            label(g,normal,"Später neu laden.",0xb5cddd,w/2,h/2+l/2+2,w-8,Graphics.HCENTER);
+            return;
+        }
         int big=Math.max(large.getHeight()+2,Math.min(54,h-10*l-12));
         boolean compact=big+10*l+12>h;
         int meta=compact ? 0 : l;
@@ -213,9 +260,10 @@ public final class WeatherCanvas extends Canvas {
         g.setColor(0x145981);
         g.fillTriangle(w/2,ridge,w,ridge-22,w,ridge);
         String time=stamp.length()==16 ? stamp.substring(0,6)+" "+stamp.substring(11) : stamp;
-        label(g,bold,city,WHITE,9,title/2,w-18-(compact ? normal.stringWidth(time)+6 : 0),left);
+        label(g,bold,city,WHITE,side,title/2,w-2*side-(compact ? normal.stringWidth(time)+6 : 0),left);
         if(!compact) label(g,normal,status,status.equals("Stand") ? ICE : GOLD,9,title+l/2,w/2-9,left);
-        label(g,normal,time,WHITE,w-9,compact ? title/2 : title+l/2,w/2-10,right);
+        label(g,normal,time,WHITE,compact ? w-side : w-9,compact ? title/2 : title+l/2,w/2-10,right);
+        pager(g,w,title);
         int center=title+meta+big/2;
         int tw=Math.min(large.stringWidth(temp),w/3);
         label(g,large,temp,WHITE,9,center,tw,left);

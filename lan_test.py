@@ -35,7 +35,7 @@ def create(phone):
             return Response(status_code=413)
         if not allowed():
             return Response(status_code=429)
-        result = ping() if request.url.path == "/v1/ping" else weather_response(request.headers.get("x-retrohub-weather")=="2")
+        result = ping() if request.url.path == "/v1/ping" else weather_response(request.headers.get("x-retrohub-weather"))
         result.headers["Cache-Control"] = "no-store"
         print(request.url.path, result.status_code, len(result.body))
         return result

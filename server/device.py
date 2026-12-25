@@ -282,8 +282,8 @@ def operate(session,dev,command,config):
     if command=="warm":
         chatgpt.keep()
         return warm(session,dev,config) if dev.get("remembered") else "E\tNur dauerhaft gekoppelt."
-    if command=="weather":
-        result=weather.forecast(True)
+    if command in ("weather","weather all"):
+        result=weather.forecasts() if command=="weather all" else weather.forecast(True)
         if result.status_code==404:
             return "NOPLACE"
         return result.body.decode("utf8") if result.status_code==200 else "E\tWetter nicht verfügbar."

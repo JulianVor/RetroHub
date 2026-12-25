@@ -5,7 +5,7 @@ from html import escape
 from planner.google import BERLIN
 from . import chatgpt, connections, photos, transit, weather
 from .device import LABELS
-from .layout import more, page, pill
+from .layout import confirm, more, page, pill
 
 
 def tile(title, state, look, text, link, label):
@@ -13,29 +13,40 @@ def tile(title, state, look, text, link, label):
             f'<div class="end"><a href="{link}">{label} →</a></div></article>')
 
 
+def card(row, body):
+    head = f'<h2>{escape(row["code"]+" "+row["name"])}</h2>'
+    if not body:
+        return f'<article class="sky">{head}<p>Das Wetter ist gerade nicht erreichbar. In einer halben Minute neu laden.</p></article>'
+    # The phone gets the same values.
+    lines = weather.payload(body, False).decode().split("\n")
+    days = ""
+    for line in lines[4:9]:
+        day, span, sort, chance = line.split(" ")
+        days += f'<div><b>{day}</b> <span>{span.replace("/", " bis ")}</span><small>{sort} · {chance}</small></div>'
+    return (f'<article class="sky">{head}<p class="now">{escape(lines[2])}</p><small>{escape(lines[3])} · Stand {escape(lines[1][-5:])} Uhr</small>'
+            f'<div class="days">{days}</div></article>')
+
+
 def sky(csrf, choices, code):
-    row = weather.current()
-    body = weather.forecast().body.decode() if row else ""
-    head = "<h2>Noch kein Ort gewählt</h2>"
-    if row:
-        head = f'<h2>{escape(row["code"]+" "+row["name"])}</h2>'
-        lines = body.split("\n")
-        if len(lines) >= 9:
-            # The phone gets exactly these lines.
-            days = ""
-            for line in lines[4:9]:
-                day, span, sort, chance = line.split(" ")
-                days += f"<div><b>{day}</b><br>{span.replace("/", " bis ")}<small>{sort} · {chance}</small></div>"
-            head += (f'<p class="now">{escape(lines[2])}</p><small>{escape(lines[3])} · Stand {escape(lines[1][-5:])} Uhr</small>'
-                     f'<div class="days">{days}</div>')
-        else:
-            head += "<p>Das Wetter ist gerade nicht erreichbar. In einer halben Minute neu laden.</p>"
-    form = (f'<form method="post"><input type="hidden" name="csrf" value="{csrf}">'
+    rows = weather.refresh(weather.spots(), False)
+    secret = f'<input type="hidden" name="csrf" value="{csrf}">'
+    cards = "".join(card(*r) for r in rows) or '<article class="sky"><h2>Noch kein Ort gewählt</h2><p>Füge unten den ersten Wetterort hinzu.</p></article>'
+    listed = ""
+    for i, (row, _) in enumerate(rows):
+        hidden = secret+f'<input type="hidden" name="spot" value="{row["id"]}">'
+        up = f'<form method="post">{hidden}<button class="secondary" name="action" value="up">Nach oben</button></form>' if i else ""
+        listed += (f'<div class="row list"><b>{escape(row["name"])}<small>{escape(row["code"])}</small></b>{up}'
+                   +confirm("Entfernen", f'{escape(row["name"])} aus der Liste entfernen?',
+                            f'<form method="post">{hidden}<button class="danger" name="action" value="remove">Jetzt entfernen</button></form>')+"</div>")
+    form = (f'<form method="post">{secret}'
             '<label for="plz">Postleitzahl in Deutschland</label><div class="row">'
             f'<input id="plz" type="text" name="code" value="{code}" required inputmode="numeric" pattern="[0-9]{{5}}" maxlength="5" placeholder="z. B. 10115">'
             "<button>Ort suchen</button></div></form>")
-    form = more("Ort ändern", form) if row and not choices else form
-    return f'<article class="sky">{head}{form}</article>'+(f"<main>{choices}</main>" if choices else "")
+    if len(rows) >= weather.MAX_SPOTS:
+        form = f"<p>Alle {weather.MAX_SPOTS} Plätze sind belegt.</p>"
+    edit = f"<p>Am W995 wechselst du im Wetter mit links und rechts zwischen den Orten.</p>{listed}{form}"
+    edit = more("Wetterorte verwalten", edit) if rows and not choices else "<h2>Wetterorte</h2>"+edit
+    return (f"<main>{choices}</main>" if choices else "")+f'<div class="skies" tabindex="0" role="group" aria-label="Wetter">{cards}</div><article class="spots">{edit}</article>'
 
 
 def render(request, csrf, stats, choices="", code=""):
@@ -72,7 +83,7 @@ def render(request, csrf, stats, choices="", code=""):
         pass  # No request yet.
     facts = more("Technik und Datenschutz",
         f"<p>RetroHub {transit.VERSION}<br>Antworten auf Verbindungstest und Wetter: {hits} ({total} B)<br>Letzter Abruf: {last}</p>"
-        "<p>Der Wetterort gilt für alle Geräte dieses Servers. Die Ortssuche läuft lokal, Open-Meteo erhält gerundete Koordinaten. "
+        "<p>Die Wetterorte gelten für alle Geräte dieses Servers. Die Ortssuche läuft lokal, Open-Meteo erhält gerundete Koordinaten. "
         "Im WLAN-Test wird der Ortsname unverschlüsselt ans Handy übertragen.</p>")
     return page("/", "Übersicht", "", sky(csrf, choices, code)+f'<div class="grid">{tiles}</div>'+facts,
         'Ortsdaten <a href="https://www.geonames.org/">GeoNames</a> · Wetter <a href="https://open-meteo.com/">Open-Meteo</a> · '

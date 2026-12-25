@@ -1,3 +1,9 @@
+# 0.9.0 · Mehrere Wetterorte
+
+- Bis zu sechs Orte im Dashboard hinzufügen, sortieren und entfernen, der bisherige Ort bleibt erhalten
+- Am W995 im Wetter mit links und rechts wechseln, ohne Wartezeit und auch offline
+- Alle Orte kommen mit einer gemeinsamen Abfrage
+
 # 0.8.0 · Neues Dashboard
 
 - Startseite als Übersicht: aktuelles Wetter mit fünf Tagen, W995, Abfahrten, ChatGPT und Google auf einen Blick, mit Hinweis auf fehlende Freigaben

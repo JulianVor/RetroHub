@@ -97,8 +97,9 @@ def authorized(request):
     )
 
 
-def weather_response(curve=False):
-    result = weather.forecast(curve)
+def weather_response(kind=None):
+    """2 adds the temperature curve, 3 sends all places."""
+    result = weather.forecasts() if kind == "3" else weather.forecast(kind == "2")
     if result.status_code == 200:
         stats(len(result.body))
     return result
@@ -125,7 +126,7 @@ async def sync(request: Request):
 
 @app.get("/v1/weather")
 def protected_weather(request: Request):
-    return weather_response(request.headers.get("x-retrohub-weather")=="2") if authorized(request) else Response(status_code=403)
+    return weather_response(request.headers.get("x-retrohub-weather")) if authorized(request) else Response(status_code=403)
 
 
 @app.api_route("/", methods=["GET", "POST"])
@@ -140,6 +141,12 @@ async def dashboard(request: Request):
         fields = parse_qs((await request.body()).decode("ascii", "replace"))
         if fields.get("csrf") != [csrf]:
             return Response(status_code=403)
+        if "spot" in fields:
+            spot = fields["spot"][0]
+            if not re.fullmatch("[0-9]{1,9}", spot):
+                return Response(status_code=400)
+            (weather.move_up if fields.get("action") == ["up"] else weather.remove)(int(spot))
+            return RedirectResponse("/", status_code=303)
         code = fields.get("code", [""])[0].strip()
         options = weather.places(code)
         if not options:
@@ -149,12 +156,13 @@ async def dashboard(request: Request):
             index = fields["place"][0]
             if not index.isascii() or not index.isdigit() or int(index) >= len(options):
                 return Response(status_code=400)
-            weather.select(code, int(index))
-            return RedirectResponse("/", status_code=303)
+            if weather.select(code, int(index)):
+                return RedirectResponse("/", status_code=303)
+            choices = f"<p role='alert'>Höchstens {weather.MAX_SPOTS} Orte. Bitte zuerst einen entfernen.</p>"
         else:
-            choices = f'<form method="post"><h2>Ort für {code} auswählen</h2>' + (
+            choices = f'<form method="post"><h2>Ort für {code} hinzufügen</h2>' + (
                 f'<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="code" value="{code}">')
             for i, (name, state, lat, lon) in enumerate(options):
-                choices += f'<button class="place" name="place" value="{i}">{escape(name)} · {escape(state)} <b>Übernehmen →</b></button>'
+                choices += f'<button class="place" name="place" value="{i}">{escape(name)} · {escape(state)} <b>Hinzufügen →</b></button>'
             choices += "</form>"
     return await run_in_threadpool(overview.render, request, csrf, stats(), choices, code)

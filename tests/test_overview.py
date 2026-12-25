@@ -31,11 +31,11 @@ def test_filled_and_escaped(ui, monkeypatch):
     t.stops([dict(id="1", name="Platz <1>", lines=[])])
     w.select("10115", 0)
     lines = b"W1 Berlin\n25.12.2026 14:15\n-2 \xc2\xb0C \xc2\xb7 Schnee\n9 km/h \xc2\xb7 0,1 mm\n"+b"Fr -4/-1\xc2\xb0 Schnee 60%\n"*5
-    monkeypatch.setattr(w, "forecast", lambda: s.Response(lines))
+    monkeypatch.setattr(w, "refresh", lambda rows, _: [(r, lines) for r in rows])
     page = ui.get("/").text
     for text in ("10115 Berlin", "-2 °C · Schnee", "-4 bis -1°", "noch nicht freigegeben: Fotos", "Platz &lt;1&gt;", "1 Haltestelle<", "2 von 4 aktiv"):
         assert text in page
-    monkeypatch.setattr(w, "forecast", lambda: s.Response(status_code=503))
+    monkeypatch.setattr(w, "refresh", lambda rows, _: [(r, None) for r in rows])
     assert "gerade nicht erreichbar" in ui.get("/").text
 
 

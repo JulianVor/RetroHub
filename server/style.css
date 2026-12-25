@@ -39,5 +39,10 @@ code{background:var(--tint);padding:12px;display:block;margin:0 0 14px;border-ra
 .sky .more{color:#d3e2ff}.sky .more>summary{color:#fff}.sky label{color:#fff}
 .sky input[type=text]{background:#fff;color:#162946}.sky button{background:#fff;color:#163d76}
 footer{color:var(--soft);font-size:14px;margin-top:24px}
-.days+form,form+form,.days+.more{margin-top:14px}.row form{margin:0}
+form+form,.days+.more{margin-top:14px}.row form{margin:0}
 @media(max-width:480px){nav{justify-content:space-between;width:calc(100% + 16px);margin:0 -8px;gap:0}nav a{padding:9px 8px;font-size:14px}}
+.skies{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:16px 0;scrollbar-width:thin}
+.skies article{margin:0;flex:0 0 min(88%,460px);scroll-snap-align:start}.skies article:only-child{flex-basis:100%}
+.spots .more{margin:0}.spots .more>summary{padding:0}.spots .list+form{border-top:1px solid var(--edge);padding-top:14px}
+.days b,.days span{display:block}
+.skies article:not(:only-child) .days{grid-template-columns:1fr;gap:4px}.skies article:not(:only-child) .days div{display:grid;grid-template-columns:32px 1fr 1.3fr;align-items:center;padding:5px 10px}
