@@ -1,3 +1,9 @@
+# 0.7.3 · Google-Fehler bei Fotos
+
+- Lehnt Google ein Foto ab, stehen der genaue Grund am W995 und im Protokoll des Servers
+- Ein nicht mehr verfügbares Album wird auch bei der Antwort 403 ersetzt
+- Nur der Server ändert sich, die App 0.7.2 bleibt
+
 # 0.7.2 · Fotoübertragung
 
 - Der Server nimmt Foto-Pakete auch ohne Längenangabe an

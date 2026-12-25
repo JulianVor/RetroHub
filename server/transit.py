@@ -24,7 +24,7 @@ from planner.google import BERLIN
 from . import hvv, linestyle
 from .weather import NoRedirect
 
-VERSION = "0.7.2"
+VERSION = "0.7.3"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")

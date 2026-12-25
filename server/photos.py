@@ -63,18 +63,35 @@ def album(who, session, fresh=False):
         if row and not fresh:
             return row[0]
     with session.post(API+"albums", json=dict(album=dict(title=ALBUM)), timeout=(5, 30)) as reply:
-        check(reply)
+        check(reply, "Album")
         ident = reply.json()["id"]
     with closing(database()) as db, db:
         db.execute("INSERT OR REPLACE INTO photo_album VALUES(?,?)", (who, ident))
     return ident
 
 
-def check(reply):
+def details(reply):
+    """Reason code and message of a refusal."""
+    try:
+        error = reply.json()["error"]
+        reasons = [x["reason"] for x in error.get("details", []) if x.get("reason")]
+        return (reasons or [error.get("status", "")])[0], " ".join(str(error.get("message", "")).split())[:160]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "", " ".join(str(reply.text).split())[:160]
+
+
+def check(reply, step):
     if reply.status_code in (200, 207):
         return
-    if reply.status_code in (401, 403):
-        raise Trouble("Google verweigert den Zugriff. In der Google Cloud Console die Photos Library API aktivieren.")
+    reason, text = details(reply)
+    # Without it, only the phone would ever know. Holds no token and no photo name.
+    print("Google Fotos:", step, reply.status_code, reason, text, flush=True)
+    if reason == "SERVICE_DISABLED":
+        raise Trouble("In der Google Cloud Console die Photos Library API aktivieren.")
+    if reply.status_code == 401 or "SCOPE" in reason or "authentication scopes" in text:
+        raise Trouble("Die Erlaubnis zum Hochladen fehlt oder ist abgelaufen. Fotos im Dashboard trennen, neu verbinden und dabei alle Häkchen setzen.")
+    if reply.status_code == 403:
+        raise Trouble(f"Google lehnt ab ({step}, 403 {reason}): {text}")
     if reply.status_code == 429:
         raise Trouble("Google nimmt gerade keine weiteren Fotos an. Bitte später fortsetzen.")
     raise Trouble(f"Google Fotos meldet einen Fehler ({reply.status_code}).")
@@ -84,15 +101,15 @@ def upload(session, who, name, data):
     with session.post(API+"uploads", data=data, timeout=(5, 90), headers={
             "Content-Type": "application/octet-stream", "X-Goog-Upload-Content-Type": "image/jpeg",
             "X-Goog-Upload-Protocol": "raw"}) as reply:
-        check(reply)
+        check(reply, "Upload")
         token = reply.text
     item = dict(simpleMediaItem=dict(fileName=name, uploadToken=token))
     for fresh in (False, True):
         with session.post(API+"mediaItems:batchCreate", timeout=(5, 60),
                           json=dict(albumId=album(who, session, fresh), newMediaItems=[item])) as reply:
-            if reply.status_code in (400, 404) and not fresh:
-                continue  # The album was deleted. Make a new one.
-            check(reply)
+            if not fresh and (reply.status_code in (400, 404) or reply.status_code == 403 and "album" in details(reply)[1].lower()):
+                continue  # The album was deleted or is no longer ours. Make a new one.
+            check(reply, "Speichern")
             result = reply.json()["newMediaItemResults"][0]
         if not result.get("mediaItem", {}).get("id"):
             text = " ".join(str(result.get("status", {}).get("message", "")).split())[:80]

@@ -29,12 +29,13 @@ class Google:
 
     def __init__(self):
         self.uploads, self.items, self.albums, self.gone, self.error, self.result = [], [], 0, set(), None, None
+        self.body, self.refusal = {}, Reply({}, 404)
 
     def post(self, url, timeout, data=None, json=None, headers=None):
         if isinstance(self.error, Exception):
             raise self.error
         if self.error:
-            return Reply({}, self.error)
+            return Reply(self.body, self.error)
         if url.endswith("/uploads"):
             assert headers["X-Goog-Upload-Protocol"] == "raw"
             self.uploads.append(data)
@@ -44,7 +45,7 @@ class Google:
             return Reply(dict(id=f"album{self.albums}"))
         assert url.endswith("/mediaItems:batchCreate")
         if json["albumId"] in self.gone:
-            return Reply({}, 404)
+            return self.refusal
         self.items.append((json["albumId"], json["newMediaItems"][0]["simpleMediaItem"]))
         return Reply(dict(newMediaItemResults=[self.result or dict(mediaItem=dict(id="x"))]))
 
@@ -126,7 +127,7 @@ def test_interrupted_and_invalid(phone):
     assert post(b"RHP1"+bytes(d.BULK)).status_code == 413
 
 
-@pytest.mark.parametrize("error,text", [(403, "Photos Library API"), (429, "später fortsetzen"), (500, "(500)"),
+@pytest.mark.parametrize("error,text", [(429, "später fortsetzen"), (500, "(500)"),
                                         (OSError(), "nicht erreichbar"), (RefreshError("x"), "neu verbinden")])
 def test_google_trouble(phone, error, text):
     line = f"a/A.JPG\t{len(JPEG)}\t0"
@@ -136,6 +137,27 @@ def test_google_trouble(phone, error, text):
     assert transfer(phone, line) == "E\tGoogle hat das Foto nicht angenommen: No space"
     phone.google.result = None
     assert phone.bulk(b"L"+line.encode()) == "L\t0" and transfer(phone, line) == "DONE"
+
+
+@pytest.mark.parametrize("status,error,text", [
+    (403, dict(message="x", details=[dict(reason="SERVICE_DISABLED")]), "Photos Library API aktivieren"),
+    (403, dict(message="Request had insufficient authentication scopes.", status="PERMISSION_DENIED"), "neu verbinden"),
+    (401, dict(message="x", status="UNAUTHENTICATED"), "neu verbinden"),
+    (403, dict(message="Some\nother reason", status="PERMISSION_DENIED"), "(Upload, 403 PERMISSION_DENIED): Some other reason")])
+def test_refusal_names_reason(phone, capsys, status, error, text):
+    phone.google.error, phone.google.body = status, dict(error=error)
+    assert text in transfer(phone, f"a/A.JPG\t{len(JPEG)}\t0")
+    assert f"Upload {status}" in capsys.readouterr().out
+
+
+def test_album_refused(phone):
+    google = phone.google
+    google.gone.add("album1")
+    google.refusal = Reply(dict(error=dict(message="No permission to add media items to this album.", status="PERMISSION_DENIED")), 403)
+    assert transfer(phone, f"a/A.JPG\t{len(JPEG)}\t0") == "DONE" and google.items[0][0] == "album2"
+    google.gone.add("album2")
+    google.refusal = Reply(dict(error=dict(message="Other", status="PERMISSION_DENIED")), 403)
+    assert "Speichern, 403" in transfer(phone, f"a/B.JPG\t{len(JPEG)+1}\t0", JPEG+b"x") and google.albums == 2
 
 
 def test_chunked_request(phone, monkeypatch):
