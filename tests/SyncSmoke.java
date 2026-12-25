@@ -234,9 +234,18 @@ public class SyncSmoke extends RetroHub {
         System.setProperty("fileconn.dir.photos","file:///c:/pictures/");
         PhotoSync p=new PhotoSync(display,home,link);
         javax.microedition.lcdui.Command start=(javax.microedition.lcdui.Command)field(p,"start",null);
+        field(p,"askOwn",Boolean.FALSE);
         field(p,"gateway","127.0.0.1:18772");
         p.begin();
-        wait("Kein WLAN erkannt");
+        if(wait("Kein WLAN erkannt").indexOf("127.0.0.1:18772: ConnectException")<0) throw new Exception("details");
+        // A private address of the phone itself decides without a router. Here it is whatever this machine has.
+        field(p,"askOwn",Boolean.TRUE);
+        java.lang.reflect.Method own=PhotoSync.class.getDeclaredMethod("own",new Class[]{boolean.class});
+        own.setAccessible(true);
+        Object address=own.invoke(p,new Object[]{Boolean.TRUE});
+        System.out.println("OWN "+address+" "+field(p,"details",null));
+        field(p,"askOwn",Boolean.FALSE);
+        if(String.valueOf(field(p,"details",null)).indexOf("Eigene Adresse: "+java.net.InetAddress.getLocalHost().getHostAddress())<0) throw new Exception("own address");
         field(p,"gateway","127.0.0.1:18771");
         System.setProperty("test.denied","1");
         p.begin();

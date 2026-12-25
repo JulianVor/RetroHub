@@ -1,3 +1,8 @@
+# 0.7.1 · WLAN-Erkennung
+
+- Die App erkennt das WLAN zuerst an der eigenen Netzadresse, dann am Router, und wartet länger auf Antwort
+- Ohne WLAN zeigt sie, was die Prüfung ergeben hat
+
 # 0.7.0 · Fotos zu Google Fotos
 
 - Neue Kamerafotos vom W995 zu Google Fotos hochladen, von Hand gestartet und nur im WLAN

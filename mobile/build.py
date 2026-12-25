@@ -53,13 +53,13 @@ run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.7.0
+MIDlet-Version: 0.7.1
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0
 MIDlet-Permissions-Opt: javax.microedition.io.Connector.http,
- javax.microedition.io.Connector.https,\n javax.microedition.media.control.VideoControl.getSnapshot,\n javax.microedition.location.Location,\n javax.microedition.pim.ContactList.write,\n javax.microedition.io.Connector.file.read
+ javax.microedition.io.Connector.https,\n javax.microedition.media.control.VideoControl.getSnapshot,\n javax.microedition.location.Location,\n javax.microedition.pim.ContactList.write,\n javax.microedition.io.Connector.file.read,\n javax.microedition.io.Connector.serversocket,\n javax.microedition.io.Connector.datagramreceiver
 """
 jar = Path("dist/RetroHub.jar")
 with zipfile.ZipFile("build/pre.jar") as src, zipfile.ZipFile(jar,"w") as out:

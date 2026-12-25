@@ -19,7 +19,7 @@ Durchsucht werden DCIM auf Speicherkarte und Telefon sowie der ältere Kameraord
 
 ## WLAN-Prüfung
 
-Java-Apps können die Verbindungsart nicht zuverlässig abfragen. RetroHub prüft deshalb, ob der Router im Heimnetz antwortet. Über Mobilfunk ist er nicht erreichbar. Ausprobiert werden 192.168.178.1, 192.168.2.1, 192.168.0.1 und 192.168.1.1. Bei anderer Adresse in den Optionen „Router-Adresse“ eintragen, ein leeres Feld stellt die Automatik wieder her. Während der Übertragung wiederholt die App die Prüfung etwa alle 200 KB.
+Java-Apps können die Verbindungsart nicht zuverlässig abfragen. RetroHub fragt deshalb zuerst die eigene Netzadresse ab. Beginnt sie mit 192.168, gilt das als WLAN, denn Mobilfunknetze vergeben üblicherweise andere Adressen. Sonst prüft die App, ob der Router im Heimnetz antwortet. Über Mobilfunk ist er nicht erreichbar. Ausprobiert werden die aus der eigenen Adresse abgeleiteten sowie 192.168.178.1, 192.168.2.1, 192.168.0.1 und 192.168.1.1. Bei anderer Adresse in den Optionen „Router-Adresse“ eintragen, ein leeres Feld stellt die Automatik wieder her. Während der Übertragung wiederholt die App die Prüfung etwa alle 200 KB.
 
 ## Schon hochgeladene Fotos
 

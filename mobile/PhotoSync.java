@@ -24,6 +24,8 @@ final class PhotoSync implements Runnable,CommandListener {
     private boolean ready;
     private String gateway="";
     private String wifi;
+    private boolean askOwn=true;
+    private String details="";
     private Camera camera;
     private Vector fresh;
 
@@ -131,14 +133,64 @@ final class PhotoSync implements Runnable,CommandListener {
     }
 
     /** Any normal page of the router proves the home network. A proxy of the operator would answer with 5xx. */
-    static boolean answers(String address) {
+    private boolean answers(String address) {
         HttpConnection c=null;
+        String note;
         try {
             c=(HttpConnection)Connector.open("http://"+address+"/",Connector.READ,true);
             int code=c.getResponseCode();
-            return code>=200 && code<404;
-        } catch(Exception no) { return false; }
+            if(code>=200 && code<500 && code!=403 && code!=407) return true;
+            note="Antwort "+code;
+        } catch(Exception no) { note=reason(no); }
         finally { if(c!=null) try { c.close(); } catch(IOException ignored) {} }
+        note(address+": "+note);
+        return false;
+    }
+
+    private static String reason(Throwable ex) {
+        String name=ex.getClass().getName(), text=ex.getMessage();
+        name=name.substring(name.lastIndexOf('.')+1);
+        return text==null || text.length()==0?name:name+" "+text.substring(0,Math.min(40,text.length()));
+    }
+
+    private synchronized void note(String text) { details+="\n"+text; }
+
+    /** The phone's own address in the current network, or null. Opens a port for a moment without accepting anything. */
+    private String own(boolean explain) {
+        if(!askOwn) return null;
+        String[] ways={"socket://:47123","socket://","datagram://:47124"};
+        for(int way=0;way<ways.length;way++) {
+            Connection c=null;
+            try {
+                c=Connector.open(ways[way]);
+                String at=way<2?((ServerSocketConnection)c).getLocalAddress():((UDPDatagramConnection)c).getLocalAddress();
+                if(explain) note("Eigene Adresse: "+at);
+                if(at!=null && local(at)) return at;
+            } catch(Throwable no) { if(explain) note("Eigene Adresse: "+reason(no)); }
+            finally { if(c!=null) try { c.close(); } catch(IOException ignored) {} }
+        }
+        return null;
+    }
+
+    /** Mobile networks hand out other ranges, so this one means a router nearby. */
+    private static boolean home(String address) { return address!=null && address.startsWith("192.168."); }
+
+    /** The own address decides, or else a router that answers. */
+    private boolean connected() {
+        details="";
+        String own=own(true);
+        if(home(own)) { wifi=null; return true; }
+        Vector all=new Vector();
+        if(gateway.length()>0) all.addElement(gateway);
+        if(own!=null) {
+            String net=own.substring(0,own.lastIndexOf('.')+1);
+            all.addElement(net+"1");
+            all.addElement(net+"254");
+        }
+        if(gateway.length()==0 || own!=null) for(int i=0;i<USUAL.length;i++) all.addElement(USUAL[i]);
+        String[] candidates=new String[all.size()];
+        all.copyInto(candidates);
+        return wifi(candidates);
     }
 
     /** Asks all candidates at once, because a missing address may take long to fail. */
@@ -158,7 +210,7 @@ final class PhotoSync implements Runnable,CommandListener {
                 }
             }).start();
         }
-        long end=System.currentTimeMillis()+12000;
+        long end=System.currentTimeMillis()+25000;
         synchronized(found) {
             while(found[0]==null && open[0]>0 && !stop) {
                 long left=end-System.currentTimeMillis();
@@ -170,7 +222,7 @@ final class PhotoSync implements Runnable,CommandListener {
         }
     }
 
-    private boolean still() { return wifi(new String[]{wifi}); }
+    private boolean still() { return wifi==null?home(own(false)):wifi(new String[]{wifi}); }
 
     public void run() {
         try {
@@ -188,10 +240,10 @@ final class PhotoSync implements Runnable,CommandListener {
     }
 
     private void check() throws Exception {
-        if(!wifi(gateway.length()>0?new String[]{gateway}:USUAL)) {
+        if(!connected()) {
             if(!stop) throw new Problem("Kein WLAN erkannt. Fotos gehen nur über dein WLAN, damit kein Datenvolumen verbraucht wird.\n\n"
-                +(gateway.length()>0?"Der Router "+gateway+" antwortet nicht.":"Keine der üblichen Router-Adressen antwortet.")
-                +" Bist du verbunden, trage unter Router-Adresse die Adresse deines Routers ein.");
+                +"Bist du verbunden, trage in den Optionen unter Router-Adresse die Adresse deines Routers ein.\n\nPrüfung:"+details
+                +(details.indexOf("192.168.")<0?"\nRouter: keine Antwort":""));
             return;
         }
         String hello=ask(new byte[0],"photos");
