@@ -69,6 +69,7 @@ final class MapStore {
 
     void load() throws Exception {
         areas.removeAllElements();
+        settings(false);
         RecordStore db=RecordStore.openRecordStore("rh-maps",true);
         try {
             RecordEnumeration all=db.enumerateRecords(null,null,false);
@@ -393,15 +394,154 @@ final class MapStore {
         return out;
     }
 
+    // ---- tiles and places from the network
+
+    /** The map without an area. Its tiles come one by one and stay on the card. */
+    final Area live=new Area();
+    /** Fill the gaps of offline maps as well. */
+    boolean online;
+    private static final int MOST=60000000;
+    private static final long OLD=60L*86400000;
+    private String cache="";
+    int cached;
+    private boolean broken;
+    private final Hashtable folders=new Hashtable();
+
+    private void settings(boolean write) throws Exception {
+        live.id="online"; live.name="Online-Karte"; live.version="-"; live.max=16;
+        RecordStore db=RecordStore.openRecordStore("rh-maplive",true);
+        try {
+            if(!write) {
+                if(db.getNumRecords()==0) return;
+                DataInputStream in=new DataInputStream(new ByteArrayInputStream(db.getRecord(1)));
+                online=in.readBoolean(); cache=in.readUTF(); cached=in.readInt();
+                live.viewX=in.readInt(); live.viewY=in.readInt(); live.viewZoom=in.readInt();
+                return;
+            }
+            ByteArrayOutputStream buf=new ByteArrayOutputStream();
+            DataOutputStream out=new DataOutputStream(buf);
+            out.writeBoolean(online); out.writeUTF(cache); out.writeInt(cached);
+            out.writeInt(live.viewX); out.writeInt(live.viewY); out.writeInt(live.viewZoom);
+            byte[] data=buf.toByteArray();
+            if(db.getNumRecords()==0) db.addRecord(data,0,data.length); else db.setRecord(1,data,0,data.length);
+        } finally { db.closeRecordStore(); }
+    }
+
+    synchronized void remember() { try { settings(true); } catch(Exception optional) {} }
+
+    boolean caching() { return cache.length()>0; }
+
+    private String place(int zoom,int x,int y) { return cache+zoom+"-"+(x>>4)+"-"+(y>>4)+"/"; }
+
+    /** A tile kept from an earlier look, or null. Old ones are fetched again when there is a network. */
+    Image kept(int zoom,int x,int y,boolean network) {
+        if(cache.length()==0) return null;
+        try {
+            FileConnection f=(FileConnection)Connector.open(place(zoom,x,y)+x+"-"+y+".rhm",Connector.READ);
+            try {
+                if(!f.exists() || network && System.currentTimeMillis()-f.lastModified()>OLD) return null;
+                byte[] png=new byte[(int)f.fileSize()];
+                DataInputStream in=f.openDataInputStream();
+                try { in.readFully(png); } finally { in.close(); }
+                return Image.createImage(png,0,png.length);
+            } finally { f.close(); }
+        } catch(Exception unreadable) { return null; }
+    }
+
+    /** Keeping is optional: without room or permission the map still works. */
+    synchronized void keep(int zoom,int x,int y,byte[] data,int at,int length) {
+        if(broken || cached>MOST) return;
+        try {
+            if(cache.length()==0) {
+                String dir=PodcastFiles.directory()+"maps/";
+                PodcastFiles.folder(dir);
+                dir+="online/";
+                PodcastFiles.folder(dir);
+                cache=dir;
+                remember();
+            }
+            String dir=place(zoom,x,y);
+            if(!folders.containsKey(dir)) { PodcastFiles.folder(dir); folders.put(dir,""); }
+            FileConnection f=PodcastFiles.open(dir+x+"-"+y+".rhm");
+            try {
+                if(f.exists()) f.delete();
+                f.create();
+                OutputStream out=f.openOutputStream();
+                try { out.write(data,at,length); } finally { out.close(); }
+            } finally { f.close(); }
+            cached+=length;
+        } catch(Exception full) { broken=true; }
+    }
+
+    synchronized void clear(Maps ui) throws Exception {
+        if(cache.length()==0) return;
+        Vector dirs=names(cache);
+        for(int i=0;i<dirs.size();i++) {
+            String dir=cache+dirs.elementAt(i);
+            Vector files=names(dir);
+            for(int k=0;k<files.size();k++) delete(dir+files.elementAt(k));
+            delete(dir);
+            ui.progress(100*(i+1)/dirs.size(),"Leere Zwischenspeicher");
+        }
+        folders.clear();
+        cached=0;
+        broken=false;
+        remember();
+    }
+
+    private static Vector names(String url) throws IOException {
+        Vector out=new Vector();
+        FileConnection dir=(FileConnection)Connector.open(url,Connector.READ);
+        try { if(dir.exists()) for(Enumeration e=dir.list();e.hasMoreElements();) out.addElement(e.nextElement()); }
+        finally { dir.close(); }
+        return out;
+    }
+
+    /** Asks until the server is done. Null after a cancel. */
+    static byte[] patient(DeviceLink link,String command,Maps ui) throws Exception {
+        for(int n=0;n<60;n++) {
+            byte[] data=link.fetch(command);
+            if(ui.cancelled) return null;
+            if(data.length!=4 || data[0]!='W') return data;
+            ui.note("Frage den Ladendienst … "+(n+1)*2+" s");
+            for(int s=0;s<10 && !ui.cancelled;s++) Thread.sleep(waiting);
+            if(ui.cancelled) return null;
+        }
+        throw new IOException("Der Ladendienst antwortet nicht. Bitte später erneut versuchen.");
+    }
+
+    static int waiting=200;
+
+    static Vector remotePlaces(DeviceLink link,char group,String text,int x,int y,boolean open,String[] holidays,Maps ui) throws Exception {
+        byte[] data=patient(link,"map shops "+(group==0?'0':group)+" "+x+" "+y+(group==0?" "+text.trim():""),ui);
+        if(data==null) return new Vector();
+        if(data.length<4 || data[0]!='H' || data[1]!='\t') throw new IOException(refusal(data));
+        return read(new ByteArrayInputStream(data),group,"",x,y,open,50,holidays,ui);
+    }
+
+    static Vector remoteSearch(DeviceLink link,String text) throws Exception {
+        String[] lines=PhonePlanner.split(link.send("map find "+text.trim()),'\n');
+        if(!lines[0].equals("F")) throw new IOException("Suche nicht verfügbar.");
+        Vector out=new Vector();
+        for(int i=1;i<lines.length;i++) {
+            String[] r=PhonePlanner.split(lines[i],'\t');
+            if(r.length==3) out.addElement(r);
+        }
+        return out;
+    }
+
     /** Nearest places of one category, or with a text in name or kind when the category is 0. */
     static Vector places(Area a,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Maps ui) throws Exception {
+        FileConnection f=(FileConnection)Connector.open(a.url+file(0,1,0),Connector.READ);
+        try { return read(f.openInputStream(),group,text,x,y,open,limit,holidays,ui); }
+        finally { f.close(); }
+    }
+
+    private static Vector read(InputStream in,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Maps ui) throws Exception {
         Vector out=new Vector();
         Date now=new Date();
         String wish=fold(text.trim());
         byte[] quick=plain(wish);
-        FileConnection f=(FileConnection)Connector.open(a.url+file(0,1,0),Connector.READ);
-        try {
-            InputStream in=f.openInputStream();
             try {
                 byte[] block=new byte[8192],line=new byte[1200];
                 int length=0,n,left=Integer.MAX_VALUE;
@@ -453,7 +593,6 @@ final class MapStore {
                     if(jump>0) skip(in,jump);
                 }
             } finally { in.close(); }
-        } finally { f.close(); }
         return out;
     }
 

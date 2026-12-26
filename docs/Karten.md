@@ -1,6 +1,6 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.14.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.15.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
@@ -33,6 +33,15 @@ Karten aus 0.13.0 enthalten noch keine Läden. Im Dashboard einmal **Kartendaten
 - Es zählen Uhrzeit und Datum des Handys.
 - **Kartendaten erneuern** holt die Läden immer neu, auch wenn sich die Karte nicht geändert hat. Das dauert meist unter einer Minute, bei großen Gebieten länger. Ist der Dienst überlastet, bleiben die bisherigen Läden erhalten.
 
+## Online nachladen
+
+- **Online-Karte** in der Kartenliste zeigt jede Gegend übers Netz. Sie beginnt am ersten Wetterort des Dashboards. **Ort suchen** kennt Orte und Postleitzahlen in Deutschland, Straßen nur in Offline-Karten.
+- In einer Offline-Karte ergänzt **Optionen → Online nachladen** alles, was ihr fehlt: Gebiete jenseits des Rands, nähere Stufen und Läden. Der Schalter ist zunächst aus und gilt für alle Karten. Offline-Teile haben immer Vorrang.
+- Ein Bildschirm braucht je nach Gegend etwa 30 bis 70 KB. Das geht auch über Mobilfunk und kann dort Geld kosten. Bei EDGE sind grob drei bis zehn Sekunden je neuem Ausschnitt zu erwarten (geschätzt). **Hilfe und Quelle** zeigt die geladene Menge seit dem Öffnen.
+- Angesehene Teile bleiben bis zu einer Gesamtgröße von 60 MB auf der Speicherkarte und werden mit Netz nach 60 Tagen erneuert. Auf dem Eintrag Online-Karte leert **Vom Handy löschen** den Speicher.
+- Läden kommen online aus einem Umkreis von etwa 4 km. Die erste Suche in einer Gegend dauert einige Sekunden, bei überlastetem Dienst bis zu einer Minute.
+- Ohne Verbindung versucht es die Karte nach 5 Sekunden erneut, danach in wachsenden Abständen bis zu einer Minute.
+
 ## Größe
 
 | Gebiet | Umkreis | Detail | Größe |
@@ -45,9 +54,9 @@ Auf dem Land sind Karten deutlich kleiner. Höchstens acht Karten, bis 15 km Umk
 ## Grenzen und Datenschutz
 
 - Keine Routenplanung, keine Abbiegehinweise und kein Verkehr.
-- Geladen wird nur, wenn die App ein WLAN erkennt, mit derselben Prüfung wie beim Fotoabgleich.
+- Ganze Karten werden nur geladen, wenn die App ein WLAN erkennt, mit derselben Prüfung wie beim Fotoabgleich.
 - Die Dateien liegen auf der Speicherkarte unter Music/RetroHub/maps, damit nur ein Ordner freigegeben werden muss. **Vom Handy löschen** entfernt sie wieder.
-- Der Standort bleibt auf dem Handy. Die App sendet ihn für Karten nirgendwohin.
+- Ohne Online-Karte und Online nachladen bleibt der Standort auf dem Handy. Online erfährt der eigene Server den sichtbaren Ausschnitt und bei der Ladensuche die Position. OpenFreeMap und private.coffee sehen nur die Server-IP und das ungefähre Gebiet. RetroHub speichert Positionen nicht dauerhaft, der Server hält Kartenteile und Ladenlisten nur im Arbeitsspeicher.
 - Der Server ruft Kacheln bei OpenFreeMap ab. Der Anbieter sieht die Server-IP und das gewählte Gebiet. RetroHub hält dessen Regeln für Offline-Karten ein: höchstens 3.000 Kacheln und 50 MB je Karte, höchstens vier Abrufe gleichzeitig (RetroHub nutzt drei), nur nach einem Klick.
 - Die fertigen Karten liegen im Datenvolume unter maps und sind nicht in einer reinen SQLite-Sicherung enthalten. Nach einem Restore **Kartendaten erneuern** wählen.
 
@@ -58,3 +67,5 @@ Kartendaten: [OpenFreeMap](https://openfreemap.org/) [© OpenMapTiles](https://w
 server/map_places.py fragt Läden bei der Overpass-Instanz von private.coffee ab, die laut OpenStreetMap-Wiki für beliebige Projekte offen ist. Dieser Anbieter sieht die Server-IP und das Gebiet. Die Läden bilden einen eigenen Block der Karte, die Öffnungszeiten sind für das Handy in Minuten je Wochentag umgerechnet.
 
 server/map_build.py läuft je Karte als eigener Prozess, liest Vektorkacheln der Stufen 10 bis 14 und zeichnet daraus mit Pillow PNG-Kacheln bis Stufe 15 oder 16. Je 4 × 4 Kacheln bilden einen Block mit Prüfsumme. Das Handy holt mit `map list` die Blockliste und mit `map next` die fehlenden Blöcke in verschlüsselten Teilen von höchstens 32 KB über /v1/sync.
+
+server/map_live.py zeichnet einzelne Kacheln mit einer festen, kleinen Palette auf Abruf. `map live` liefert bis zu vier sichtbare Kacheln in einer Antwort, `map shops` die nächsten Läden. Während der Server arbeitet, antwortet er mit WAIT.

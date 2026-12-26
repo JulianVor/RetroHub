@@ -19,7 +19,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from . import map_draw as draw, map_places
 
 SOURCE = "https://tiles.openfreemap.org/planet"
-AGENT = "RetroHub/0.14 (self-hosted offline maps)"
+AGENT = "RetroHub/0.15 (self-hosted offline maps)"
 # Terms of OpenFreeMap for offline areas: at most 3000 tiles, 50 MB and 4 parallel requests per download.
 MAX_TILES, MAX_BYTES, PARALLEL = 3000, 50_000_000, 3
 LOW, BLOCK = 10, 4

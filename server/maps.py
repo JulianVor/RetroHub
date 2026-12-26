@@ -116,6 +116,10 @@ def command(text):
     if text == "map":
         lines = [f'{r["id"]}\t{r["name"]}\t{"ready" if r["version"] else r["state"]}\t{r["version"]}\t{r["bytes"]}' for r in rows()]
         return "\n".join(["K", *lines])
+    from . import map_live
+    live = map_live.command(text)
+    if live is not None:
+        return live
     listed = re.fullmatch("map list ([0-9a-f]{12})", text)
     if listed:
         row = get(listed[1])

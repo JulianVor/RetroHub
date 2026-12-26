@@ -1,3 +1,11 @@
+# 0.15.0 · Karten online nachladen
+
+- Neuer Eintrag **Online-Karte** in der Kartenliste: jede Gegend ansehen, ohne vorher eine Karte zu laden.
+- In Offline-Karten **Optionen → Online nachladen**: fehlende Kartenteile und Läden außerhalb des Gebiets kommen übers Netz. Zunächst aus.
+- Angesehene Teile bleiben auf der Speicherkarte und sind später ohne Netz da.
+- Kleinere Kacheln und gebündelte Anfragen für langsame Verbindungen.
+- Server und JAR gemeinsam aktualisieren. [Details](docs/Karten.md)
+
 # 0.14.1 · Kartendownload robuster
 
 - Eine kurz unterbrochene Verbindung oder ein einzelner Schreibfehler beendet den Kartendownload nicht mehr. Die App versucht es bis zu siebenmal.

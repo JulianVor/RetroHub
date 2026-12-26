@@ -200,12 +200,12 @@ def boxes(lat, lon, radius):
     return [(lat-dy+2*dy*j/n, lon-dx+2*dx*i/n, lat-dy+2*dy*(j+1)/n, lon-dx+2*dx*(i+1)/n) for j in range(n) for i in range(n)]
 
 
-def ask(box, opener, agent):
+def ask(box, opener, agent, waits=None):
     kinds = "|".join(AMENITIES)
     query = (f'[out:csv({",".join(COLUMNS)};false;"\\t")][timeout:60][bbox:{",".join(f"{v:.5f}" for v in box)}];'
              f'(nwr[amenity~"^({kinds})$"];nwr[shop];);out center;')
     # Busy servers refuse at once with 429 or 504. Later attempts usually succeed.
-    for wait in (*WAITS, 0):
+    for wait in (*(waits or WAITS), 0):
         try:
             with opener.open(Request(SERVER, data=urlencode({"data": query}).encode(), headers={"User-Agent": agent}), timeout=75) as r:
                 data = r.read(MAX_BYTES+1)
@@ -238,7 +238,8 @@ def entry(row):
     return group, float(lat), float(lon), name, hours(opening), address, re.split("[;,/]", tidy(phone or other, 60))[0].strip()[:30], kind
 
 
-def block(rows, region, today=None):
+def sort(rows):
+    """Lines per category, without doubles."""
     seen, lines = {}, {}
     for row in rows:
         try:
@@ -255,6 +256,10 @@ def block(rows, region, today=None):
             continue
         near.append((x, y))
         lines.setdefault(group, []).append("\t".join((group, str(x), str(y), *texts))+"\n")
+    return lines
+
+
+def pack(lines, region, today=None):
     year = (today or date.today()).year
     free = " ".join(d.strftime("%Y%m%d") for y in range(year, year+3) for d in holidays(region, y))
     body, places = [], []
@@ -264,14 +269,23 @@ def block(rows, region, today=None):
         places.append(f"{group}{at}:{len(data)}")
         body.append(data)
         at += len(data)
-    return f"H\t{free}\t{' '.join(places)}\n".encode()+b"".join(body), sum(map(len, lines.values()))
+    return f"H\t{free}\t{' '.join(places)}\n".encode()+b"".join(body)
 
 
-def fetch(lat, lon, radius, opener, agent, progress):
+def block(rows, region, today=None):
+    lines = sort(rows)
+    return pack(lines, region, today), sum(map(len, lines.values()))
+
+
+def collect(lat, lon, radius, opener, agent, progress, waits=None):
     rows, all_boxes = [], boxes(lat, lon, radius)
     for i, box in enumerate(all_boxes):
         # Quotes in the answer are doubled like in any CSV file.
-        rows += csv.reader(io.StringIO(ask(box, opener, agent), newline=""), delimiter="\t")
+        rows += csv.reader(io.StringIO(ask(box, opener, agent, waits), newline=""), delimiter="\t")
         progress((i+1)/len(all_boxes))
         time.sleep(.5)
-    return block(rows, state(lat, lon))
+    return rows, state(lat, lon)
+
+
+def fetch(lat, lon, radius, opener, agent, progress):
+    return block(*collect(lat, lon, radius, opener, agent, progress))

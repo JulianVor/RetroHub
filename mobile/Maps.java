@@ -6,7 +6,7 @@ import javax.microedition.lcdui.*;
 final class Maps implements CommandListener,Runnable {
     private final Display display;
     private final Displayable home;
-    private final DeviceLink link;
+    final DeviceLink link;
     final MapStore store=new MapStore();
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Command open=new Command("Öffnen",Command.ITEM,1);
@@ -33,7 +33,7 @@ final class Maps implements CommandListener,Runnable {
     private Vector near;
     private Form card;
     private char group;
-    private boolean onlyOpen,own;
+    private boolean onlyOpen,own,remote;
     private int fromX,fromY;
     private String[] holidays={""};
     private MapView view;
@@ -67,7 +67,7 @@ final class Maps implements CommandListener,Runnable {
     private static Image mark(int kind) {
         Image im=Image.createImage(24,24);
         Graphics g=im.getGraphics();
-        g.setColor(kind==0?0x2e8b57:kind==1?0xe07b00:kind==2?0x2f6fe0:0x8a8f99);
+        g.setColor(kind==4?0x743ac2:kind==0?0x2e8b57:kind==1?0xe07b00:kind==2?0x2f6fe0:0x8a8f99);
         g.fillRect(0,0,24,24);
         g.setColor(0xffffff);
         if(kind==0) for(int i=0;i<3;i++) { g.drawLine(5,12+i,10,17+i-1); g.drawLine(10,16+i,19,6+i); }
@@ -102,7 +102,9 @@ final class Maps implements CommandListener,Runnable {
         view=null;
         places=null;
         old.close();
+
         old.area.viewX=old.cx; old.area.viewY=old.cy; old.area.viewZoom=old.zoom;
+        if(old.area==store.live) { store.remember(); return; }
         try { store.save(old.area); } catch(Exception ignored) {}
     }
 
@@ -122,6 +124,8 @@ final class Maps implements CommandListener,Runnable {
             else text=MapStore.size(a.bytes);
             list.append(a.name+" ("+text+")",mark(kind));
         }
+        if(link!=null || store.caching())
+            list.append("Online-Karte"+(store.cached>0?" ("+MapStore.size(store.cached)+" gemerkt)":" (lädt übers Netz)"),mark(4));
         if(list.size()==0) list.append(link==null?"Zuerst W995 koppeln":"Noch keine Karte. Im Dashboard unter Karten anlegen.",null);
         else {
             list.setSelectedIndex(Math.max(0,Math.min(at,list.size()-1)),true);
@@ -135,8 +139,11 @@ final class Maps implements CommandListener,Runnable {
         list.addCommand(back);
     }
 
+    private int place(MapStore.Area a) { return a==store.live?store.areas.size():store.areas.indexOf(a); }
+
     private MapStore.Area chosen() {
         int i=list.getSelectedIndex();
+        if(i==store.areas.size() && (link!=null || store.caching())) return store.live;
         return i<0 || i>=store.areas.size()?null:(MapStore.Area)store.areas.elementAt(i);
     }
 
@@ -148,6 +155,7 @@ final class Maps implements CommandListener,Runnable {
         view.addCommand(back);
         view.begin();
         show(view);
+        if(a==store.live && link!=null) view.say(COST);
     }
 
     public void commandAction(Command c,Displayable d) {
@@ -159,6 +167,17 @@ final class Maps implements CommandListener,Runnable {
             if(c==all) { task("all"); return; }
             area=chosen();
             if(area==null) return;
+            if(area==store.live) {
+                if(c==one) { alert("Die Online-Karte lädt beim Ansehen. Was du angesehen hast, bleibt auf der Speicherkarte.",list); return; }
+                if(c==drop) {
+                    Form ask=new Form("Zwischenspeicher");
+                    ask.append("Gemerkte Online-Kartenteile löschen ("+MapStore.size(store.cached)+")?");
+                    ask.addCommand(yes); ask.addCommand(back);
+                    show(ask);
+                } else if(area.viewZoom==0) task("home");
+                else map(area);
+                return;
+            }
             if(c==drop) {
                 if(!area.usable()) { alert("Diese Karte ist nicht auf dem Handy.",list); return; }
                 Form ask=new Form("Karte löschen");
@@ -171,15 +190,16 @@ final class Maps implements CommandListener,Runnable {
                 else task("one");
             } else map(area);
         } else if(d==view) {
-            if(c==back) { int at=store.areas.indexOf(area); leave(); list(at); show(list); }
+            if(c==back) { int at=place(area); leave(); list(at); show(list); }
             else if(c==locate) view.locate();
             else if(c==more) {
                 options=new List("Karte "+area.name,List.IMPLICIT);
                 options.append("Läden in der Nähe",null);
-                options.append("Straße oder Ort suchen",null);
+                options.append(area==store.live?"Ort suchen":"Straße oder Ort suchen",null);
                 options.append(view.tracking()?"GPS ausschalten":"GPS einschalten",null);
                 options.append("Ganze Karte zeigen",null);
                 options.append("Hilfe und Quelle",null);
+                if(link!=null && area!=store.live) options.append("Online nachladen: "+(store.online?"Ein":"Aus"),null);
                 if(places!=null) options.append(LAST,null);
                 if(view.pin!=null) options.append(UNPIN,null);
                 options.addCommand(back);
@@ -190,7 +210,7 @@ final class Maps implements CommandListener,Runnable {
             String picked=options.getString(options.getSelectedIndex());
             int i=options.getSelectedIndex()-1;
             if(i==-1) {
-                if(!area.shops()) {
+                if(!area.shops() && !view.online()) {
                     alert("Diese Karte enthält noch keine Läden. Im Dashboard „Kartendaten erneuern“ wählen, dann hier in der Kartenliste „Aktualisieren“.",options);
                     return;
                 }
@@ -200,6 +220,13 @@ final class Maps implements CommandListener,Runnable {
                 groups.addCommand(back);
                 show(groups);
             } else if(picked.equals(LAST)) show(places);
+            else if(picked.startsWith("Online nachladen")) {
+                store.online=!store.online;
+                store.remember();
+                view.refresh();
+                show(view);
+                view.say(store.online?COST:"Nur noch gespeicherte Kartenteile");
+            }
             else if(i==0) {
                 if(input==null) {
                     input=new TextBox("Straße oder Ort","",40,TextField.ANY);
@@ -209,6 +236,7 @@ final class Maps implements CommandListener,Runnable {
             } else if(i==3) {
                 Form f=new Form("Karten");
                 f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: eigener Standort\n0: ganze Karte\n\n"
+                    +(link==null?"":"Online geladen seit dem Öffnen: "+view.received()+"\n\n")
                     +"Kartendaten: OpenFreeMap © OpenMapTiles, Data from OpenStreetMap (openstreetmap.org/copyright)");
                 f.addCommand(back);
                 show(f);
@@ -251,10 +279,11 @@ final class Maps implements CommandListener,Runnable {
             String[] r=(String[])found.elementAt(results.getSelectedIndex());
             view.show(r[0],Integer.parseInt(r[1]),Integer.parseInt(r[2]));
             show(view);
-        } else if(c==yes) task("drop");
+        } else if(c==yes) task(area==store.live?"clear":"drop");
         else if(c==back) show(view!=null?(Displayable)view:list);
     }
 
+    private static final String COST="Lädt übers Netz, je Bild etwa 50 KB";
     private static final String LAST="Letzte Treffer", UNPIN="Markierung entfernen";
 
     private void call(String number) {
@@ -304,6 +333,9 @@ final class Maps implements CommandListener,Runnable {
         if(what.equals("places")) {
             own=view.here();
             fromX=own?view.gx:view.cx; fromY=own?view.gy:view.cy;
+            // Inside an offline map its own shops are quicker and free.
+            int reach=area.reach();
+            remote=view.online() && (!area.shops() || Math.abs(fromX-area.x)>reach || Math.abs(fromY-area.y)>reach);
         }
         busy=true;
         cancelled=false;
@@ -311,9 +343,9 @@ final class Maps implements CommandListener,Runnable {
         percent=-1;
         boolean loading=what.equals("one") || what.equals("all");
         working=new Form("Karten");
-        state=new StringItem(null,loading?"WLAN und Karte prüfen …":what.equals("find") || what.equals("places")?"Suche …":what.equals("drop")?"Lösche …":"Frage den Server …");
+        state=new StringItem(null,loading?"WLAN und Karte prüfen …":what.equals("find") || what.equals("places")?"Suche …":what.equals("drop") || what.equals("clear")?"Lösche …":"Frage den Server …");
         gauge=null;
-        if(loading || what.equals("drop")) { gauge=new Gauge(null,false,100,0); working.append(gauge); }
+        if(loading || what.equals("drop") || what.equals("clear")) { gauge=new Gauge(null,false,100,0); working.append(gauge); }
         working.append(state);
         if(loading || what.equals("find") || what.equals("places")) working.addCommand(cancel);
         show(working);
@@ -336,8 +368,18 @@ final class Maps implements CommandListener,Runnable {
         try {
             if(action.equals("list")) store.merge(link.send("map"));
             else if(action.equals("drop")) store.remove(area,this);
+            else if(action.equals("clear")) store.clear(this);
+            else if(action.equals("home")) {
+                String[] at=PhonePlanner.split(link.send("map home"),'\t');
+                if(at.length!=2) throw new IOException("Bitte zuerst den Server aktualisieren.");
+                store.live.viewX=Integer.parseInt(at[0]); store.live.viewY=Integer.parseInt(at[1]); store.live.viewZoom=13;
+            }
+            else if(action.equals("places") && remote) near=MapStore.remotePlaces(link,group,group==0?shopName.getString():"",fromX,fromY,onlyOpen,holidays,this);
             else if(action.equals("places")) near=MapStore.places(area,group,group==0?shopName.getString():"",fromX,fromY,onlyOpen,50,holidays,this);
-            else if(action.equals("find")) found=MapStore.search(area,input.getString(),40,this);
+            else if(action.equals("find")) {
+                found=area==store.live?new Vector():MapStore.search(area,input.getString(),40,this);
+                if(found.size()==0 && !cancelled && view.online()) found=MapStore.remoteSearch(link,input.getString());
+            }
             else {
                 PhotoSync wifi=new PhotoSync(display,home,link);
                 if(action.equals("one")) store.download(area,link,wifi,this);
@@ -368,7 +410,7 @@ final class Maps implements CommandListener,Runnable {
         if(action.equals("find")) {
             if(error!=null || cancelled || found.size()==0) {
                 if(cancelled) show(input);
-                else alert(error!=null?error:"Nichts gefunden. Die Suche kennt Straßen, Orte, Bahnhöfe und wichtige Ziele dieser Karte.",input);
+                else alert(error!=null?error:area==store.live?"Nichts gefunden. Online kennt die Suche Orte und Postleitzahlen in Deutschland.":"Nichts gefunden. Die Suche kennt Straßen, Orte, Bahnhöfe und wichtige Ziele dieser Karte.",input);
                 return;
             }
             int x=view.fixed?view.gx:view.cx,y=view.fixed?view.gy:view.cy;
@@ -381,7 +423,8 @@ final class Maps implements CommandListener,Runnable {
             show(results);
             return;
         }
-        int at=area==null?0:store.areas.indexOf(area);
+        if(action.equals("home") && error==null) { map(area); return; }
+        int at=area==null?0:place(area);
         list(at);
         list.setCommandListener(this);
         if(error!=null) alert(error,list);

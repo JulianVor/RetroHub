@@ -397,7 +397,7 @@ public class SyncSmoke extends RetroHub {
         Maps ui=new Maps(display,home,link);
         ui.begin();
         javax.microedition.lcdui.List list=maplist(display,"Testgebiet (neu, ");
-        if(list.size()!=2 || !list.getString(1).equals("Wartet (wird erstellt)")) throw new Exception("map list");
+        if(list.size()!=3 || !list.getString(2).startsWith("Online-Karte (lädt") || !list.getString(1).equals("Wartet (wird erstellt)")) throw new Exception("map list");
         MapStore store=ui.store;
         MapStore.Area a=(MapStore.Area)store.areas.elementAt(0);
         PhotoSync wifi=new PhotoSync(display,home,link);
@@ -477,6 +477,71 @@ public class SyncSmoke extends RetroHub {
         maplist(display,"Zuerst W995");
         again.load();
         if(again.areas.size()!=0) throw new Exception("deleted");
+        online(display,home,link);
+    }
+
+    /** Loaded tiles, or 0 while one is missing. */
+    private static int pictures(MapView view) throws Exception {
+        java.util.Hashtable tiles=(java.util.Hashtable)field(view,"tiles",null);
+        int n=0;
+        synchronized(view) {
+            for(java.util.Enumeration e=tiles.elements();e.hasMoreElements();) if(e.nextElement() instanceof javax.microedition.lcdui.Image) n++;
+            return n<tiles.size()?0:n;
+        }
+    }
+
+    private static MapView live(javax.microedition.lcdui.Display display,Maps ui) throws Exception {
+        javax.microedition.lcdui.List list=(javax.microedition.lcdui.List)field(ui,"list",null);
+        list.setSelectedIndex(list.size()-1,true);
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"open",null),list);
+        return (MapView)await(display,MapView.class);
+    }
+
+    /** The map without download: tiles, cache, shops, search, use without network, clearing. */
+    private void online(javax.microedition.lcdui.Display display,javax.microedition.lcdui.Displayable home,DeviceLink link) throws Exception {
+        MapStore.waiting=5;
+        Maps ui=new Maps(display,home,link);
+        ui.begin();
+        maplist(display,"Testgebiet (neu, ");
+        MapView view=live(display,ui);
+        if(view.zoom!=13 || !view.online()) throw new Exception("home");
+        for(int n=0;n<300 && pictures(view)<2;n++) Thread.sleep(20);
+        if(pictures(view)<2 || ui.store.cached==0) throw new Exception("online tiles "+pictures(view)+" "+view.note);
+        if(Math.abs(((Integer)call(view,"micro")).intValue()-1422000)>4000) throw new Exception("scale "+call(view,"micro"));
+        field(ui,"group",new Character('S'));
+        java.lang.reflect.Method task=Maps.class.getDeclaredMethod("task",new Class[]{String.class});
+        task.setAccessible(true);
+        task.invoke(ui,new Object[]{"places"});
+        PlaceList shops=shoplist(display,null);
+        if(!names(shops).startsWith("Immer Zu|Großmarkt Süd|")) throw new Exception("online shops "+names(shops));
+        java.util.Vector towns=MapStore.remoteSearch(link,"Lüneburg");
+        if(towns.size()==0 || !((String[])towns.elementAt(0))[0].startsWith("Lüneburg")) throw new Exception("towns");
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"back",null),view);
+        // The kept tiles still show without any connection.
+        Maps offline=new Maps(display,home,null);
+        offline.begin();
+        MapView again=live(display,offline);
+        for(int n=0;n<150 && pictures(again)<2;n++) Thread.sleep(20);
+        if(again.online() || pictures(again)<2 || again.cx!=view.cx) throw new Exception("kept tiles");
+        call(again,"wake");
+        if(again.cx!=view.cx || again.cy!=view.cy) throw new Exception("moved to "+again.cx);
+        offline.commandAction((javax.microedition.lcdui.Command)field(offline,"back",null),again);
+        offline.store.clear(offline);
+        if(offline.store.cached!=0 || offline.store.kept(13,again.cx>>11,again.cy>>11,false)!=null) throw new Exception("clear");
+        // A failing server is not asked all the time.
+        ui=new Maps(display,home,new DeviceLink("http://127.0.0.1:1","0000100002000030000400005000060000700008"));
+        ui.store.load();
+        MapView lost=new MapView(ui,ui.store.live);
+        lost.begin();
+        for(int n=0;n<150 && lost.note==null;n++) Thread.sleep(20);
+        if(!"Keine Verbindung zum Server. Neuer Versuch in 5 s".equals(lost.note)) throw new Exception("no network "+lost.note);
+        lost.close();
+    }
+
+    private static Object call(Object o,String name) throws Exception {
+        java.lang.reflect.Method m=o.getClass().getDeclaredMethod(name,new Class[0]);
+        m.setAccessible(true);
+        return m.invoke(o,new Object[0]);
     }
 
     private void photos(DeviceLink link) throws Exception {

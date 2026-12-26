@@ -13,6 +13,9 @@ final class MapView extends Canvas implements Runnable {
     private final Vector order=new Vector();
     private int room=14,wide,high;
     private boolean closed;
+    private int scaleAt=-1,micro=1;
+    private long retry;
+    private int pause=5000,received;
     private Object track;
     boolean follow,fixed;
     private boolean arrived;
@@ -27,13 +30,50 @@ final class MapView extends Canvas implements Runnable {
     MapView(Maps owner,MapStore.Area area) {
         this.owner=owner; this.area=area;
         wide=getWidth(); high=getHeight();
-        if(area.viewZoom>=10 && area.viewZoom<=area.max) { cx=area.viewX; cy=area.viewY; zoom=area.viewZoom; }
+        if(area.viewZoom>=10 && area.viewZoom<=top()) { cx=area.viewX; cy=area.viewY; zoom=area.viewZoom; }
         else whole(240);
         if(!"".equals(area.version)) return;
         say("Karte ist noch unvollständig");
     }
 
-    void begin() { new Thread(this).start(); }
+    void begin() {
+        new Thread(this).start();
+        if(owner.link!=null) new Thread(new Runnable() { public void run() { network(); } }).start();
+    }
+
+    boolean online() { return owner.link!=null && (area==owner.store.live || owner.store.online); }
+
+    /** Only offline maps end somewhere. */
+    private boolean endless() { return online() || area==owner.store.live; }
+
+    private int top() { return online()?16:area.max; }
+
+    /** After switching the network on or off. */
+    void refresh() {
+        synchronized(this) {
+            for(int i=order.size()-1;i>=0;i--) if(!(tiles.get(order.elementAt(i)) instanceof Image)) {
+                tiles.remove(order.elementAt(i));
+                order.removeElementAt(i);
+            }
+            retry=0;
+        }
+        zoom=Math.min(zoom,top());
+        wake();
+    }
+
+    String received() { return (received+512)/1024+" KB"; }
+
+    /** Micrometres per pixel at zoom 16. Online the latitude may change a lot. */
+    private int micro() {
+        if(!endless()) return Math.max(1,area.micro);
+        if(scaleAt<0 || Math.abs(cy-scaleAt)>20000) {
+            double v=Math.PI*(1-2.0*cy/(1<<24)),e=1+v/1024+v*v/2097152;
+            for(int i=0;i<10;i++) e*=e;
+            micro=(int)(40075016.686/(1<<24)*1000000*2/(e+1/e));
+            scaleAt=cy;
+        }
+        return Math.max(1,micro);
+    }
 
     synchronized void close() {
         closed=true;
@@ -46,6 +86,7 @@ final class MapView extends Canvas implements Runnable {
     void say(String text) { note=text; noteUntil=System.currentTimeMillis()+5000; repaint(); }
 
     private void whole(int width) {
+        if(area==owner.store.live) { zoom=12; return; }
         cx=area.x; cy=area.y;
         zoom=area.max;
         while(zoom>10 && 2*area.reach()>>16-zoom>width) zoom--;
@@ -56,14 +97,19 @@ final class MapView extends Canvas implements Runnable {
     void show(String name,int x,int y) {
         follow=false;
         pin=name; px=x; py=y; cx=x; cy=y;
-        zoom=Math.min(area.max,Math.max(zoom,15));
+        zoom=Math.min(top(),Math.max(zoom,15));
         wake();
     }
 
     private void wake() {
         int reach=area.reach()*5/4;
-        cx=Math.max(area.x-reach,Math.min(area.x+reach,cx));
-        cy=Math.max(area.y-reach,Math.min(area.y+reach,cy));
+        if(endless()) {
+            cx=Math.max(0,Math.min((1<<24)-1,cx));
+            cy=Math.max(0,Math.min((1<<24)-1,cy));
+        } else {
+            cx=Math.max(area.x-reach,Math.min(area.x+reach,cx));
+            cy=Math.max(area.y-reach,Math.min(area.y+reach,cy));
+        }
         synchronized(this) { notifyAll(); }
         repaint();
     }
@@ -97,8 +143,9 @@ final class MapView extends Canvas implements Runnable {
 
     private void closer(int step) {
         int next=zoom+step;
-        if(next<10 || next>area.max) { say(step>0?"Näher geht es nicht":"Weiter weg geht es nicht"); return; }
+        if(next<10 || next>top()) { say(step>0?"Näher geht es nicht":"Weiter weg geht es nicht"); return; }
         zoom=next;
+        retry=0;
         wake();
     }
 
@@ -145,6 +192,7 @@ final class MapView extends Canvas implements Runnable {
     }
 
     private boolean outside() {
+        if(endless()) return false;
         int reach=area.reach()*5/4;
         return Math.abs(gx-area.x)>reach || Math.abs(gy-area.y)>reach;
     }
@@ -162,7 +210,7 @@ final class MapView extends Canvas implements Runnable {
                     if(first) say("Du bist "+distance(gx,gy,area.x,area.y)+" von der Kartenmitte entfernt, außerhalb dieser Karte");
                 } else if(follow) {
                     cx=gx; cy=gy;
-                    if(!arrived && zoom<15) zoom=Math.min(15,area.max);
+                    if(!arrived && zoom<15) zoom=Math.min(15,top());
                     arrived=true;
                 }
                 wake();
@@ -189,7 +237,7 @@ final class MapView extends Canvas implements Runnable {
 
     String distance(int ax,int ay,int bx,int by) {
         double dx=ax-bx,dy=ay-by;
-        int metres=(int)(Math.sqrt(dx*dx+dy*dy)*area.micro/1000000);
+        int metres=(int)(Math.sqrt(dx*dx+dy*dy)*micro()/1000000);
         if(metres<1000) return metres/10*10+" m";
         return metres<20000?metres/1000+","+metres%1000/100+" km":metres/1000+" km";
     }
@@ -222,7 +270,9 @@ final class MapView extends Canvas implements Runnable {
                 Object tile="none";
                 try {
                     Image im=MapStore.tile(area,t[0],t[1],t[2]);
+                    if(im==null) im=owner.store.kept(t[0],t[1],t[2],online());
                     if(im!=null) tile=im;
+                    else if(online()) tile=NET;
                 } catch(OutOfMemoryError full) {
                     synchronized(this) { tiles.clear(); order.removeAllElements(); room=6; }
                     System.gc();
@@ -231,13 +281,81 @@ final class MapView extends Canvas implements Runnable {
                 } catch(SecurityException denied) { failed("Lesen der Speicherkarte wurde nicht erlaubt."); }
                 catch(Exception broken) { failed("Kartenteil nicht lesbar. Speicherkarte prüfen oder Karte neu laden."); }
                 Long key=key(t[0],t[1],t[2]);
-                synchronized(this) {
-                    if(closed) return;
-                    tiles.put(key,tile);
-                    order.addElement(key);
-                    while(order.size()>room) { tiles.remove(order.elementAt(0)); order.removeElementAt(0); }
-                }
-                repaint();
+                put(key,tile);
+            }
+        } catch(InterruptedException ignored) {}
+    }
+
+    private static final String NET="net";
+
+    private void put(Long key,Object tile) {
+        synchronized(this) {
+            if(closed) return;
+            if(tiles.put(key,tile)==null) order.addElement(key);
+            while(order.size()>room) { tiles.remove(order.elementAt(0)); order.removeElementAt(0); }
+            if(tile==NET) notifyAll();
+        }
+        repaint();
+    }
+
+    /** Up to four visible tiles that only the server has, closest to the middle first. */
+    private synchronized Vector wanted() throws InterruptedException {
+        while(!closed) {
+            long wait=retry-System.currentTimeMillis();
+            if(wait>0) { wait(wait); continue; }
+            int z=zoom,x=cx>>16-z,y=cy>>16-z,w=wide/2,h=high/2;
+            Vector out=new Vector();
+            if(online()) for(int ty=y-h>>8;ty<=y+h>>8;ty++) for(int tx=x-w>>8;tx<=x+w>>8;tx++) {
+                if(tx<0 || ty<0 || tx>=1<<z || ty>=1<<z || tiles.get(key(z,tx,ty))!=NET) continue;
+                int d=Math.abs(tx*TILE+128-x)+Math.abs(ty*TILE+128-y),at=out.size();
+                while(at>0 && ((int[])out.elementAt(at-1))[3]>d) at--;
+                out.insertElementAt(new int[]{z,tx,ty,d},at);
+            }
+            if(out.size()>0) {
+                if(out.size()>4) out.setSize(4);
+                return out;
+            }
+            wait();
+        }
+        return null;
+    }
+
+    private void network() {
+        int waited=0;
+        try {
+            Vector list;
+            while((list=wanted())!=null) {
+                String problem=null;
+                try {
+                    String command="map live "+((int[])list.elementAt(0))[0];
+                    for(int i=0;i<list.size();i++) { int[] t=(int[])list.elementAt(i); command+=" "+t[1]+" "+t[2]; }
+                    byte[] data=owner.link.fetch(command);
+                    received+=data.length+300;
+                    if(data.length==4 && data[0]=='W') {
+                        if(++waited<30) { Thread.sleep(700); continue; }
+                        problem="Der Server braucht zu lange";
+                    } else if(data.length<8 || data[0]!='L' || data[1]!='I' || data[2]!='V')
+                        problem=data.length>2 && data[0]=='E'?new String(data,2,data.length-2,"UTF-8"):"Server aktualisieren";
+                    else for(int at=3;at<data.length;) {
+                        int[] t=(int[])list.elementAt(data[at]);
+                        int length=MapStore.number(data,at+1);
+                        at+=5;
+                        put(key(t[0],t[1],t[2]),Image.createImage(data,at,length));
+                        owner.store.keep(t[0],t[1],t[2],data,at,length);
+                        at+=length;
+                    }
+                } catch(InterruptedException stop) { return; }
+                catch(OutOfMemoryError full) {
+                    synchronized(this) { tiles.clear(); order.removeAllElements(); room=6; notifyAll(); }
+                    System.gc();
+                    problem="Zu wenig Speicher";
+                } catch(SecurityException denied) { problem="Netzzugriff wurde nicht erlaubt"; }
+                catch(Exception offline) { problem="Keine Verbindung zum Server"; }
+                waited=0;
+                if(problem==null) { pause=5000; continue; }
+                failed(problem+". Neuer Versuch in "+pause/1000+" s");
+                synchronized(this) { retry=System.currentTimeMillis()+pause; }
+                pause=Math.min(60000,pause*2);
             }
         } catch(InterruptedException ignored) {}
     }
@@ -263,7 +381,13 @@ final class MapView extends Canvas implements Runnable {
             }
             int left=tx*TILE-x,top=ty*TILE-y;
             if(tile instanceof Image) g.drawImage((Image)tile,left,top,Graphics.TOP|Graphics.LEFT);
-            else { g.setColor(tile==null?LAND:NONE); g.fillRect(left,top,TILE,TILE); }
+            else {
+                g.setColor(tile==null || tile==NET?LAND:NONE); g.fillRect(left,top,TILE,TILE);
+                if(tile==NET) {
+                    g.setColor(0x8a8f99); g.setFont(small);
+                    g.drawString("lädt …",(Math.max(0,left)+Math.min(w,left+TILE))/2,(Math.max(0,top)+Math.min(h,top+TILE)-small.getHeight())/2,Graphics.TOP|Graphics.HCENTER);
+                }
+            }
         }
         if(pin!=null) marker(g,(px>>16-zoom)-x,(py>>16-zoom)-y);
         if(fixed) me(g,(gx>>16-zoom)-x,(gy>>16-zoom)-y);
@@ -279,7 +403,7 @@ final class MapView extends Canvas implements Runnable {
     }
 
     private void me(Graphics g,int x,int y) {
-        int r=(int)(accuracy*1000000L/Math.max(1,area.micro))>>16-zoom;
+        int r=(int)(accuracy*1000000L/micro())>>16-zoom;
         g.setColor(0x2f6fe0);
         if(r>9 && r<400) g.drawArc(x-r,y-r,2*r,2*r,0,360);
         if(course>=0 && speed>.8f) {
@@ -297,11 +421,11 @@ final class MapView extends Canvas implements Runnable {
         g.setColor(0xffffff); g.fillRect(w-width,h-line,width,line);
         g.setColor(0x505050); g.drawString(source,w-2,h-line,Graphics.TOP|Graphics.RIGHT);
         // The longest round distance that fits into 70 pixels.
-        long most=70L*area.micro*(1<<16-zoom)/1000000;
+        long most=70L*micro()*(1<<16-zoom)/1000000;
         int step=1;
         while(step*10<=most) step*=10;
         int metres=most>=5*step?5*step:most>=2*step?2*step:step;
-        int size=(int)(metres*1000000L/Math.max(1,area.micro)>>16-zoom);
+        int size=(int)(metres*1000000L/micro()>>16-zoom);
         String text=metres<1000?metres+" m":metres/1000+" km";
         int y=h-line-6;
         g.setColor(0xffffff); g.fillRect(4,y-line-2,Math.max(size,small.stringWidth(text))+6,line+7);
