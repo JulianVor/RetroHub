@@ -15,6 +15,7 @@ final class Maps implements CommandListener,Runnable {
     private final Command one=new Command("Diese laden",Command.SCREEN,4);
     private final Command drop=new Command("Vom Handy löschen",Command.SCREEN,5);
     private final Command yes=new Command("Löschen",Command.OK,1);
+    private final Command connect=new Command("Einschalten",Command.OK,1);
     private final Command cancel=new Command("Abbrechen",Command.STOP,1);
     private final Command locate=new Command("Standort",Command.SCREEN,1);
     private final Command more=new Command("Optionen",Command.OK,1);
@@ -279,12 +280,26 @@ final class Maps implements CommandListener,Runnable {
             String[] r=(String[])found.elementAt(results.getSelectedIndex());
             view.show(r[0],Integer.parseInt(r[1]),Integer.parseInt(r[2]));
             show(view);
+        } else if(c==connect) {
+            store.online=true;
+            store.remember();
+            view.refresh();
+            show(view);
+            view.closer(1);
         } else if(c==yes) task(area==store.live?"clear":"drop");
         else if(c==back) show(view!=null?(Displayable)view:list);
     }
 
     private static final String COST="Lädt übers Netz, je Bild etwa 50 KB";
     private static final String LAST="Letzte Treffer", UNPIN="Markierung entfernen";
+
+    /** The offline map ends here, the server has more. */
+    void offer() {
+        Form ask=new Form("Näher heran");
+        ask.append("Diese Karte enthält keine genauere Stufe. Online geht es näher, auch über Mobilfunk, mit etwa 50 KB je Bild. Online nachladen einschalten?\n\nAusschalten: Optionen der Karte.");
+        ask.addCommand(connect); ask.addCommand(back);
+        show(ask);
+    }
 
     private void call(String number) {
         try { RetroHub.app.platformRequest("tel:"+AddressBook.dial(number)); }

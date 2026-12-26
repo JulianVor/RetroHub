@@ -1,3 +1,11 @@
+# 0.15.1 · Kartendownload repariert, näher heranzoomen
+
+- Behoben: Nach „Vom Handy löschen“ oder nach dem Leeren der Speicherkarte fehlte der Kartenordner, und der nächste Download brach mit „Anlegen von 0-0-0.rhm nicht möglich“ ab.
+- Kartenteile werden direkt an ihren Platz geschrieben. Das Umbenennen als mögliche Fehlerquelle entfällt.
+- Am Ende der Zoomstufen einer Offline-Karte bietet die App an, online näher heranzugehen. Bis die genauen Teile da sind, erscheint der Ausschnitt vergrößert.
+- Online gibt es eine zusätzliche Stufe mit Hausnummern und mehr Läden.
+- Server und JAR gemeinsam aktualisieren.
+
 # 0.15.0 · Karten online nachladen
 
 - Neuer Eintrag **Online-Karte** in der Kartenliste: jede Gegend ansehen, ohne vorher eine Karte zu laden.

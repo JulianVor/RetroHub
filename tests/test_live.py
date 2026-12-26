@@ -50,7 +50,7 @@ def split(data):
     return out
 
 
-@pytest.mark.parametrize("zoom,sources", [(10, 4), (13, 4), (14, 4), (15, 1), (16, 1)])
+@pytest.mark.parametrize("zoom,sources", [(10, 4), (13, 4), (14, 4), (15, 1), (16, 1), (17, 1)])
 def test_tiles(net, zoom, sources):
     x, y = (int(v//512)*2 for v in draw.position(53.5, 10, zoom))
     got = split(ask(f"map live {zoom} {x} {y} {x+1} {y} {x} {y+1} {x+1} {y+1}"))
@@ -65,7 +65,7 @@ def test_size_and_limits(net, monkeypatch):
     one = len(split(ask(f"map live 14 {x} {y}"))[0])
     monkeypatch.setattr(live, "LIMIT", one*2+20)
     assert 1 <= len(split(ask(f"map live 14 {x} {y} {x+1} {y} {x} {y+1} {x+1} {y+1}"))) < 4
-    for bad in ("map live 09 1 1", "map live 17 1 1", "map live 10 1024 1", "map live 10 1 1 1", "map live 10", "map live 10"+" 1 1"*7):
+    for bad in ("map live 09 1 1", "map live 18 1 1", "map live 10 1024 1", "map live 10 1 1 1", "map live 10", "map live 10"+" 1 1"*7):
         assert maps.command(bad).startswith("E\t")
     assert isinstance(ask("map live 10 1023 1023"), bytes)
 

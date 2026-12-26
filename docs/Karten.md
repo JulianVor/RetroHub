@@ -1,6 +1,6 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.15.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.15.1 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
@@ -15,7 +15,7 @@ Ein abgebrochener Download geht beim nächsten Laden dort weiter, wo er aufgehö
 
 - **Pfeile** oder **2 4 6 8** verschieben, **1** oder **\*** weiter weg, **3** oder **#** näher heran, **0** ganze Karte.
 - **Mitteltaste** oder **5**: GPS einschalten und dem eigenen Standort folgen. Wer die Karte verschiebt, schaut frei, ein weiterer Druck springt zurück. Der erste Empfang kann unter freiem Himmel einige Minuten dauern. GPS geht beim Verlassen der Karte aus.
-- **Optionen → Straße oder Ort suchen** findet Straßen, Orte, Bahnhöfe und wichtige Ziele der Karte ohne Netz. Die Zahl dahinter ist die Luftlinie ab Standort oder Kartenmitte. Hausnummern sind nicht enthalten.
+- **Optionen → Straße oder Ort suchen** findet Straßen, Orte, Bahnhöfe und wichtige Ziele der Karte ohne Netz. Die Zahl dahinter ist die Luftlinie ab Standort oder Kartenmitte. Hausnummern findet die Suche nicht.
 - Die zuletzt gezeigte Stelle bleibt je Karte gespeichert.
 
 ## Läden und Öffnungszeiten
@@ -37,6 +37,7 @@ Karten aus 0.13.0 enthalten noch keine Läden. Im Dashboard einmal **Kartendaten
 
 - **Online-Karte** in der Kartenliste zeigt jede Gegend übers Netz. Sie beginnt am ersten Wetterort des Dashboards. **Ort suchen** kennt Orte und Postleitzahlen in Deutschland, Straßen nur in Offline-Karten.
 - In einer Offline-Karte ergänzt **Optionen → Online nachladen** alles, was ihr fehlt: Gebiete jenseits des Rands, nähere Stufen und Läden. Der Schalter ist zunächst aus und gilt für alle Karten. Offline-Teile haben immer Vorrang.
+- Reicht die Detailstufe einer Offline-Karte nicht, einfach weiter heranzoomen. Die App fragt einmal, ob sie online nachladen darf. Bis die genauen Teile da sind, zeigt sie den Ausschnitt vergrößert. Online gibt es eine Stufe mehr als bei „sehr nah“, mit Hausnummern, soweit sie bei OpenStreetMap eingetragen sind.
 - Ein Bildschirm braucht je nach Gegend etwa 30 bis 70 KB. Das geht auch über Mobilfunk und kann dort Geld kosten. Bei EDGE sind grob drei bis zehn Sekunden je neuem Ausschnitt zu erwarten (geschätzt). **Hilfe und Quelle** zeigt die geladene Menge seit dem Öffnen.
 - Angesehene Teile bleiben bis zu einer Gesamtgröße von 60 MB auf der Speicherkarte und werden mit Netz nach 60 Tagen erneuert. Auf dem Eintrag Online-Karte leert **Vom Handy löschen** den Speicher.
 - Läden kommen online aus einem Umkreis von etwa 4 km. Die erste Suche in einer Gegend dauert einige Sekunden, bei überlastetem Dienst bis zu einer Minute.

@@ -36,10 +36,12 @@ public class Connection implements org.microemu.microedition.io.ConnectionImplem
             public long availableSize() { return file.getUsableSpace(); }
             public void mkdir() throws IOException { if(!file.mkdir()) throw new IOException(); }
             public void delete() throws IOException { if(!file.delete()) throw new IOException(); }
-            public void create() throws IOException { if(!file.createNewFile()) throw new IOException(); }
+            public void create() throws IOException {
+                int fail=Integer.getInteger("test.create",0);
+                if(fail>0) { System.setProperty("test.create",""+(fail-1)); throw new IOException(); }
+                if(!file.createNewFile()) throw new IOException();
+            }
             public void rename(String name) throws IOException {
-                int fail=Integer.getInteger("test.rename",0);
-                if(fail>0) { System.setProperty("test.rename",""+(fail-1)); throw new IOException(); }
                 if(!file.renameTo(new File(file.getParentFile(),name))) throw new IOException();
             }
             public OutputStream openOutputStream() throws IOException { return new FileOutputStream(file); }

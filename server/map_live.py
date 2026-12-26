@@ -62,7 +62,7 @@ def load(keys):
             raise
     with ThreadPoolExecutor(build.PARALLEL) as pool:
         for key, data in zip(missing, pool.map(one, missing)):
-            keep(layers, key, draw.decode(build.inflate(data)) if data else {}, 12)
+            keep(layers, key, draw.decode(build.inflate(data), draw.LIVE) if data else {}, 12)
 
 
 def fit(labels, left, top, side):
@@ -110,7 +110,7 @@ def begin(key):
 
 def tiles(zoom, wanted):
     """The ready ones of the wanted tiles, as many as fit: position in the list, length, picture. WAIT if none is ready."""
-    if not build.LOW <= zoom <= 16 or not all(0 <= v < 2**zoom for key in wanted for v in key):
+    if not build.LOW <= zoom <= 17 or not all(0 <= v < 2**zoom for key in wanted for v in key):
         return "E\tKartenteil nicht vorhanden"
     out = bytearray(b"LIV")
     missing = {(zoom, x//2, y//2): None for x, y in wanted if (zoom, x, y) not in pictures}
@@ -192,7 +192,7 @@ def fold(text):
 
 def command(text):
     """Answer to one request, or None if it is not one of these."""
-    part = re.fullmatch(r"map live ([0-9]{2})((?: [0-9]{1,5} [0-9]{1,5}){1,6})", text)
+    part = re.fullmatch(r"map live ([0-9]{2})((?: [0-9]{1,6} [0-9]{1,6}){1,6})", text)
     if part:
         n = list(map(int, part[2].split()))
         return tiles(int(part[1]), list(zip(n[::2], n[1::2])))

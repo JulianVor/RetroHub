@@ -24,15 +24,15 @@ USE = {"residential": (233, 229, 223), "industrial": (228, 222, 232), "commercia
        "pitch": (184, 222, 170), "playground": (214, 236, 190), "zoo": (209, 231, 188), "military": (236, 216, 210)}
 PARK = (190, 225, 172)
 BUILDING = (208, 196, 184)
-# Class: outline, fill, width in metres-like steps per zoom 10 to 16, first zoom.
-ROADS = {"motorway": ((190, 82, 60), (240, 140, 100), (2, 3, 3, 4, 6, 8, 12), 10),
-         "trunk": ((196, 110, 50), (248, 176, 110), (2, 2, 3, 4, 5, 7, 11), 10),
-         "primary": ((190, 150, 40), (253, 214, 110), (1, 2, 2, 3, 5, 7, 11), 10),
-         "secondary": ((180, 165, 90), (252, 240, 150), (1, 1, 2, 3, 4, 6, 10), 10),
-         "tertiary": ((165, 160, 150), (255, 255, 255), (1, 1, 1, 2, 3, 5, 9), 12),
-         "minor": ((175, 170, 162), (255, 255, 255), (1, 1, 1, 1, 2, 4, 8), 13),
-         "service": ((190, 186, 178), (255, 255, 255), (1, 1, 1, 1, 1, 2, 4), 15),
-         "busway": ((165, 160, 150), (255, 255, 255), (1, 1, 1, 1, 2, 4, 7), 14)}
+# Class: outline, fill, width in metres-like steps per zoom 10 to 17, first zoom.
+ROADS = {"motorway": ((190, 82, 60), (240, 140, 100), (2, 3, 3, 4, 6, 8, 12, 20), 10),
+         "trunk": ((196, 110, 50), (248, 176, 110), (2, 2, 3, 4, 5, 7, 11, 19), 10),
+         "primary": ((190, 150, 40), (253, 214, 110), (1, 2, 2, 3, 5, 7, 11, 19), 10),
+         "secondary": ((180, 165, 90), (252, 240, 150), (1, 1, 2, 3, 4, 6, 10, 17), 10),
+         "tertiary": ((165, 160, 150), (255, 255, 255), (1, 1, 1, 2, 3, 5, 9, 16), 12),
+         "minor": ((175, 170, 162), (255, 255, 255), (1, 1, 1, 1, 2, 4, 8, 14), 13),
+         "service": ((190, 186, 178), (255, 255, 255), (1, 1, 1, 1, 1, 2, 4, 8), 15),
+         "busway": ((165, 160, 150), (255, 255, 255), (1, 1, 1, 1, 2, 4, 7, 12), 14)}
 ORDER = ("service", "busway", "minor", "tertiary", "secondary", "primary", "trunk", "motorway")
 PLACES = {"city": (9, 15, 1), "town": (10, 13, 2), "village": (12, 12, 4), "suburb": (12, 12, 5),
           "quarter": (13, 11, 7), "neighbourhood": (14, 11, 9), "hamlet": (14, 11, 9), "island": (12, 11, 6)}
@@ -40,6 +40,7 @@ KEPT = {"water": ("class", "brunnel"), "waterway": ("class", "brunnel"), "landco
         "park": ("class",), "building": (), "aeroway": ("class",), "transportation": ("class", "brunnel", "subclass"),
         "transportation_name": ("class", "name:de", "name", "ref"), "place": ("class", "name:de", "name", "rank"),
         "poi": ("class", "subclass", "name:de", "name", "rank"), "water_name": ("class", "name:de", "name"), "boundary": ("admin_level", "maritime")}
+LIVE = {**KEPT, "housenumber": ("housenumber",)}  # Only for zoom 17, which offline maps do not have.
 
 
 def position(lat, lon, zoom):
@@ -132,7 +133,7 @@ def shape(codes, factor):
     return parts
 
 
-def decode(data):
+def decode(data, kept=KEPT):
     """Layer name to [(type, properties, parts)]."""
     out = {}
     for number, layer in fields(memoryview(data)):
@@ -142,7 +143,7 @@ def decode(data):
         for n, value in fields(layer):
             if n == 1:
                 name = bytes(value).decode()
-                if name not in KEPT:
+                if name not in kept:
                     break
             elif n == 2:
                 features.append(value)
@@ -153,9 +154,9 @@ def decode(data):
             elif n == 5:
                 extent = value
         # The name may come after the features, so check again.
-        if name not in KEPT:
+        if name not in kept:
             continue
-        wanted = {i for i, k in enumerate(keys) if k in KEPT[name]}
+        wanted = {i for i, k in enumerate(keys) if k in kept[name]}
         known, found = {}, []
         for feature in features:
             tags, kind, codes = b"", 0, b""
@@ -247,13 +248,18 @@ def wishes(layers, zoom, scale, ox, oy):
             look = 8000, 10, False, (190, 40, 40), (210, 40, 40)
         elif kind[0] == "bus" and zoom >= 16:
             look = 21000, 10, False, (30, 90, 170), (60, 120, 200)
-        elif zoom >= 16 and rank <= 25 or zoom == 15 and rank <= 4:
+        elif zoom >= 17 or zoom == 16 and rank <= 25 or zoom == 15 and rank <= 4:
             look = 20000, 10, False, (110, 70, 40), (170, 100, 50)
         else:
             continue
         x, y = parts[0][0]*scale, parts[0][1]*scale
         if inside(x, y):
             out.append((look[0]+rank, ox+x, oy+y, text, look[1], look[2], look[3], 0, look[4]))
+    if zoom >= 17:
+        for _, p, parts in layers.get("housenumber", ()):
+            text = str(p.get("housenumber") or "")
+            if parts and 0 < len(text) <= 9 and inside(parts[0][0]*scale, parts[0][1]*scale):
+                out.append((30000, ox+parts[0][0]*scale, oy+parts[0][1]*scale, text, 9, False, (120, 90, 70), 0, None))
     if zoom >= 12:
         for kind, p, parts in layers.get("water_name", ()):
             text = title(p)
@@ -442,7 +448,7 @@ def picture(zoom, left, top, side, sources, labels):
         dashes(q, (205, 200, 195), max(1, ROADS[name][2][zoom-10]*k//2), 8, 6)
     for name, sort, q in paths:
         if sort in ("pedestrian",):
-            line(q, (226, 218, 226), k*(3 if zoom == 15 else 5))
+            line(q, (226, 218, 226), k*(3 if zoom == 15 else 5 if zoom == 16 else 9))
         else:
             dashes(q, (165, 130, 95) if name == "track" or sort != "cycleway" else (90, 110, 200), k, 6, 5)
     for name in ORDER:

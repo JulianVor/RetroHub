@@ -3,7 +3,7 @@ import javax.microedition.lcdui.*;
 
 /** Draws one offline map. All positions are world pixels at zoom 16. */
 final class MapView extends Canvas implements Runnable {
-    private static final int LAND=0xf6f3ec, NONE=0xd4d4d4, TILE=256;
+    private static final int DEEP=17,LAND=0xf6f3ec, NONE=0xd4d4d4, TILE=256;
     private final Maps owner;
     final MapStore.Area area;
     int cx,cy,zoom;
@@ -36,6 +36,35 @@ final class MapView extends Canvas implements Runnable {
         say("Karte ist noch unvollständig");
     }
 
+    /** From zoom 16 to another zoom and back. */
+    private static int at(int v,int z) { return z>16?v<<z-16:v>>16-z; }
+
+    private static int back(int v,int z) { return z>16?v>>z-16:v<<16-z; }
+
+    /** An enlarged piece of a coarser tile, shown until the real one arrives. */
+    private static final class Rough {
+        final Image image;
+        Rough(Image image) { this.image=image; }
+    }
+
+    private Rough rough(int[] t) {
+        for(int s=1;s<4 && t[0]-s>=10;s++) {
+            int z=t[0]-s,x=t[1]>>s,y=t[2]>>s;
+            Object have;
+            synchronized(this) { have=tiles.get(key(z,x,y)); }
+            Image im=have instanceof Image?(Image)have:null;
+            if(im==null) try { im=owner.store.tile(area,z,x,y); } catch(Exception missing) {}
+            if(im==null) im=owner.store.kept(z,x,y,false);
+            if(im==null) continue;
+            int n=TILE>>s;
+            int[] from=new int[n*n],to=new int[TILE*TILE];
+            im.getRGB(from,0,n,(t[1]-(x<<s))*n,(t[2]-(y<<s))*n,n,n);
+            for(int i=0,p=0;i<TILE;i++) for(int k=0;k<TILE;k++) to[p++]=from[(i>>s)*n+(k>>s)];
+            return new Rough(Image.createRGBImage(to,TILE,TILE,false));
+        }
+        return null;
+    }
+
     void begin() {
         new Thread(this).start();
         if(owner.link!=null) new Thread(new Runnable() { public void run() { network(); } }).start();
@@ -46,7 +75,7 @@ final class MapView extends Canvas implements Runnable {
     /** Only offline maps end somewhere. */
     private boolean endless() { return online() || area==owner.store.live; }
 
-    private int top() { return online()?16:area.max; }
+    private int top() { return online()?DEEP:area.max; }
 
     /** After switching the network on or off. */
     void refresh() {
@@ -131,8 +160,8 @@ final class MapView extends Canvas implements Runnable {
         }
         if(dx==0 && dy==0) return;
         follow=false;
-        cx+=dx*56<<16-zoom;
-        cy+=dy*56<<16-zoom;
+        cx+=back(dx*56,zoom);
+        cy+=back(dy*56,zoom);
         wake();
     }
 
@@ -141,8 +170,12 @@ final class MapView extends Canvas implements Runnable {
         if(a!=FIRE) { if(a!=0 || key==KEY_NUM2 || key==KEY_NUM4 || key==KEY_NUM6 || key==KEY_NUM8) keyPressed(key); }
     }
 
-    private void closer(int step) {
+    void closer(int step) {
         int next=zoom+step;
+        if(step>0 && next>top() && next<=DEEP && !online()) {
+            if(owner.link==null) say("Näher geht es nur online. Zuerst W995 koppeln."); else owner.offer();
+            return;
+        }
         if(next<10 || next>top()) { say(step>0?"Näher geht es nicht":"Weiter weg geht es nicht"); return; }
         zoom=next;
         retry=0;
@@ -249,7 +282,7 @@ final class MapView extends Canvas implements Runnable {
     /** The missing visible tile closest to the middle, as {zoom, x, y}. */
     private synchronized int[] next() throws InterruptedException {
         while(!closed) {
-            int z=zoom,x=cx>>16-z,y=cy>>16-z,w=wide/2,h=high/2;
+            int z=zoom,x=at(cx,z),y=at(cy,z),w=wide/2,h=high/2;
             int[] best=null;
             int far=Integer.MAX_VALUE;
             for(int ty=y-h>>8;ty<=y+h>>8;ty++) for(int tx=x-w>>8;tx<=x+w>>8;tx++) {
@@ -272,7 +305,7 @@ final class MapView extends Canvas implements Runnable {
                     Image im=MapStore.tile(area,t[0],t[1],t[2]);
                     if(im==null) im=owner.store.kept(t[0],t[1],t[2],online());
                     if(im!=null) tile=im;
-                    else if(online()) tile=NET;
+                    else if(online()) { tile=rough(t); if(tile==null) tile=NET; }
                 } catch(OutOfMemoryError full) {
                     synchronized(this) { tiles.clear(); order.removeAllElements(); room=6; }
                     System.gc();
@@ -288,12 +321,15 @@ final class MapView extends Canvas implements Runnable {
 
     private static final String NET="net";
 
+    /** Only the server has the real tile. */
+    private static boolean missing(Object tile) { return tile==NET || tile instanceof Rough; }
+
     private void put(Long key,Object tile) {
         synchronized(this) {
             if(closed) return;
             if(tiles.put(key,tile)==null) order.addElement(key);
             while(order.size()>room) { tiles.remove(order.elementAt(0)); order.removeElementAt(0); }
-            if(tile==NET) notifyAll();
+            if(missing(tile)) notifyAll();
         }
         repaint();
     }
@@ -303,10 +339,10 @@ final class MapView extends Canvas implements Runnable {
         while(!closed) {
             long wait=retry-System.currentTimeMillis();
             if(wait>0) { wait(wait); continue; }
-            int z=zoom,x=cx>>16-z,y=cy>>16-z,w=wide/2,h=high/2;
+            int z=zoom,x=at(cx,z),y=at(cy,z),w=wide/2,h=high/2;
             Vector out=new Vector();
             if(online()) for(int ty=y-h>>8;ty<=y+h>>8;ty++) for(int tx=x-w>>8;tx<=x+w>>8;tx++) {
-                if(tx<0 || ty<0 || tx>=1<<z || ty>=1<<z || tiles.get(key(z,tx,ty))!=NET) continue;
+                if(tx<0 || ty<0 || tx>=1<<z || ty>=1<<z || !missing(tiles.get(key(z,tx,ty)))) continue;
                 int d=Math.abs(tx*TILE+128-x)+Math.abs(ty*TILE+128-y),at=out.size();
                 while(at>0 && ((int[])out.elementAt(at-1))[3]>d) at--;
                 out.insertElementAt(new int[]{z,tx,ty,d},at);
@@ -370,7 +406,7 @@ final class MapView extends Canvas implements Runnable {
 
     void draw(Graphics g,int w,int h) {
         if(w!=wide || h!=high) synchronized(this) { wide=w; high=h; notifyAll(); }
-        int x=(cx>>16-zoom)-w/2,y=(cy>>16-zoom)-h/2;
+        int x=at(cx,zoom)-w/2,y=at(cy,zoom)-h/2;
         for(int ty=y>>8;ty<=y+h-1>>8;ty++) for(int tx=x>>8;tx<=x+w-1>>8;tx++) {
             Object tile;
             synchronized(this) {
@@ -382,15 +418,16 @@ final class MapView extends Canvas implements Runnable {
             int left=tx*TILE-x,top=ty*TILE-y;
             if(tile instanceof Image) g.drawImage((Image)tile,left,top,Graphics.TOP|Graphics.LEFT);
             else {
-                g.setColor(tile==null || tile==NET?LAND:NONE); g.fillRect(left,top,TILE,TILE);
-                if(tile==NET) {
-                    g.setColor(0x8a8f99); g.setFont(small);
+                if(tile instanceof Rough) g.drawImage(((Rough)tile).image,left,top,Graphics.TOP|Graphics.LEFT);
+                else { g.setColor(tile==null || tile==NET?LAND:NONE); g.fillRect(left,top,TILE,TILE); }
+                if(missing(tile)) {
+                    g.setColor(0x505560); g.setFont(small);
                     g.drawString("lädt …",(Math.max(0,left)+Math.min(w,left+TILE))/2,(Math.max(0,top)+Math.min(h,top+TILE)-small.getHeight())/2,Graphics.TOP|Graphics.HCENTER);
                 }
             }
         }
-        if(pin!=null) marker(g,(px>>16-zoom)-x,(py>>16-zoom)-y);
-        if(fixed) me(g,(gx>>16-zoom)-x,(gy>>16-zoom)-y);
+        if(pin!=null) marker(g,at(px,zoom)-x,at(py,zoom)-y);
+        if(fixed) me(g,at(gx,zoom)-x,at(gy,zoom)-y);
         scale(g,w,h);
         String top=note!=null && System.currentTimeMillis()<noteUntil?note:fixed && follow?"± "+accuracy+" m · "+(int)(speed*3.6f+.5f)+" km/h":pin;
         if(top!=null) banner(g,top,w);
@@ -403,7 +440,7 @@ final class MapView extends Canvas implements Runnable {
     }
 
     private void me(Graphics g,int x,int y) {
-        int r=(int)(accuracy*1000000L/micro())>>16-zoom;
+        int r=at((int)(accuracy*1000000L/micro()),zoom);
         g.setColor(0x2f6fe0);
         if(r>9 && r<400) g.drawArc(x-r,y-r,2*r,2*r,0,360);
         if(course>=0 && speed>.8f) {
@@ -421,11 +458,11 @@ final class MapView extends Canvas implements Runnable {
         g.setColor(0xffffff); g.fillRect(w-width,h-line,width,line);
         g.setColor(0x505050); g.drawString(source,w-2,h-line,Graphics.TOP|Graphics.RIGHT);
         // The longest round distance that fits into 70 pixels.
-        long most=70L*micro()*(1<<16-zoom)/1000000;
+        long most=(long)back(70,zoom)*micro()/1000000;
         int step=1;
         while(step*10<=most) step*=10;
         int metres=most>=5*step?5*step:most>=2*step?2*step:step;
-        int size=(int)(metres*1000000L/micro()>>16-zoom);
+        int size=at((int)(metres*1000000L/micro()),zoom);
         String text=metres<1000?metres+" m":metres/1000+" km";
         int y=h-line-6;
         g.setColor(0xffffff); g.fillRect(4,y-line-2,Math.max(size,small.stringWidth(text))+6,line+7);

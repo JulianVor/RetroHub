@@ -415,10 +415,24 @@ public class SyncSmoke extends RetroHub {
         if(half==0 || a.version.length()!=0) throw new Exception("cancel "+half);
         // The server drops answers now and then, and the card refuses twice. Neither may end the download.
         MapStore.pauses=new int[]{0,0,0};
-        System.setProperty("test.rename","2");
+        System.setProperty("test.create","2");
         store.download(a,link,wifi,ui);
-        if(Integer.getInteger("test.rename").intValue()!=0) throw new Exception("rename");
+        if(Integer.getInteger("test.create").intValue()!=0) throw new Exception("create");
         if(a.have.size()<=half || a.fresh() || !a.usable() || a.bytes!=a.serverBytes || a.max!=16) throw new Exception("download");
+        // Deleting removes the folder. The next download, also after someone emptied the card, has to bring it back.
+        int blocks=a.have.size();
+        store.remove(a,ui);
+        store.download(a,link,wifi,ui);
+        if(a.have.size()!=blocks || !a.usable()) throw new Exception("after deleting");
+        java.io.File folder=new java.io.File("build/card/"+a.url.substring(8).replace(":",""));
+        java.io.File[] files=folder.listFiles();
+        if(files.length!=blocks) throw new Exception("files "+files.length);
+        for(int i=0;i<files.length;i++) files[i].delete();
+        folder.delete();
+        a.serverVersion="0";
+        store.download(a,link,wifi,ui);
+        if(folder.list().length!=blocks || a.have.size()!=blocks) throw new Exception("after emptying the card");
+        MapStore.tile(a,a.max,a.x>>16-a.max+8,a.y>>16-a.max+8).getWidth();
         MapStore again=new MapStore();
         again.load();
         MapStore.Area b=again.find(a.id);
@@ -531,11 +545,70 @@ public class SyncSmoke extends RetroHub {
         // A failing server is not asked all the time.
         ui=new Maps(display,home,new DeviceLink("http://127.0.0.1:1","0000100002000030000400005000060000700008"));
         ui.store.load();
+        closer(display,link,ui);
         MapView lost=new MapView(ui,ui.store.live);
         lost.begin();
         for(int n=0;n<150 && lost.note==null;n++) Thread.sleep(20);
         if(!"Keine Verbindung zum Server. Neuer Versuch in 5 s".equals(lost.note)) throw new Exception("no network "+lost.note);
         lost.close();
+    }
+
+    /** Closer than the offline map: question, then rough pictures at once and the real ones from the server. */
+    private void closer(javax.microedition.lcdui.Display display,DeviceLink link,Maps lost) throws Exception {
+        for(int n=0;n<2;n++) {
+            Maps ui=n==0?lost:new Maps(display,null,link);
+            ui.store.load();
+            ui.store.online=false;
+            MapStore.Area a=new MapStore.Area();
+            a.id="x"; a.name="Klein"; a.version="v"; a.max=15; a.radius=5; a.micro=1420000;
+            a.x=ui.store.live.viewX; a.y=ui.store.live.viewY; a.viewX=a.x; a.viewY=a.y; a.viewZoom=15;
+            // The picture one step further out is known already.
+            for(int y=(a.y>>9)-1;y<=(a.y>>9)+1;y++) for(int x=(a.x>>9)-1;x<=(a.x>>9)+1;x++) ui.store.keep(15,x,y,PNG,0,PNG.length);
+            java.lang.reflect.Method map=Maps.class.getDeclaredMethod("map",new Class[]{MapStore.Area.class});
+            map.setAccessible(true);
+            map.invoke(ui,new Object[]{a});
+            MapView view=(MapView)field(ui,"view",null);
+            for(int i=0;i<100 && display.getCurrent()!=view;i++) Thread.sleep(20);
+            view.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM3);
+            javax.microedition.lcdui.Displayable ask=await(display,javax.microedition.lcdui.Form.class);
+            if(view.zoom!=15 || ui.store.online) throw new Exception("asked too late");
+            ui.commandAction((javax.microedition.lcdui.Command)field(ui,"connect",null),ask);
+            if(await(display,MapView.class)!=view || view.zoom!=16) throw new Exception("closer "+view.zoom);
+            java.util.Hashtable tiles=(java.util.Hashtable)field(view,"tiles",null);
+            if(n==0) {
+                int rough=0;
+                for(int i=0;i<100 && rough<2;i++) {
+                    Thread.sleep(20);
+                    rough=0;
+                    synchronized(view) { for(java.util.Enumeration e=tiles.elements();e.hasMoreElements();) if(e.nextElement().getClass().getName().endsWith("Rough")) rough++; }
+                }
+                if(rough<2) throw new Exception("rough "+rough);
+            } else {
+                view.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM3);
+                if(view.zoom!=17) throw new Exception("closest");
+                int x=view.cx;
+                view.keyPressed(view.getKeyCode(javax.microedition.lcdui.Canvas.RIGHT));
+                if(view.cx!=x+28) throw new Exception("pan 17");
+                for(int i=0;i<300;i++) {
+                    int real=0,z17=0;
+                    synchronized(view) { for(java.util.Enumeration e=tiles.keys();e.hasMoreElements();) { Long k=(Long)e.nextElement(); if(k.longValue()>>40==17) { z17++; if(tiles.get(k) instanceof javax.microedition.lcdui.Image) real++; } } }
+                    if(real>=2 && real==z17) break;
+                    if(i==299) throw new Exception("tiles 17: "+real+" of "+z17+" "+view.note);
+                    Thread.sleep(20);
+                }
+            }
+            view.close();
+        }
+    }
+
+    private static final byte[] PNG=png();
+
+    private static byte[] png() {
+        try {
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(256,256,1),"png",out);
+            return out.toByteArray();
+        } catch(java.io.IOException ex) { throw new RuntimeException(ex); }
     }
 
     private static Object call(Object o,String name) throws Exception {

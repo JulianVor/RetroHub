@@ -143,7 +143,8 @@ final class MapStore {
             delete(a.url+file((byte[])e.nextElement()));
             ui.progress(100*++n/all,"Lösche "+a.name);
         }
-        try { delete(a.url); } catch(IOException notEmpty) {}
+        try { delete(a.url+"block.part"); delete(a.url); } catch(IOException notEmpty) {}
+        a.url="";
         RecordStore db=RecordStore.openRecordStore("rh-maps",true);
         try { if(a.record!=0) db.deleteRecord(a.record); } finally { db.closeRecordStore(); }
         a.record=0;
@@ -180,6 +181,32 @@ final class MapStore {
     }
 
     /** Fetches only blocks that are new or changed. An interrupted download continues later. */
+    /** The folder may be gone: map deleted here, card emptied or exchanged. Then nothing of the map is left either. */
+    private static void prepare(Area a) throws IOException {
+        if(a.url.length()>0) {
+            boolean there=false;
+            for(int n=0;n<3;n++) try {
+                FileConnection f=PodcastFiles.open(a.url);
+                try { there=f.exists(); } finally { f.close(); }
+                break;
+            } catch(IOException busy) { try { Thread.sleep(300); } catch(InterruptedException ignored) {} }
+            if(there) {
+                // Left behind by versions before 0.15.1.
+                try { delete(a.url+"block.part"); } catch(IOException unimportant) {}
+                return;
+            }
+        }
+        a.have.clear();
+        a.version="";
+        try {
+            String dir=PodcastFiles.directory()+"maps/";
+            PodcastFiles.folder(dir);
+            dir+=a.id+"/";
+            PodcastFiles.folder(dir);
+            a.url=dir;
+        } catch(IOException ex) { throw new IOException("Speicherkarte: Der Kartenordner lässt sich nicht anlegen ("+reason(ex)+")."); }
+    }
+
     void download(Area a,DeviceLink link,PhotoSync wifi,Maps ui) throws Exception {
         if(!wifi.connected()) throw new IOException("Kein WLAN erkannt. Karten werden nur im WLAN geladen.");
         byte[] raw=request(link,"map list "+a.id,ui);
@@ -189,6 +216,7 @@ final class MapStore {
         DataInputStream head=new DataInputStream(new ByteArrayInputStream(raw,11,raw.length-11));
         a.x=head.readInt(); a.y=head.readInt(); a.radius=head.readUnsignedShort(); a.micro=head.readInt();
         a.name=head.readUTF();
+        prepare(a);
         int count=head.available()/ENTRY,first=raw.length-count*ENTRY,total=0,done=0;
         boolean[] need=new boolean[count];
         byte[][] entries=new byte[count][ENTRY];
@@ -198,13 +226,6 @@ final class MapStore {
             byte[] old=(byte[])a.have.get(key(e));
             need[i]=old==null || !same(old,e);
             if(need[i]) total+=number(e,9);
-        }
-        if(a.url.length()==0) {
-            String dir=PodcastFiles.directory()+"maps/";
-            PodcastFiles.folder(dir);
-            dir+=a.id+"/";
-            PodcastFiles.folder(dir);
-            a.url=dir;
         }
         FileConnection room=PodcastFiles.open(a.url);
         try {
@@ -236,12 +257,17 @@ final class MapStore {
                         if(need[n]) {
                             if(from!=(n==i?offset:0) || from+length>number(e,9)) throw new IOException("Antwort nicht lesbar.");
                             boolean complete=from+length==number(e,9);
-                            String step="Anlegen";
+                            String step="Öffnen";
                             try {
                                 if(part==null) {
-                                    part=PodcastFiles.open(a.url+"block.part");
+                                    // Straight to its place. Until it is complete the block does not count as loaded.
+                                    a.have.remove(key(e));
+                                    part=PodcastFiles.open(a.url+file(e));
+                                    step="Ersetzen";
                                     if(part.exists()) part.delete();
+                                    step="Anlegen";
                                     part.create();
+                                    step="Beschreiben";
                                     out=part.openOutputStream();
                                 }
                                 step="Schreiben";
@@ -249,10 +275,6 @@ final class MapStore {
                                 if(complete) {
                                     out.close();
                                     out=null;
-                                    step="Ersetzen";
-                                    delete(a.url+file(e));
-                                    step="Umbenennen";
-                                    part.rename(file(e));
                                     part.close();
                                     part=null;
                                 }
@@ -261,6 +283,7 @@ final class MapStore {
                                 discard(part,out);
                                 part=null;
                                 out=null;
+                                if(trouble==2) try { PodcastFiles.folder(a.url); } catch(IOException reported) {}
                                 if(++trouble>5) throw new IOException("Speicherkarte: "+step+" von "+file(e)+" nicht möglich ("+reason(ex)+"). Karte und freien Platz prüfen.");
                                 done-=from;
                                 offset=0;
@@ -452,13 +475,13 @@ final class MapStore {
     synchronized void keep(int zoom,int x,int y,byte[] data,int at,int length) {
         if(broken || cached>MOST) return;
         try {
-            if(cache.length()==0) {
+            // Once per start, because the card may have been emptied or exchanged.
+            if(folders.size()==0) {
                 String dir=PodcastFiles.directory()+"maps/";
                 PodcastFiles.folder(dir);
                 dir+="online/";
                 PodcastFiles.folder(dir);
-                cache=dir;
-                remember();
+                if(!dir.equals(cache)) { cache=dir; remember(); }
             }
             String dir=place(zoom,x,y);
             if(!folders.containsKey(dir)) { PodcastFiles.folder(dir); folders.put(dir,""); }
