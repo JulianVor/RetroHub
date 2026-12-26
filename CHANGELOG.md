@@ -1,3 +1,10 @@
+# 0.17.0 · Apps sortieren und ausblenden
+
+- W995 & Konten → Hauptmenü anpassen im Dashboard. Alle neun Apps inklusive Karten mit der Maus oder über Pfeile verschieben, per Häkchen einblenden und speichern.
+- Alle fünf Ansichten und die Direktwahl folgen der neuen Reihenfolge. Die Optionstaste bleibt verfügbar.
+- Das W995 lädt das Menü beim Startabruf oder über Optionen → App-Menü laden und speichert es für den Offlinebetrieb.
+- Server und JAR aktualisieren. Keine neue Kopplung erforderlich.
+
 # 0.16.0 · Wanderkarten
 
 - Neuer Kartentyp **Wandern** im Dashboard: markierte Wanderrouten in Farbe mit Nummer oder Wegzeichen, Gipfel mit Höhe, Hütten, Aussichtspunkte, Trinkwasser, Parkplätze und Wegweiser. Straßen treten zurück.

@@ -5,7 +5,8 @@ import java.util.Calendar;
 final class HomeScreen extends Canvas {
     static final String[] STYLES={"Icon-Raster","Dashboard","Kacheln","Walkman-Karussell","Klassische Liste"};
     static final int CLASSIC=4;
-    private static final int[] ORDER={0,1,2,3,8,7,4,5,6};
+    static final String DEFAULT="012345678";
+    private String order=DEFAULT;
     private static final int[] ACCENT={0xffcf68,0x93bdff,0x76ebc3,0xff9189,0x77d6ff,0x97e5d7,0xfab27f,0xc3a3ff,0xbfe0a8};
     private static final String[] HINT={"Vorhersage","Monatsansicht","Meine Listen","Fahrplan","Adressbuch","Chat öffnen","Fotos sichern","Mediathek","Offline mit GPS"};
     private static final int WHITE=0xf5f8ff, SOFT=0xb6c4df, PANEL=0x1b253e;
@@ -56,7 +57,9 @@ final class HomeScreen extends Canvas {
     }
 
     void select(int layout,int app) {
-        style=layout; index=app; first=0; shift=0;
+        synchronized(this) {
+            style=layout; index=app; first=0; shift=0;
+        }
         repaint();
     }
 
@@ -211,29 +214,55 @@ final class HomeScreen extends Canvas {
         }
     }
 
-    private int slot() {
-        for(int i=0;i<9;i++) if(ORDER[i]==index) return i;
-        return 0;
+    static boolean validOrder(String value) {
+        if(value==null || value.length()==0 || value.length()>9) return false;
+        for(int i=0;i<value.length();i++) {
+            char c=value.charAt(i);
+            if(c<'0' || c>'8' || value.indexOf(c)!=i) return false;
+        }
+        return true;
+    }
+
+    int appAt(int pos) { return order.charAt(pos)-'0'; }
+    int slot() { return order.indexOf('0'+index); }
+
+    void arrange(String value,List classic,boolean keep) {
+        if(!validOrder(value)) return;
+        int previous=style==CLASSIC?appAt(classic.getSelectedIndex()):index;
+        synchronized(this) {
+            order=value;
+            first=0;
+            index=keep && value.indexOf('0'+previous)>=0?previous:appAt(0);
+        }
+        classic.deleteAll();
+        for(int i=0;i<value.length();i++) {
+            int id=appAt(i);
+            classic.append(apps.getString(id),apps.getImage(id));
+        }
+        classic.setSelectedIndex(slot(),true);
+        repaint();
     }
 
     protected void keyPressed(int key) {
         if(key>=KEY_NUM1 && key<=KEY_NUM9) {
-            index=key-KEY_NUM1; repaint(); owner.launch(); return;
+            int number=key-KEY_NUM1;
+            if(number<order.length()) { index=appAt(number); repaint(); owner.launch(); }
+            return;
         }
         int a=getGameAction(key);
         if(a==FIRE) { owner.launch(); return; }
         if(a!=LEFT && a!=RIGHT && a!=UP && a!=DOWN) return;
         int d=a==LEFT || a==UP?-1:1;
         boolean vertical=a==UP || a==DOWN;
-        if(style==1) index=ORDER[(slot()+d+9)%9];
-        else if(style==3) {
-            index=(index+d+9)%9;
-            slide(d);
-        } else if(!vertical) index=(index+d+9)%9;
-        else if(style==2) { do { index=(index+2*d+10)%10; } while(index==9); }
-        else {
-            index=(index+3*d+9)%9;
-        }
+        int pos=slot(),count=order.length();
+        if(count==1) return;
+        if(vertical && (style==0 || style==2)) {
+            int columns=style==0?3:2;
+            int cells=((count+columns-1)/columns)*columns;
+            do { pos=(pos+columns*d+cells)%cells; } while(pos>=count);
+        } else pos=(pos+d+count)%count;
+        index=appAt(pos);
+        if(style==3) slide(d);
         repaint();
     }
 
@@ -266,19 +295,21 @@ final class HomeScreen extends Canvas {
     protected void showNotify() { date(); }
     protected void paint(Graphics g) { draw(g,getWidth(),getHeight()); }
 
-    void draw(Graphics g,int w,int h) {
+    synchronized void draw(Graphics g,int w,int h) {
         int top=line+10,accent=ACCENT[index];
         g.setColor(0x0d1528); g.fillRect(0,0,w,h);
         text(g,style==1?"Heute":"RetroHub",bold,9,4,w-80,WHITE,false);
-        String counter=style==1?(slot()+1)+" / 9":style==2?(index+1)+" / 9":RetroHub.VERSION;
+        int count=order.length(),pos=slot();
+        String counter=style==1 || style==2?(pos+1)+" / "+count:RetroHub.VERSION;
         text(g,counter,normal,w-9-normal.stringWidth(counter),4,74,SOFT,false);
         if(style==0) {
             int step=(h-top-2*line-7)/3;
-            for(int i=0;i<9;i++) {
-                int x=w*(2*(i%3)+1)/6,y=top+(i/3)*step;
+            for(int j=0;j<count;j++) {
+                int i=appAt(j);
+                int x=w*(2*(j%3)+1)/6,y=top+(j/3)*step;
                 card(g,i,x-w/6+4,y,w/3-8,step-3);
                 icon(g,i,x,y+step/2-1,i==index?Math.max(20,Math.min(42,step-8)):step>=39?-1:0);
-                text(g,""+(i+1),normal,x-w/6+7,y+1,18,i==index?accent:0x9caecc,false);
+                text(g,""+(j+1),normal,x-w/6+7,y+1,18,i==index?accent:0x9caecc,false);
             }
             int y=top+3*step+2;
             g.setColor(0x32405b); g.drawLine(8,y,w-8,y);
@@ -286,10 +317,10 @@ final class HomeScreen extends Canvas {
             text(g,hint(index,false),normal,w/2,y+3+line,w-12,WHITE,true);
         } else if(style==1) {
             visible=Math.max(1,Math.min(5,(h-top)/Math.max(34,2*line+4)));
-            int pos=slot(),step=(h-top)/visible;
+            int step=(h-top)/visible;
             first=Math.max(pos-visible+1,Math.min(first,pos));
-            for(int j=0;j<visible;j++) {
-                int i=ORDER[first+j],y=top+j*step;
+            for(int j=0;j<visible && first+j<count;j++) {
+                int i=appAt(first+j),y=top+j*step;
                 card(g,i,5,y,w-10,step-2);
                 icon(g,i,25,y+step/2,0);
                 text(g,apps.getString(i),bold,46,y+step/2-line-1,w-58,ACCENT[i],false);
@@ -297,10 +328,10 @@ final class HomeScreen extends Canvas {
             }
         } else if(style==2) {
             int rows=Math.max(1,Math.min(3,(h-top)/Math.max(55,2*line+15)));
-            first=Math.max(index/2-rows+1,Math.min(first,index/2));
+            first=Math.max(pos/2-rows+1,Math.min(first,pos/2));
             int step=(h-top)/rows;
-            for(int j=0;j<rows*2 && 2*first+j<9;j++) {
-                int i=2*first+j,x=4+j%2*(w/2),y=top+j/2*step;
+            for(int j=0;j<rows*2 && 2*first+j<count;j++) {
+                int i=appAt(2*first+j),x=4+j%2*(w/2),y=top+j/2*step;
                 card(g,i,x,y,w/2-8,step-4);
                 icon(g,i,x+20,y+18,0);
                 text(g,apps.getString(i),bold,x+36,y+18-line/2,w/2-46,WHITE,false);
@@ -314,14 +345,14 @@ final class HomeScreen extends Canvas {
                 g.setColor(((accent>>16)*k/100+13),((accent>>8&255)*k/100+21),((accent&255)*k/100+40));
                 g.fillArc(w/2-r+shift,cy-r,2*r,2*r,0,360);
             }
-            icon(g,(index+8)%9,w/7+shift,cy,0);
-            icon(g,(index+1)%9,w-w/7+shift,cy,0);
+            if(count>2) icon(g,appAt((pos+count-1)%count),w/7+shift,cy,0);
+            if(count>1) icon(g,appAt((pos+1)%count),w-w/7+shift,cy,0);
             icon(g,index,w/2+shift,cy,Math.max(24,Math.min(58,radius+4)));
             text(g,apps.getString(index),big,w/2,h-2*line-36,w-14,WHITE,true);
             text(g,hint(index,false),normal,w/2,h-line-28,w-14,accent,true);
-            for(int i=0;i<9;i++) {
-                g.setColor(i==index?accent:0x495674);
-                g.fillRoundRect(w/2-66+15*i,h-14,i==index?12:5,5,5,5);
+            for(int i=0;i<count;i++) {
+                g.setColor(i==pos?accent:0x495674);
+                g.fillRoundRect((w-count*15)/2+15*i,h-14,i==pos?12:5,5,5,5);
             }
         }
     }

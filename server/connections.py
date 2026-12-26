@@ -193,6 +193,7 @@ def render(session, config, content=""):
         <a href="https://console.cloud.google.com/auth/clients">Google Cloud Console öffnen ↗</a></article>"""
     note = escape(session.pop("notice",""))
     return page("/integrations","W995 &amp; Konten","Handy koppeln, Google-Dienste verbinden und für das Handy freigeben.",
+        '<a class="button secondary" href="/menu">Hauptmenü anpassen →</a>'
         f"<output>{note}</output><main>{content}</main>{device.panel(holder(session))}"
         f'<h2>Google-Dienste</h2><div class="grid">{"".join(blocks)}</div>{setup}',
         'Deaktivieren pausiert einen Dienst. Trennen löscht die Verbindung in RetroHub. Die Freigabe bei Google kannst du unter '

@@ -72,6 +72,7 @@ import shutil
 ph=d.photos
 os.environ["RH_DB"]="build/photos.sqlite"
 Path("build/photos.sqlite").unlink(missing_ok=True)
+d.launcher.settings(("701234568","701"))
 shutil.rmtree("build/card",ignore_errors=True)
 one=b"\xff\xd8"+os.urandom(100_000)
 two=b"\xff\xd8"+os.urandom(3*ph.CHUNK//4)

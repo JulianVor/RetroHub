@@ -23,7 +23,7 @@ public class MenuSmoke extends RetroHub implements Runnable {
             List options=(List)field(this,RetroHub.class,"options");
             Command back=(Command)field(this,RetroHub.class,"back");
             check(menu,new String[]{"Wetter","Kalender","Aufgaben","Abfahrten","Kontakte","ChatGPT","Fotos","Podcasts","Karten"});
-            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein","Hauptmenü","Menüvorschau"});
+            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein","Hauptmenü","Menüvorschau","App-Menü laden"});
             Command open=(Command)field(this,RetroHub.class,"openOptions");
             if(open.getCommandType()!=Command.SCREEN || !"Optionen".equals(open.getLabel()))
                 throw new AssertionError("options command");
@@ -59,6 +59,35 @@ public class MenuSmoke extends RetroHub implements Runnable {
                     screen.keyPressed(screen.getKeyCode(Canvas.LEFT));
                 }
             }
+            Image canvas=Image.createImage(240,226);
+            for(String order:new String[]{"701","7","40","35602","870123456","8"}) {
+                screen.arrange(order,menu,false);
+                if(menu.size()!=order.length() || !menu.getString(0).equals(order.startsWith("8")?"Karten":order.startsWith("7")?"Podcasts":
+                        order.startsWith("4")?"Kontakte":"Abfahrten")) throw new AssertionError("mapped menu");
+                for(int layout=0;layout<4;layout++) {
+                    screen.select(layout,screen.appAt(0));
+                    for(int i=0;i<order.length();i++) {
+                        screen.draw(canvas.getGraphics(),240,226);
+                        if(screen.index!=order.charAt(i)-'0') throw new AssertionError("order");
+                        screen.keyPressed(screen.getKeyCode(Canvas.RIGHT));
+                    }
+                    screen.keyPressed(screen.getKeyCode(Canvas.UP));
+                    screen.keyPressed(screen.getKeyCode(Canvas.DOWN));
+                    if(screen.slot()!=0) throw new AssertionError("wrap");
+                }
+            }
+            screen.select(0,0);
+            screen.arrange("701",menu,false);
+            screen.keyPressed(Canvas.KEY_NUM8);
+            if(screen.index!=7) throw new AssertionError("hidden shortcut");
+            screen.keyPressed(Canvas.KEY_NUM2);
+            Thread.sleep(100);
+            if(screen.index!=0 || display.getCurrent()==screen) throw new AssertionError("mapped shortcut");
+            commandAction(back,display.getCurrent());
+            screen.arrange("00",menu,false);
+            if(menu.size()!=3 || HomeScreen.validOrder("9") || HomeScreen.validOrder("")) throw new AssertionError("invalid");
+            screen.arrange(HomeScreen.DEFAULT,menu,false);
+            screen.select(0,1);
             screen.summary("B\t15:30\nH\tHbf\tok\n9\t15:31\t1\tX\tCity\nS3\t15:36\t6\tP\tStade");
             screen.summary("T\t0\t12\tEinkauf");
             screen.summary("M\t202612\t1\t1\n1\tff4433\tff4433\tGanztägig Test");

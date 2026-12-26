@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import chatgpt, contacts, maps, photos, podcasts, remember, transit, weather
+from . import chatgpt, contacts, launcher, maps, photos, podcasts, remember, transit, weather
 from .layout import confirm, pill
 import time
 
@@ -279,6 +279,8 @@ def operate(session,dev,command,config):
     if command=="close":
         remember.revoke(session)
         return "OK"
+    if command=="menu":
+        return "MENU "+launcher.settings()[1]
     if command=="warm":
         chatgpt.keep()
         return warm(session,dev,config) if dev.get("remembered") else "E\tNur dauerhaft gekoppelt."

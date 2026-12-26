@@ -49,7 +49,7 @@ async def guard(request: Request, call_next):
     public = request.url.path in ("/v1/ping", "/v1/sync")
     if not (phone_allowed() if public else allowed()):
         return Response(status_code=429, headers={"Retry-After": "10"})
-    limit = {"/": 512, "/integrations": 512, "/podcasts": 1024, "/maps": 1024, "/transit": 2048, "/chatgpt": 9999, "/v1/sync": BULK}.get(request.url.path, 1024 if request.url.path.startswith("/podcasts/show/") else 0) if request.method == "POST" else 0
+    limit = {"/": 512, "/integrations": 512, "/menu": 512, "/podcasts": 1024, "/maps": 1024, "/transit": 2048, "/chatgpt": 9999, "/v1/sync": BULK}.get(request.url.path, 1024 if request.url.path.startswith("/podcasts/show/") else 0) if request.method == "POST" else 0
     length = h.get("content-length", "0")
     # The phone sends larger bodies in pieces. exchange() limits those while reading.
     pieces = request.method == "POST" and request.url.path == "/v1/sync" and h.get("transfer-encoding") == "chunked"
@@ -66,6 +66,8 @@ async def guard(request: Request, call_next):
     policy = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"
     if request.url.path == "/podcasts" or request.url.path.startswith("/podcasts/show/"):
         policy += f"; script-src 'sha256-{podcasts.SCRIPT_HASH}'; connect-src 'self'"
+    if request.url.path == "/menu":
+        policy += f"; script-src 'sha256-{launcher.SCRIPT_HASH}'"
     response.headers.update({
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
@@ -113,9 +115,10 @@ from .device import BULK, exchange, receive
 app.include_router(routes(authorized))
 from . import transit
 app.include_router(transit.routes(authorized))
-from . import chatgpt, maps, overview, podcasts
+from . import chatgpt, launcher, maps, overview, podcasts
 app.include_router(maps.routes(authorized))
 app.include_router(podcasts.routes(authorized))
+app.include_router(launcher.routes(authorized))
 app.include_router(chatgpt.routes(authorized))
 
 

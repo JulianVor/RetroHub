@@ -1,14 +1,18 @@
-# RetroHub 0.16.0
+# RetroHub 0.17.0
 
 ## Hauptmenü auf dem W995
 
-Unter **Optionen → Hauptmenü** stehen Icon-Raster, Dashboard, Kacheln, Walkman-Karussell und klassische Liste zur Wahl. Beim ersten Start ist das Raster aktiv. Die Ansicht bleibt beim Neustart erhalten. Mit dem Steuerkreuz auswählen und mit der Mitte öffnen. „Optionen“ liegt auf der linken Auswahltaste. Die neuen Ansichten unterstützen die Direktwahl über **1** Wetter, **2** Kalender, **3** Aufgaben, **4** Abfahrten, **5** Kontakte, **6** ChatGPT, **7** Fotos, **8** Podcasts und **9** Karten.
+Unter **Optionen → Hauptmenü** stehen Icon-Raster, Dashboard, Kacheln, Walkman-Karussell und klassische Liste zur Wahl. Beim ersten Start ist das Raster aktiv. Die Ansicht bleibt beim Neustart erhalten. Mit dem Steuerkreuz auswählen und mit der Mitte öffnen. Die linke Auswahltaste zeigt „Optionen“. Die Zifferntasten 1 bis 9 öffnen in den vier neuen Ansichten die sichtbaren Apps in der festgelegten Reihenfolge.
+
+Unter **W995 & Konten → Hauptmenü anpassen** im Dashboard Apps am Griff ziehen oder per Pfeil verschieben. Haken entfernen, um eine App auszublenden. Mindestens eine App muss sichtbar bleiben. Auch nach **Standard wiederherstellen** erst **Speichern** wählen. Das Menü gilt für alle Geräte dieses Servers. Ausblenden lässt Berechtigungen, Hintergrundabrufe und Daten unverändert.
+
+Mit gespeicherter Kopplung und aktivem Startabruf wird das Menü beim App-Start verschlüsselt übernommen. Alternativ **Optionen → App-Menü laden** wählen. Das W995 merkt sich die letzte erfolgreiche Konfiguration für den eingestellten Server auch offline.
 
 **Optionen → Menüvorschau** steuert die persönlichen Hinweise. Standardmäßig sind Termintitel direkt auf dem Hauptbildschirm sichtbar. „Ohne Termintitel“ zeigt die Anzahl der heutigen Termine. „Aus“ lässt Wetter und App-Beschriftungen stehen. Ein Wechsel der Vorschau löscht die bisherigen Hinweise. Die neue Auswahl greift beim nächsten Start oder Aufruf eines Dienstes.
 
 Bei dauerhafter Kopplung und aktivem Startabruf werden für die Vorschau Kalender, Aufgaben und gespeicherte Abfahrten nacheinander verschlüsselt abgerufen. Das kann zusätzliche Daten und Zeit kosten. Öffnest du frühzeitig einen Dienst, haben deine Eingaben Vorrang vor den noch ausstehenden Abrufen. Das Menü zeigt Momentaufnahmen. Die Monatsübersicht liefert höchstens zwei Termintitel pro Tag. Ohne gewählte Aufgabenliste erscheint die Zahl der Listen. Die Abfahrtsvorschau überspringt Ausfälle. Der Fotostatus erscheint erst nach der manuellen Prüfung. Für Podcasts nutzt die App lokal gespeicherte Hörpositionen.
 
-Für die Version 0.16.0 Server und JAR gemeinsam aktualisieren.
+Für die Version 0.17.0 Server und JAR gemeinsam aktualisieren.
 
 ## Karten
 
