@@ -27,6 +27,10 @@ public class MenuSmoke extends RetroHub implements Runnable {
             Command open=(Command)field(this,RetroHub.class,"openOptions");
             if(open.getCommandType()!=Command.SCREEN || !"Optionen".equals(open.getLabel()))
                 throw new AssertionError("options command");
+            Command middle=(Command)field(this,RetroHub.class,"openApp"),left=(Command)field(this,RetroHub.class,"homeOptions");
+            if(middle.getCommandType()!=Command.SCREEN || !"Öffnen".equals(middle.getLabel())
+                    || left.getCommandType()!=Command.OK || !"Optionen".equals(left.getLabel()))
+                throw new AssertionError("home keys");
             HomeScreen screen=(HomeScreen)field(this,RetroHub.class,"home");
             List layouts=(List)field(this,RetroHub.class,"layouts");
             if(display.getCurrent()!=screen || screen.style!=0) throw new AssertionError("grid default");
@@ -36,7 +40,7 @@ public class MenuSmoke extends RetroHub implements Runnable {
             read.setAccessible(true);
             Displayable current=screen;
             for(int choice:new int[]{1,2,3,4,0}) {
-                commandAction(open,current);
+                commandAction(current==menu?open:left,current);
                 options.setSelectedIndex(6,true);
                 commandAction(List.SELECT_COMMAND,options);
                 layouts.setSelectedIndex(choice,true);
@@ -66,7 +70,15 @@ public class MenuSmoke extends RetroHub implements Runnable {
             if(display.getCurrent()==screen) throw new AssertionError("shortcut");
             commandAction(back,display.getCurrent());
             screen.select(0,1);
-            commandAction(open,screen);
+            commandAction(middle,screen);
+            Thread.sleep(100);
+            if(display.getCurrent()==screen || display.getCurrent()==options) throw new AssertionError("open");
+            Displayable calendar=display.getCurrent();
+            PhonePlanner opened=(PhonePlanner)field(this,RetroHub.class,"planner");
+            opened.commandAction((Command)field(opened,PhonePlanner.class,"back"),calendar);
+            Thread.sleep(100);
+            if(display.getCurrent()!=screen) throw new AssertionError("back home");
+            commandAction(left,screen);
             Thread.sleep(100);
             if(display.getCurrent()!=options) throw new AssertionError("options");
             for(int i:new int[]{0,2,3,4}) {

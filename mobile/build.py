@@ -53,7 +53,7 @@ run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.12.0
+MIDlet-Version: 0.12.1
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1

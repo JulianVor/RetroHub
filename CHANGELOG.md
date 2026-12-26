@@ -1,3 +1,8 @@
+# 0.12.1 · Tasten im Hauptmenü
+
+- In den neuen Menüansichten öffnet die mittlere Taste, „Optionen“ liegt links. Die klassische Liste war bereits so belegt.
+- Nur die JAR auf dem W995 aktualisieren.
+
 # 0.12.0 · Hauptmenü auf dem W995
 
 - Vier neue Ansichten und die klassische Liste unter Optionen → Hauptmenü. Die Auswahl wird lokal gespeichert.

@@ -5,12 +5,14 @@ import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
 public class RetroHub extends MIDlet implements CommandListener, Runnable {
-    static final String VERSION="0.12.0";
+    static final String VERSION="0.12.1";
     private List menu,options,layouts,previews;
     private volatile boolean previewAllowed;
     private Displayable parent;
     private HomeScreen home;
-    private final Command openApp=new Command("Öffnen",Command.OK,1);
+    // On a Canvas the W995 puts OK on the left key and SCREEN on the middle one. Lists open with the middle key by themselves.
+    private final Command openApp=new Command("Öffnen",Command.SCREEN,1);
+    private final Command homeOptions=new Command("Optionen",Command.OK,1);
     private TextBox edit;
     private Command back = new Command("Zurück", Command.BACK, 1);
     private Command save = new Command("Speichern", Command.OK, 1);
@@ -42,8 +44,8 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         menu.addCommand(openOptions);
         home=new HomeScreen(this,menu);
         home.weather(cache(null));
-        home.addCommand(openOptions);
         home.addCommand(openApp);
+        home.addCommand(homeOptions);
         home.addCommand(exit);
         home.setCommandListener(this);
         layouts=new List("Hauptmenü",List.IMPLICIT);
@@ -271,7 +273,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             return;
         }
         if(d==menu || d==home) {
-            if(c==openOptions) { show(options); return; }
+            if(c==openOptions || c==homeOptions) { show(options); return; }
             parent=d;
             int choice=d==home?home.index:menu.getSelectedIndex();
             if(choice==0) weatherView(cache(null), "Gespeichert");
