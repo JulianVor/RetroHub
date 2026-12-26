@@ -47,13 +47,13 @@ with zipfile.ZipFile(zx) as src:
             src.extract(name,sources.name)
 library,license_text=bc.prepare(sources.name)
 run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-encoding","UTF-8","-bootclasspath",
-    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/Podcasts.java","mobile/PodcastView.java","mobile/PodcastFiles.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/Agenda.java","mobile/MonthView.java","mobile/Departures.java","mobile/Position.java","mobile/Gps.java","mobile/AddressBook.java","mobile/Chat.java","mobile/PhotoSync.java","mobile/Camera.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Snapshot.java","mobile/Qr.java",*library)
+    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/Podcasts.java","mobile/PodcastPanel.java","mobile/PodcastView.java","mobile/PodcastFiles.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/Agenda.java","mobile/MonthView.java","mobile/Departures.java","mobile/Position.java","mobile/Gps.java","mobile/AddressBook.java","mobile/Chat.java","mobile/PhotoSync.java","mobile/Camera.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Snapshot.java","mobile/Qr.java",*library)
 run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre.jar",
     "-libraryjars",os.pathsep.join(apis),"-microedition","-dontshrink","-dontoptimize",
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.11.0
+MIDlet-Version: 0.11.1
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1

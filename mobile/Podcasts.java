@@ -21,14 +21,13 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     private final Command confirm=new Command("Löschen",Command.OK,1);
     private final Command cancel=new Command("Abbrechen",Command.CANCEL,1);
     private final Command pause=new Command("Pause",Command.OK,1);
-    private List root,shows;
+    private PodcastPanel root,shows,working,playing;
+    private volatile PodcastPanel detail;
+    private final Command open=new Command("Öffnen",Command.OK,1);
     private volatile PodcastView episodes;
     private int offset,total,target;
     private volatile boolean busy;
     private final Command details=new Command("Details",Command.OK,1);
-    private Form detail,working,playing;
-    private Gauge gauge;
-    private StringItem timing;
     private String[][] channels;
     private final Vector rows=new Vector();
     private PodcastFiles.Track track;
@@ -77,11 +76,13 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
             PodcastFiles.Track t=(PodcastFiles.Track)files.tracks.elementAt(i);
             if(t.url.length()>0) { count++; if(t.seconds>0) partial++; }
         }
-        root=new List("Podcasts",List.IMPLICIT);
-        root.append("Weiterhören ("+partial+")",null);
-        root.append("Downloads ("+count+")",null);
-        root.append("Abos",null);
-        root.setSelectedIndex(partial>0?0:count>0?1:2,true);
+        String[][] options={
+            {"","Weiterhören",partial==0?"Nichts angefangen":partial+" angefangen"},
+            {"","Downloads",count==0?"Noch keine MP3":count+" offline"},
+            {"","Abos","Folgen entdecken"}
+        };
+        root=new PodcastPanel(this,PodcastPanel.LIBRARY,null,options,partial>0?0:count>0?1:2);
+        root.action(open);
         shows=null; episodes=null; detail=null;
         rows.removeAllElements();
         show(root);
@@ -101,7 +102,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     }
 
     private void list(int selection,boolean cached) {
-        String title=section==ALL?"Downloads":section==CONTINUE?"Weiterhören":channels[shows.getSelectedIndex()][1];
+        String title=section==ALL?"Downloads":section==CONTINUE?"Weiterhören":channels[shows.selection()][1];
         episodes=new PodcastView(this,(cached?"Alt · ":"")+title,rows,section==FEED?offset:0,
                                   section==FEED?total:rows.size(),selection,section==FEED);
         if(section==FEED) episodes.addCommand(refresh);
@@ -126,7 +127,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
 
     private void requestPage(int absolute,boolean reload) {
         target=absolute;
-        task((reload?"pod reload ":"pod page ")+channels[shows.getSelectedIndex()][0]+" "+absolute);
+        task((reload?"pod reload ":"pod page ")+channels[shows.selection()][0]+" "+absolute);
     }
 
     // One background reader. Only the visible items and the last few covers stay decoded.
@@ -174,6 +175,8 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
                         remember(t,Image.createImage(data,0,data.length));
                         PodcastView screen=episodes;
                         if(screen!=null) screen.repaint();
+                        PodcastPanel card=detail;
+                        if(card!=null) card.repaint();
                     } else if(data!=null) t.tried=true;
                 } catch(Exception ignored) { t.tried=true; }
             }
@@ -185,16 +188,12 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     }
 
     private void card() {
-        detail=new Form(track.show);
-        if(track.image!=null) detail.append(track.image);
-        if(saveFailed) detail.append("Hörstand nicht gespeichert. Speicher prüfen.\n");
-        detail.append(track.title+"\n"+track.date+"\n\n"+track.status());
+        detail=new PodcastPanel(this,PodcastPanel.DETAIL,track,null,0);
+        detail.failed=saveFailed;
         if(track.url.length()==0) {
-            detail.append("\n\nMP3 über WLAN laden.");
-            detail.addCommand(download);
+            detail.action(download);
         } else {
-            detail.append("\nOffline verfügbar");
-            detail.addCommand(track.seconds>0?resume:start);
+            detail.action(track.seconds>0?resume:start);
             if(track.seconds>0) detail.addCommand(fromStart);
             detail.addCommand(remove);
         }
@@ -212,7 +211,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     }
 
     public void commandAction(Command c,Displayable d) {
-        if(c==cancel) { cancelled=true; working.setTitle("Abbruch …"); return; }
+        if(c==cancel) { cancelled=true; working.note="Abbruch …"; working.repaint(); return; }
         if(c==back) {
             if(d==root) { shutdown(); display.setCurrent(home); }
             else if(d==shows) menu();
@@ -222,9 +221,9 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
             return;
         }
         if(c==details && d==episodes) { openTrack(); return; }
-        if(c==List.SELECT_COMMAND) {
+        if(c==open) {
             if(d==root) {
-                int i=root.getSelectedIndex();
+                int i=root.selection();
                 if(i==2) task("pod"); else local(i==0?CONTINUE:ALL);
             } else if(d==shows) {
                 section=FEED;
@@ -233,9 +232,8 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         } else if(c==refresh) requestPage(0,true);
         else if(c==download) task("download");
         else if(c==remove) {
-            Form ask=new Form("MP3 löschen?");
-            ask.append(track.title+"\n\nDie Datei wird auch aus dem Musikplayer entfernt. Der Hörstand bleibt.");
-            ask.addCommand(confirm); show(ask);
+            PodcastPanel ask=new PodcastPanel(this,PodcastPanel.DELETE,track,null,0);
+            ask.action(confirm); show(ask);
         } else if(c==confirm) task("remove");
         else if(c==heard || c==reset) { bookmark(c==heard?-1:0); card(); }
         else if(c==pause) pause();
@@ -251,12 +249,11 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         wanted=new PodcastFiles.Track[0];
         action=what;
         cancelled=false;
-        working=new Form("Podcasts");
-        working.append(what.equals("download")?"WLAN und MP3 prüfen …":what.startsWith("pod")?"Abos und Hörstand laden …":"Bitte warten …");
-        if(what.equals("download")) {
+        boolean downloading=what.equals("download");
+        working=new PodcastPanel(this,downloading?PodcastPanel.DOWNLOAD:PodcastPanel.WAIT,downloading?track:null,null,0);
+        working.note=downloading?"WLAN und MP3 prüfen …":what.startsWith("pod")?"Abos synchronisieren …":"Bitte warten …";
+        if(downloading) {
             percent=-1;
-            gauge=new Gauge(null,false,100,0);
-            working.append(gauge);
             working.addCommand(cancel);
         }
         working.setCommandListener(this);
@@ -268,9 +265,9 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         final int value=(int)(100L*offset/total);
         if(value==percent) return;
         percent=value;
-        final String text=value+" % · "+offset/1048576+" / "+total/1048576+" MB";
+        final String text=offset/1048576+" / "+total/1048576+" MB";
         display.callSerially(new Runnable() {
-            public void run() { if(!closed && !cancelled) { gauge.setValue(value); working.setTitle(text); } }
+            public void run() { if(!closed && !cancelled) { working.note=text; working.update(value,100); } }
         });
     }
 
@@ -282,7 +279,10 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
                 if(!cancelled && track.url.length()>0) {
                     try {
                         byte[] art=link.cover(track.id);
-                        if(art.length>4) PodcastFiles.cover(track,art);
+                        if(art.length>4) {
+                            PodcastFiles.cover(track,art);
+                            if(track.image==null) remember(track,Image.createImage(art,0,art.length));
+                        }
                     } catch(Exception optional) {}
                 }
             }
@@ -317,11 +317,9 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         String[] lines=PhonePlanner.split(data,'\n');
         if(lines.length==1) { error("Im Dashboard unter Podcasts abonnieren.",root); return; }
         channels=new String[lines.length-1][];
-        shows=new List("Abos",List.IMPLICIT);
-        for(int i=0;i<channels.length;i++) {
-            channels[i]=PhonePlanner.split(lines[i+1],'\t');
-            shows.append(channels[i][1]+" · "+channels[i][2]+" offen",null);
-        }
+        for(int i=0;i<channels.length;i++) channels[i]=PhonePlanner.split(lines[i+1],'\t');
+        shows=new PodcastPanel(this,PodcastPanel.SHOWS,null,channels,0);
+        shows.action(open);
         show(shows);
     }
 
@@ -335,7 +333,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
             String[] parts=PhonePlanner.split(lines[i],'\t');
             PodcastFiles.Track t=files.find(parts[0]);
             if(t==null) t=new PodcastFiles.Track();
-            t.id=parts[0]; t.show=channels[shows.getSelectedIndex()][1]; t.title=parts[1]; t.date=parts[2];
+            t.id=parts[0]; t.show=channels[shows.selection()][1]; t.title=parts[1]; t.date=parts[2];
             int value=Integer.parseInt(parts[3]);
             if(t.seconds!=value) {
                 t.seconds=value;
@@ -364,17 +362,13 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     }
 
     private void controls(boolean active) {
-        playing.removeCommand(active?resume:pause);
-        playing.addCommand(active?pause:resume);
-        playing.setTitle(active?"Wiedergabe":"Pausiert");
+        playing.active=active;
+        playing.action(active?pause:resume);
+        playing.update((int)(player.getMediaTime()/1000000L),(int)(player.getDuration()/1000000L));
     }
 
     private void play() throws Exception {
-        playing=new Form("Wiedergabe");
-        if(track.image!=null) playing.append(track.image);
-        playing.append(track.show+"\n"+track.title+"\n");
-        timing=new StringItem(null,"");
-        playing.append(timing);
+        playing=new PodcastPanel(this,PodcastPanel.PLAYER,track,null,0);
         final Player p=player;
         p.addPlayerListener(this);
         p.start();
@@ -388,7 +382,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
                             if(player!=p || p.getState()!=Player.STARTED) return;
                             int now=(int)(p.getMediaTime()/1000000L);
                             long end=p.getDuration();
-                            timing.setText(PodcastFiles.clock(now)+(end>0?" / "+PodcastFiles.clock((int)(end/1000000L)):""));
+                            playing.update(now,(int)(end/1000000L));
                             if(Math.abs(now-track.seconds)>=15) bookmark(now);
                         }
                     });
@@ -406,7 +400,8 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     private void bookmark(int seconds) {
         track.seconds=seconds; track.dirty=true;
         try { files.save(track); saveFailed=false; }
-        catch(Exception ex) { saveFailed=true; if(timing!=null) timing.setText("Hörstand nicht gespeichert."); }
+        catch(Exception ex) { saveFailed=true; }
+        if(playing!=null) { playing.failed=saveFailed; playing.repaint(); }
     }
 
     void pause() {

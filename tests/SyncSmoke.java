@@ -250,8 +250,7 @@ public class SyncSmoke extends RetroHub {
         javax.microedition.lcdui.Form home=new javax.microedition.lcdui.Form("Menü");
         String host="podtest"+System.currentTimeMillis();
         Podcasts ui=new Podcasts(display,home,link,host);
-        field(ui,"gauge",new javax.microedition.lcdui.Gauge(null,false,100,0));
-        field(ui,"working",home);
+        field(ui,"working",new PodcastPanel(ui,PodcastPanel.DOWNLOAD,new PodcastFiles.Track(),null,0));
         PhotoSync wifi=new PhotoSync(display,home,link);
         field(wifi,"askOwn",Boolean.FALSE);
         field(wifi,"gateway","127.0.0.1:18771");
@@ -265,7 +264,7 @@ public class SyncSmoke extends RetroHub {
         files.download(t,link,wifi,ui);
         TestPlayer player=new TestPlayer();
         player.time=813900000L;
-        field(ui,"track",t); field(ui,"player",player); field(ui,"playing",home);
+        field(ui,"track",t); field(ui,"player",player); field(ui,"playing",new PodcastPanel(ui,PodcastPanel.PLAYER,t,null,0));
         ui.pause();
         if(player.state==TestPlayer.STARTED) throw new Exception("pause");
         ui.shutdown();
@@ -279,6 +278,14 @@ public class SyncSmoke extends RetroHub {
         if(player.time!=813000000L) throw new Exception("resume");
         Podcasts offline=new Podcasts(display,home,null,host);
         offline.begin();
+        PodcastPanel library=(PodcastPanel)field(offline,"root",null);
+        if(library.selection()!=0) throw new Exception("continue selection");
+        offline.commandAction(library.primary,library);
+        PodcastView queue=(PodcastView)field(offline,"episodes",null);
+        if(queue.visibleTrack(0).seconds!=813) throw new Exception("continue list");
+        offline.openTrack();
+        PodcastPanel details=(PodcastPanel)field(offline,"detail",null);
+        if(!"Weiter".equals(details.primary.getLabel())) throw new Exception("continue action");
         field(offline,"track",saved);
         field(offline,"player",player);
         offline.playerUpdate(player,javax.microedition.media.PlayerListener.END_OF_MEDIA,null);

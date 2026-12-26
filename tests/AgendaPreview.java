@@ -73,6 +73,19 @@ public class AgendaPreview extends RetroHub {
             Image canvas=Image.createImage(240,226);
             new PodcastView(null,"Brainpain",tracks,0,377,1,true).draw(canvas.getGraphics(),240,226);
             save(canvas,"podcasts");
+            PodcastFiles.Track sample=(PodcastFiles.Track)tracks.elementAt(1);
+            sample.show="Brainpain";
+            String[][] root={{"","Weiterhören","2 angefangen"},{"","Downloads","6 offline"},{"","Abos","Folgen entdecken"}};
+            String[][] shows={{"","Brainpain","17"},{"","Gemischtes Hack","4"}};
+            for(int i=0;i<=6;i++) {
+                PodcastPanel panel=new PodcastPanel(null,i,i==5?null:sample,i==0?root:i==1?shows:null,0);
+                panel.active=true;
+                panel.note=i==4?"32 / 64 MB":"Abos synchronisieren …";
+                if(i==3) panel.update(813,4317);
+                if(i==4) panel.update(50,100);
+                panel.draw(canvas.getGraphics(),240,226);
+                save(canvas,"pod"+i);
+            }
             System.out.println("AGENDA_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();

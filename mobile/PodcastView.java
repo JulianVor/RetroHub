@@ -2,14 +2,12 @@ import javax.microedition.lcdui.*;
 import java.util.Vector;
 
 /** Three compact rows at 240x226. All marks use shapes as well as colours. */
-final class PodcastView extends Canvas {
+final class PodcastView extends PodcastCanvas {
     private final Podcasts owner;
     private final String title;
     private final Vector rows;
     private final int offset,total;
     private final boolean feed;
-    private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
-    private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
     private int index,first,visible=3;
 
     PodcastView(Podcasts owner,String title,Vector rows,int offset,int total,int selected,boolean feed) {
@@ -49,16 +47,6 @@ final class PodcastView extends Canvas {
         return (PodcastFiles.Track)rows.elementAt(first+i);
     }
 
-    private void label(Graphics g,String s,Font f,int x,int y,int width,int color) {
-        if(f.stringWidth(s)>width) {
-            int n=s.length();
-            while(n>0 && f.substringWidth(s,0,n)+f.stringWidth("...")>width) n--;
-            s=s.substring(0,n)+"...";
-        }
-        g.setFont(f); g.setColor(color);
-        g.drawString(s,x,y,Graphics.TOP|Graphics.LEFT);
-    }
-
     private void mark(Graphics g,int x,int y,int seconds,int color) {
         g.setColor(color);
         if(seconds<0) {
@@ -81,36 +69,17 @@ final class PodcastView extends Canvas {
         visible=Math.max(1,Math.min(5,(h-top-foot)/Math.max(50,line*2+9)));
         first=Math.min(Math.max(0,rows.size()-visible),Math.max(index-visible+1,Math.min(index,first)));
         int step=(h-top-foot)/visible;
-        g.setColor(0x101324); g.fillRect(0,0,w,h);
-        String count=(offset+index+1)+" / "+total;
-        int end=w-8-normal.stringWidth(count);
-        label(g,title,bold,8,6,end-13,0xffffff);
-        label(g,count,normal,end,6,w-end,0xc3b7ff);
+        header(g,w,h,title,(offset+index+1)+" / "+total);
         for(int i=0;i<visible;i++) {
             PodcastFiles.Track t=visibleTrack(i);
             if(t==null) break;
             int y=top+i*step,cy=y+(step-3)/2;
             boolean selected=first+i==index;
-            g.setColor(selected?0x393466:0x1b2036);
-            g.fillRoundRect(3,y,w-9,step-3,10,10);
-            if(selected) {
-                g.setColor(0xb7a3ff);
-                g.drawRoundRect(3,y,w-10,step-4,10,10);
-            }
-            int x=10;
-            Image image=t.image;
-            if(image!=null) g.drawImage(image,x,cy,Graphics.LEFT|Graphics.VCENTER);
-            else {
-                g.setColor(0x504587); g.fillRoundRect(x,cy-22,44,44,8,8);
-                g.setColor(0xe4ddff);
-                for(int j=0;j<7;j++) {
-                    int r=3+((j*7)%11);
-                    g.fillRect(x+6+5*j,cy-r,3,r*2);
-                }
-            }
-            x+=51;
+            tile(g,w,y,step-3,selected);
+            cover(g,t,10,cy);
+            int x=61;
             int width=w-x-13;
-            int color=t.seconds<0?0x65efbd:t.seconds>0?0xffcc73:0xc2cbff;
+            int color=stateColor(t.seconds);
             int lines=step>=line*3+7?3:2;
             int ty=cy-lines*line/2;
             String name=t.title;

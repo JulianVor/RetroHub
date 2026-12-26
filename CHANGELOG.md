@@ -1,3 +1,9 @@
+# 0.11.1 · Podcasts auf dem W995
+
+- Eigene Ansichten für Bibliothek, Abos, Folgen, Details, Download und Wiedergabe. Lange Folgentitel lassen sich in der Detailansicht mit hoch und runter lesen.
+- Die farbige Skala im Player zeigt den zeitlichen Fortschritt. Der Download zeigt Prozent und Datenmenge.
+- Nur die JAR als Update installieren und vorhandene Daten behalten. Server und Dashboard bleiben auf 0.11.0.
+
 # 0.11.0 · Podcast-Archiv
 
 - Archiv aller verfügbaren HTTPS-MP3-Folgen im RSS-Feed. Das W995 lädt zehn Folgen pro Abruf, das Dashboard zeigt 15 je Seite.
