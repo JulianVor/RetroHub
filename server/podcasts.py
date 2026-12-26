@@ -15,7 +15,10 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import podcast_audio as audio, podcast_source as feeds
-from .layout import page, pill, confirm, more
+from .layout import page, pill, confirm
+from .podcast_art import cover
+
+PHONE_PAGE=10
 
 csrf=secrets.token_hex(24)
 choices={}
@@ -28,6 +31,9 @@ def database():
         db.execute("CREATE TABLE IF NOT EXISTS podcasts(id TEXT PRIMARY KEY,title TEXT,url TEXT,updated INTEGER)")
         db.execute("CREATE TABLE IF NOT EXISTS episodes(id TEXT PRIMARY KEY,show TEXT,title TEXT,day TEXT,url TEXT,rank INTEGER)")
         db.execute("CREATE TABLE IF NOT EXISTS listened(id TEXT PRIMARY KEY,seconds INTEGER)")
+        db.execute("CREATE TABLE IF NOT EXISTS artwork(id TEXT PRIMARY KEY,src TEXT,fallback TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS thumbnails(src TEXT PRIMARY KEY,stamp INTEGER,png BLOB)")
+        db.execute("CREATE INDEX IF NOT EXISTS episode_order ON episodes(show,rank)")
         yield db
 
 
@@ -42,10 +48,15 @@ def shows():
             GROUP BY p.id ORDER BY p.rowid""").fetchall()
 
 
-def listing(key):
+def listing(key,offset=0,limit=-1):
     with database() as db:
         return db.execute("""SELECT e.id,e.title,e.day,coalesce(l.seconds,0) FROM episodes e
-            LEFT JOIN listened l ON l.id=e.id WHERE e.show=? ORDER BY rank""",(key,)).fetchall()
+            LEFT JOIN listened l ON l.id=e.id WHERE e.show=? ORDER BY rank LIMIT ? OFFSET ?""",(key,limit,offset)).fetchall()
+
+
+def remove_entries(db,key):
+    db.execute("DELETE FROM artwork WHERE id IN (SELECT id FROM episodes WHERE show=?)",(key,))
+    db.execute("DELETE FROM episodes WHERE show=?",(key,))
 
 
 def refresh(url,add=False):
@@ -59,9 +70,11 @@ def refresh(url,add=False):
             db.execute("INSERT OR IGNORE INTO podcasts VALUES(?,?,?,0)",(key,title,url))
         if not db.execute("UPDATE podcasts SET title=?,updated=? WHERE id=?",(title,int(time.time()),key)).rowcount:
             return
-        db.execute("DELETE FROM episodes WHERE show=?",(key,))
+        remove_entries(db,key)
         db.executemany("INSERT INTO episodes VALUES(?,?,?,?,?,?)",
-            [(ident(key+guid),key,name,day,mp3,i) for i,(guid,name,day,mp3) in enumerate(items)])
+            [(ident(key+guid),key,name,day,mp3,i) for i,(guid,name,day,mp3,*_) in enumerate(items)])
+        db.executemany("INSERT INTO artwork VALUES(?,?,?)",
+            [(ident(key+item[0]),item[4],item[5]) for item in items])
 
 
 def episode(key):
@@ -80,10 +93,12 @@ def progress(key,seconds):
 def command(dev,cmd):
     if cmd=="pod":
         return "P"+"".join(f"\n{k}\t{title}\t{n-heard}" for k,title,n,heard in shows())
-    match=re.fullmatch(r"pod (list|refresh|audio|pos|part) ([0-9a-f]{20,24})(?: (-1|[0-9]{1,9}))?",cmd)
+    match=re.fullmatch(r"pod (list|refresh|audio|pos|part|page|reload|cover) ([0-9a-f]{20,24})(?: (-1|[0-9]{1,9}))?",cmd)
     if not match:
         raise ValueError()
     action,key,arg=match.groups()
+    if action=="cover":
+        return cover(key,database)
     if action=="part" and key==dev.get("pod_token"):
         return audio.part(key,int(arg))
     if action=="pos":
@@ -93,17 +108,25 @@ def command(dev,cmd):
         if row:
             dev["pod_token"]=audio.start(row[0])
             return "A"+dev["pod_token"]
-    if action in ("list","refresh"):
+    if action in ("list","refresh","page","reload"):
         with database() as db:
-            row=db.execute("SELECT url,updated FROM podcasts WHERE id=?",(key,)).fetchone()
+            row=db.execute("""SELECT url,updated,EXISTS(SELECT 1 FROM episodes e JOIN artwork a
+                ON e.id=a.id WHERE e.show=podcasts.id) FROM podcasts WHERE id=?""",(key,)).fetchone()
         if row:
             out="L"
-            if action=="refresh" or time.time()-row[1]>3600:
+            paged=action in ("page","reload")
+            offset=max(0,int(arg or 0)) if paged else 0
+            if action in ("refresh","reload") or not row[2] or (not offset and time.time()-row[1]>3600):
                 try:
                     refresh(row[0])
                 except Exception:
                     out="C"
-            for uid,title,day,seconds in listing(key):
+            if paged:
+                with database() as db:
+                    total=db.execute("SELECT count(*) FROM episodes WHERE show=?",(key,)).fetchone()[0]
+                offset=min(offset,max(0,total-1))//PHONE_PAGE*PHONE_PAGE
+                out+=f"\t{offset}\t{total}\t{PHONE_PAGE}"
+            for uid,title,day,seconds in listing(key,offset,PHONE_PAGE if paged else 30):
                 line=f"\n{uid}\t{title}\t{day}\t{seconds}"
                 if len((out+line).encode())>4900:
                     break
@@ -115,6 +138,36 @@ def command(dev,cmd):
 def form(action,key,label,style="secondary"):
     return ('<form method="post"><input type="hidden" name="csrf" value="'+csrf+'">'
             f'<input type="hidden" name="id" value="{key}"><button class="{style}" name="action" value="{action}">{label}</button></form>')
+
+
+def episode_row(entry):
+    uid,name,day,seconds=entry
+    status="done" if seconds<0 else "resume" if seconds else "new"
+    label="✓ Gehört" if seconds<0 else f"▶ Weiter bei {seconds//60}:{seconds%60:02}" if seconds else "● Offen"
+    return (f'<div class="episode {status}"><img width="44" height="44" loading="lazy" alt="" src="/podcasts/art/{uid}">'
+            f'<div><b>{escape(name)}</b><small><strong>{label}</strong> · {day}</small></div>'+
+            form("reset" if seconds<0 else "heard",uid,"Als offen" if seconds<0 else "Als gehört")+'</div>')
+
+
+def archive(key,offset):
+    show=next((x for x in shows() if x[0]==key),None)
+    if not show or not 0<=offset<show[2]:
+        return Response(status_code=404)
+    _,title,total,heard=show
+    size=15
+    end=min(total,offset+size)
+    def jump(start,label):
+        return f'<a href="/podcasts/show/{key}/{start}">{label}</a>'
+    pager='<div class="podnav">'
+    if offset:
+        pager+=jump(0,"Neueste")+jump(max(0,offset-size),"← Neuer")
+    pager+=f'<b>{offset+1}–{end} / {total}</b>'
+    if end<total:
+        pager+=jump(end,"Älter →")+jump((total-1)//size*size,"Älteste")
+    pager+='</div>'
+    body='<a href="/podcasts">← Meine Podcasts</a><article>'+pager
+    body+="".join(episode_row(e) for e in listing(key,offset,size))
+    return page("/podcasts",escape(title),f"{heard} gehört · {total-heard} offen",body+pager+"</article>")
 
 
 def render(message="",results=()):
@@ -130,26 +183,14 @@ def render(message="",results=()):
     body+='</article><h2>Meine Podcasts</h2><div class="grid">'
     for key,title,n,heard in current:
         body+='<article><h2>'+escape(title)+'</h2><div class="row">'+pill(f"{heard} von {n} gehört","good")+form("refresh",key,"Aktualisieren")+'</div>'
-        entries=listing(key)
-        # Keep unfinished episodes visible even when the rest is collapsed.
-        preview={uid for uid,_,_,seconds in entries if seconds>0}
-        preview.update(uid for uid,_,_,_ in entries[:2])
-        remaining=""
-        for uid,name,day,seconds in entries:
-            state="Gehört" if seconds<0 else f"Weiter bei {seconds//60}:{seconds%60:02}" if seconds else "Offen"
-            row='<div class="row list"><b>'+escape(name)+f'<small>{day} · {state}</small></b>'+form(
-                "reset" if seconds<0 else "heard",uid,"Als offen" if seconds<0 else "Als gehört")+'</div>'
-            if uid in preview:
-                body+=row
-            else:
-                remaining+=row
-        if remaining:
-            body+=more(f"{len(entries)-len(preview)} weitere Folgen",remaining)
+        for entry in listing(key,0,3):
+            body+=episode_row(entry)
+        body+=f'<a class="archive" href="/podcasts/show/{key}/0">Alle {n} Folgen ansehen →</a>'
         body+=confirm("Abo beenden","Downloads auf dem Handy und Hörstand bleiben erhalten.",form("remove",key,"Entfernen","danger"))+"</article>"
     if not current:
         body+="<p>Abonniere einen Podcast, um die Folgen auf dem W995 zu sehen.</p>"
     return page("/podcasts","Podcasts","Am W995 unter Podcasts → Abos eine Folge fürs Offline-Hören laden.",body+"</div>",
-                "Bis zu 12 Abos mit je 30 MP3-Folgen. Der Hörstand wird beim nächsten Abgleich vom W995 übernommen.")
+                "Bis zu 12 Abos mit allen verfügbaren MP3-Folgen. Der Hörstand wird beim nächsten Abgleich vom W995 übernommen.")
 
 
 def handle(fields):
@@ -184,7 +225,7 @@ def handle(fields):
         elif action=="remove":
             with database() as db:
                 db.execute("DELETE FROM podcasts WHERE id=?",(key,))
-                db.execute("DELETE FROM episodes WHERE show=?",(key,))
+                remove_entries(db,key)
         elif action in ("heard","reset"):
             progress(key,-1 if action=="heard" else 0)
         else:
@@ -196,6 +237,26 @@ def handle(fields):
 
 def routes(authorized):
     router=APIRouter()
+    @router.get("/podcasts/art/{uid}")
+    def image(request:Request,uid:str):
+        if not authorized(request):
+            return Response(status_code=403)
+        png=cover(uid,database,True)
+        if png==b"NONE":
+            return Response(status_code=204)
+        return Response(png,media_type="image/png")
+
+    @router.api_route("/podcasts/show/{key}/{offset:int}",methods=["GET","POST"])
+    async def show(request:Request,key:str,offset:int):
+        if not authorized(request):
+            return Response(status_code=403)
+        if request.method=="POST":
+            result=await podcasts(request)
+            if result.status_code==303 and re.fullmatch("[0-9a-f]{20}",key):
+                return RedirectResponse(f"/podcasts/show/{key}/{offset}",status_code=303)
+            return result
+        return await run_in_threadpool(archive,key,offset)
+
     @router.api_route("/podcasts",methods=["GET","POST"])
     async def podcasts(request:Request):
         if not authorized(request):

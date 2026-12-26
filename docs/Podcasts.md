@@ -1,6 +1,6 @@
 # Podcasts auf dem W995
 
-Server und JAR gemeinsam auf 0.10.0 aktualisieren. Die vorhandene Kopplung, Caddy und die Google-Freigaben bleiben unverändert. Es werden keine neuen Umgebungsvariablen oder API-Schlüssel benötigt.
+Server und JAR gemeinsam auf 0.11.0 aktualisieren. Die vorhandene Kopplung, Caddy und die Google-Freigaben bleiben unverändert. Es werden keine neuen Umgebungsvariablen oder API-Schlüssel benötigt.
 
 ## Einrichten
 
@@ -9,7 +9,16 @@ Server und JAR gemeinsam auf 0.10.0 aktualisieren. Die vorhandene Kopplung, Cadd
 3. **Downloads** enthält die gespeicherten Folgen. **Weiterhören** zeigt angefangene Folgen mit ihrer Position in Minuten und Sekunden. Die Wiedergabe in RetroHub funktioniert offline. Mit **Weiter** zur gespeicherten Position springen oder über **Von vorne** neu beginnen. Wenn der Player die Position nicht ansteuern kann, bleibt die Marke erhalten.
 4. Beim Pausieren, Verlassen und während der Wiedergabe etwa alle 15 Sekunden wird die Position lokal gespeichert. Das Wiedergabeende markiert die Folge als gehört. Die aktuelle Position wird beim nächsten Aufruf der Abos oder beim Neuladen einer Liste übertragen. Ausstehende lokale Änderungen haben Vorrang. Den Stand einer im Dashboard geänderten Folge übernimmt das W995 beim Öffnen der entsprechenden Aboliste.
 5. Die MP3 liegt bevorzugt unter E:/Music/RetroHub, sonst im Unterordner RetroHub des gemeldeten Musikordners. Der Walkman kann sie nach der Medienaktualisierung abspielen. Nur der Player in RetroHub meldet die Position an die App. Nach externem Hören im Dashboard oder in der App selbst **Gehört** markieren.
-6. **MP3 löschen** entfernt nach Bestätigung nur die Datei. **Abo beenden** entfernt die Sendung vom Server und lässt Downloads und Hörstände erhalten. Die Liste enthält maximal 30 aktuelle Folgen je Abo. Beim Öffnen nach einer Stunde wird der Feed aktualisiert, über **Neu laden** auch früher. Ältere Downloads bleiben lokal abspielbar.
+6. **MP3 löschen** entfernt nach Bestätigung nur die Datei. **Abo beenden** entfernt die Sendung vom Server und lässt Downloads und Hörstände erhalten. Die Liste enthält alle verfügbaren HTTPS-MP3-Folgen aus dem aktuellen Feed. Beim Öffnen nach einer Stunde wird der Feed aktualisiert, über **Neu laden** auch früher. Ältere Downloads bleiben lokal abspielbar.
+
+## Folgen finden
+
+Beim ersten Öffnen einer bestehenden Sendung unter **Abos** ergänzt der Server das Archiv. Alternativ im Dashboard pro Sendung **Aktualisieren** wählen. Über **Alle Folgen ansehen** lassen sich auch alte Folgen markieren.
+
+- **Hoch und runter** wechseln die Folge, **links und rechts** springen um eine Bildschirmhöhe. Das W995 lädt jeweils zehn Einträge. **1** springt zur neuesten und **9** zur ältesten Folge. Die Mitteltaste öffnet die Details.
+- Ein heller Kreis steht für **Offen**, ein gelbes Dreieck mit Zeitangabe für **Weiter** und ein grüner Haken für **Gehört**.
+- Die Bilder laden im Hintergrund. Fehlt ein Folgenbild, versucht RetroHub das Bild der Sendung. Ohne Bild erscheint auf dem W995 eine Schallwelle. Mehrere Folgen können dasselbe Motiv haben.
+- Der Server ruft öffentliche HTTPS-Bildquellen ab und speichert bis zu 512 Vorschaubilder. Das Handy erhält 44 × 44 Pixel und kann die Vorschau bei der MP3 für den Offlinebetrieb speichern.
 
 ## Grenzen und Datenschutz
 

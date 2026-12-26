@@ -48,6 +48,50 @@ def test_subscribe_and_resume(ui,monkeypatch):
     assert pod.command(dev,"pod refresh "+key).startswith("C\n")
 
 
+def test_archive_and_art(ui,monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    url="https://example.org/rss"
+    pod.refresh(url,True)
+    with pod.database() as db:
+        db.execute("DELETE FROM artwork")  # existing 0.10 subscription
+    items="".join(f'<item><guid>{i}</guid><title>Folge {i}</title>'
+                  f'<itunes:image href="https://example.org/{i}.jpg"/>'
+                  f'<enclosure url="https://example.org/{i}.mp3"/></item>' for i in range(1,38))
+    rss=('<rss xmlns:itunes="urn:itunes"><channel><image><url>https://example.org/show.png</url></image>'
+         +items+items+'</channel></rss>').encode()
+    calls=[]
+    def read(src,n):
+        if src==url:
+            return rss
+        calls.append(src)
+        if src.endswith("37.jpg"):
+            return b"broken"
+        buf=BytesIO()
+        Image.new("RGB",(160,120),"green").save(buf,"PNG")
+        return buf.getvalue()
+    monkeypatch.setattr(feeds,"read",read)
+    key=pod.ident(url)
+    assert len(pod.command({},f"pod page {key} 0").splitlines())==11
+    last=pod.command({},f"pod page {key} 36").splitlines()
+    assert last[0]=="L\t30\t37\t10" and len(last)==8
+    uid=last[-1].split("\t")[0]
+    assert pod.command({},"pod pos "+uid+" -1")=="OK"
+    assert pod.command({},f"pod reload {key} 99").endswith("\t-1")
+    path=f"/podcasts/show/{key}/30"
+    assert path in ui.get(f"/podcasts/show/{key}/0").text
+    page=ui.get(path).text
+    assert "Folge 37" in page and "example.org" not in page
+    art="/podcasts/art/"+uid
+    assert TestClient(app.app).get(art).status_code==403
+    png=ui.get(art).content
+    assert Image.open(BytesIO(png)).size==(44,44)
+    assert pod.command({},"pod cover "+uid)==png
+    assert calls==["https://example.org/37.jpg","https://example.org/show.png"]
+    assert ui.get("/podcasts/art/"+last[1][:20]).content==png
+    assert calls[-1]=="https://example.org/31.jpg"
+
+
 def test_catalog(ui,monkeypatch):
     monkeypatch.setattr(feeds,"search",lambda q:[("My show","Name","https://example.org/feed")])
     page=ui.post("/podcasts",data=dict(action="search",term="show",csrf=pod.csrf)).text

@@ -99,6 +99,10 @@ public final class DeviceLink {
         return new String(exchange((byte)'Q',command.getBytes("UTF-8"),5000),"UTF-8");
     }
 
+    public synchronized byte[] cover(String id) throws Exception {
+        return exchange((byte)'Q',("pod cover "+id).getBytes("UTF-8"),5000);
+    }
+
     public synchronized byte[] podcast(String token,int offset) throws Exception {
         if(requests>=60000) { allocate(); requests=0; }
         return exchange((byte)'Q',("pod part "+token+" "+offset).getBytes("UTF-8"),32803);

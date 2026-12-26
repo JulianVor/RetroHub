@@ -102,9 +102,23 @@ class RSS(ET.TreeBuilder):
         raise ValueError("DTD")
 
 
+def artwork(node):
+    for image in node.findall("{*}image"):
+        url=image.get("href") or image.findtext("url")
+        if url:
+            try:
+                endpoint(url)
+                return url
+            except ValueError:
+                continue
+    return ""
+
+
 def episodes(url):
     channel=ET.fromstring(read(url,6*1024*1024),parser=ET.XMLParser(target=RSS())).find("channel")
     items=[]
+    seen=set()
+    default=artwork(channel)
     for entry in channel.iterfind("item"):
         enclosure=entry.find("enclosure")
         if enclosure is None:
@@ -121,10 +135,9 @@ def episodes(url):
         except (ValueError,TypeError,OverflowError):
             date=""
         guid=text(entry.findtext("guid"),1024) or audio.split("?")[0]
-        if guid not in {i[0] for i in items}:
-            items.append((guid,text(entry.findtext("title"),100) or "Folge",date,audio))
-        if len(items)==30:
-            break
+        if guid not in seen:
+            seen.add(guid)
+            items.append((guid,text(entry.findtext("title"),100) or "Folge",date,audio,artwork(entry),default))
     if not items:
         raise ValueError("Keine MP3-Folgen")
     return text(channel.findtext("title"),50) or "Podcast",items

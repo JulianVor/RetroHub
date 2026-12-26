@@ -1,3 +1,9 @@
+# 0.11.0 · Podcast-Archiv
+
+- Archiv aller verfügbaren HTTPS-MP3-Folgen im RSS-Feed. Das W995 lädt zehn Folgen pro Abruf, das Dashboard zeigt 15 je Seite.
+- Neue Folgenansicht mit Cover, Hörstatus und Position. Die Tasten 1 und 9 springen an die Enden des Archivs.
+- Server zuerst aktualisieren, anschließend die JAR als Update installieren. Abos, Hörstände und Kopplung bleiben erhalten.
+
 # 0.10.0 · Podcasts
 
 - Schnellwahl für Brainpain und Gemischtes Hack sowie Namenssuche im Dashboard

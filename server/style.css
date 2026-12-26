@@ -46,3 +46,11 @@ form+form,.days+.more{margin-top:14px}.row form{margin:0}
 .spots .more{margin:0}.spots .more>summary{padding:0}.spots .list+form{border-top:1px solid var(--edge);padding-top:14px}
 .days b,.days span{display:block}
 .skies article:not(:only-child) .days{grid-template-columns:1fr;gap:4px}.skies article:not(:only-child) .days div{display:grid;grid-template-columns:32px 1fr 1.3fr;align-items:center;padding:5px 10px}
+
+.episode{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--edge)}
+.episode img{border-radius:9px;background:var(--tint)}.episode small{margin-top:4px}
+.episode strong{color:var(--link)}.episode.done strong{color:var(--good)}.episode.done b{color:var(--soft)}.episode.resume strong{color:var(--warn)}
+.episode button{min-height:36px;font-size:13px;padding:7px 10px}.archive{margin:12px 0 20px}
+.podnav{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0}
+.grid .episode{grid-template-columns:44px 1fr}.grid .episode form{grid-column:2}
+@media(max-width:540px){.episode{grid-template-columns:44px 1fr}.episode form{grid-column:2}}

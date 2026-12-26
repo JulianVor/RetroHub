@@ -257,6 +257,8 @@ public class SyncSmoke extends RetroHub {
         field(wifi,"gateway","127.0.0.1:18771");
         String sub=link.send("pod").substring(2,22);
         String id=link.send("pod list "+sub).substring(2,22);
+        if(!link.send("pod page "+sub+" 0").startsWith("L\t0\t1\t10\n"+id)
+                || !"NONE".equals(new String(link.cover(id),"UTF-8"))) throw new Exception("pod page");
         PodcastFiles files=(PodcastFiles)field(ui,"files",null);
         PodcastFiles.Track t=new PodcastFiles.Track();
         t.title="Offline"; t.show="Test"; t.date=""; t.id=id;

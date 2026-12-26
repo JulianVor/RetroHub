@@ -58,6 +58,21 @@ public class AgendaPreview extends RetroHub {
                 new Departures(null,board,page).draw(img.getGraphics(),240,226);
                 save(img,"bus"+page);
             }
+            java.util.Vector tracks=new java.util.Vector();
+            String[] names={"#377 Unterwegs im Norden","#376 Flos verfluchte Flöte (aus Bagdad)","#375 Der gepulste Doppler"};
+            for(int i=0;i<3;i++) {
+                PodcastFiles.Track t=new PodcastFiles.Track();
+                t.title=names[i]; t.date="12.10.26"; t.seconds=i==0?0:i==1?813:-1;
+                File art=new File("build/brainpain"+i+".png");
+                if(art.isFile()) {
+                    byte[] raw=java.nio.file.Files.readAllBytes(art.toPath());
+                    t.image=Image.createImage(raw,0,raw.length);
+                }
+                tracks.addElement(t);
+            }
+            Image canvas=Image.createImage(240,226);
+            new PodcastView(null,"Brainpain",tracks,0,377,1,true).draw(canvas.getGraphics(),240,226);
+            save(canvas,"podcasts");
             System.out.println("AGENDA_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();

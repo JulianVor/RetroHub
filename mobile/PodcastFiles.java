@@ -16,6 +16,8 @@ final class PodcastFiles {
         String id,title,show,date,url="";
         int seconds,record;
         boolean dirty;
+        volatile javax.microedition.lcdui.Image image;
+        boolean tried;
         String status() {
             return seconds<0?"Gehört":seconds==0?"Offen":"Weiter bei "+clock(seconds);
         }
@@ -108,10 +110,24 @@ final class PodcastFiles {
         return root+"RetroHub/";
     }
 
+    static byte[] cover(Track t,byte[] data) {
+        if(t.url.length()==0) return null;
+        try {
+            RecordStore db=RecordStore.openRecordStore("rh-art-"+t.id,data!=null);
+            try {
+                if(data==null) return db.getRecord(1);
+                if(db.getNumRecords()==0) db.addRecord(data,0,data.length);
+                else db.setRecord(1,data,0,data.length);
+            } finally { db.closeRecordStore(); }
+        } catch(Exception optional) {}
+        return null;
+    }
+
     void remove(Track t) throws Exception {
         FileConnection file=open(t.url);
         try { if(file.exists()) file.delete(); }
         finally { file.close(); }
+        try { RecordStore.deleteRecordStore("rh-art-"+t.id); } catch(Exception optional) {}
         t.url="";
         save(t);
     }
