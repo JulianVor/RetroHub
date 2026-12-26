@@ -87,13 +87,14 @@ old=Path("build/card/c/pictures/camera_semc/OLD.JPG").stat()
 ph.remember(ph.account(s["links"]["photos"]),ph.fingerprint("camera_semc/OLD.JPG\t%d\t%d"%(old.st_size,old.st_mtime)),"x")
 from contextlib import contextmanager
 pod=d.podcasts
-pod.feeds.episodes=lambda url: ("Testshow",[("123","Offline","01.01.26","https://example.org/a.mp3","","")])
+pod.feeds.episodes=lambda url: ("Testshow",[("123","Offline","01.01.26","https://example.org/a.mp3","","https://example.org/show.png")])
 pod.refresh("https://example.org/test",True)
 @contextmanager
 def mock_audio(url,limit,seconds):
     data=b"ID3"+b"x"*73000
     yield iter([data]),len(data)
 pod.feeds.source=mock_audio
+pod.feeds.read=lambda url,limit: Path("build/sample.png").read_bytes()
 demo.session=None
 uploaded=[]
 ph.upload=lambda session,who,name,data:uploaded.append((name,data))

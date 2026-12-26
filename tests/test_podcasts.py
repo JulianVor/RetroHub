@@ -149,6 +149,37 @@ def test_heard_through(ui,monkeypatch):
     assert send().json()["changed"]==0
 
 
+def test_subscription_cover(ui,monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    url="https://example.org/rss"
+    pod.refresh(url,True)
+    key=pod.ident(url)
+    assert pod.command({},"pod showart "+key)==b"NONE"
+    channel="https://example.org/channel.jpg"
+    monkeypatch.setattr(feeds,"episodes",lambda _:("Test",[("one","Title","","https://example.org/a.mp3",
+                                                "https://example.org/episode.jpg",channel)]))
+    pod.refresh(url)
+    calls=[]
+    def read(src,n):
+        calls.append(src)
+        buf=BytesIO()
+        Image.new("RGB",(96,96),"blue").save(buf,"PNG")
+        return buf.getvalue()
+    monkeypatch.setattr(feeds,"read",read)
+    listing=pod.command({},"pod")
+    assert "https://" not in listing and len(listing.split("\t")[-1])==20
+    for _ in range(100):
+        png=pod.command({},"pod showart "+key)
+        if png!=b"WAIT":
+            break
+    assert Image.open(BytesIO(png)).size==(44,44)
+    assert calls==[channel]
+    channel="https://example.org/changed.jpg"
+    pod.refresh(url)
+    assert pod.command({},"pod")!=listing
+
+
 def test_catalog(ui,monkeypatch):
     monkeypatch.setattr(feeds,"search",lambda q:[("My show","Name","https://example.org/feed")])
     page=ui.post("/podcasts",data=dict(action="search",term="show",csrf=pod.csrf)).text

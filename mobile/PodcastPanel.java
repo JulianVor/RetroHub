@@ -76,6 +76,7 @@ final class PodcastPanel extends PodcastCanvas {
     private final int mode;
     private final PodcastFiles.Track track;
     private final String[][] items;
+    PodcastFiles.Track[] covers;
     private int index,first,visible=3,scroll,overflow;
     private int now,total;
     boolean active,failed;
@@ -84,7 +85,25 @@ final class PodcastPanel extends PodcastCanvas {
 
     PodcastPanel(Podcasts owner,int mode,PodcastFiles.Track track,String[][] items,int index) {
         this.owner=owner; this.mode=mode; this.track=track; this.items=items; this.index=index;
+        if(mode==SHOWS) {
+            covers=new PodcastFiles.Track[items.length];
+            for(int i=0;i<items.length;i++) {
+                PodcastFiles.Track art=new PodcastFiles.Track();
+                art.id=items[i][0]; art.slot=i;
+                art.showTag=items[i].length>3?items[i][3]:"-";
+                art.tried=art.showTag.equals("-");
+                covers[i]=art;
+            }
+        }
         if(track!=null) now=Math.max(0,track.seconds);
+    }
+
+    void loadShows() {
+        first=Math.max(index-visible+1,Math.min(first,index));
+        int size=Math.min(visible,covers.length-first);
+        PodcastFiles.Track[] view=new PodcastFiles.Track[size];
+        System.arraycopy(covers,first,view,0,size);
+        owner.loadPictures(view);
     }
 
     int selection() { return index; }
@@ -108,7 +127,10 @@ final class PodcastPanel extends PodcastCanvas {
         }
         if(a!=UP && a!=DOWN) return;
         int d=a==UP?-1:1;
-        if(items!=null) index=(index+d+items.length)%items.length;
+        if(items!=null) {
+            index=(index+d+items.length)%items.length;
+            if(mode==SHOWS) loadShows();
+        }
         else scroll=Math.max(0,Math.min(overflow,scroll+d));
         repaint();
     }
@@ -140,23 +162,6 @@ final class PodcastPanel extends PodcastCanvas {
         }
     }
 
-    private void monogram(Graphics g,String show,int cy,int i) {
-        String letters=show.length()==0?"?":show.substring(0,1);
-        int space=show.lastIndexOf(' ');
-        if(space>0 && space+1<show.length()) letters+=show.substring(space+1,space+2);
-        letters=letters.toUpperCase();
-        int k=i%4;
-        g.setColor(k==0?0x694938:k==1?0x1b4959:k==2?0x5c3058:0x493979);
-        g.fillRoundRect(13,cy-20,40,40,12,12);
-        int color=k==0?GOLD:k==1?MINT:k==2?0xffacd1:LILAC;
-        label(g,letters,bold,33-bold.stringWidth(letters)/2,cy-line/2-3,36,color);
-        g.setColor(color);
-        for(int j=0;j<7;j++) {
-            int r=2+(j*7+3*i)%5;
-            g.fillRect(20+4*j,cy+13-r,2,r);
-        }
-    }
-
     private void menu(Graphics g,int w,int h) {
         boolean root=mode==LIBRARY;
         header(g,w,h,root?"Podcasts":"Abos",root?"":(index+1)+" / "+items.length);
@@ -169,7 +174,8 @@ final class PodcastPanel extends PodcastCanvas {
             int y=top+(i-first)*step,cy=y+(step-5)/2;
             tile(g,w,y,step-5,index==i);
             if(root) symbol(g,33,cy,i);
-            else monogram(g,items[i][1],cy,i);
+            else if(covers[i].image!=null) cover(g,covers[i],11,cy);
+            else symbol(g,33,cy,2);
             label(g,items[i][1],bold,62,cy-line-1,w-87,TEXT);
             label(g,items[i][2]+(root?"":" offen"),normal,62,cy+1,w-86,SOFT);
             g.setColor(index==i?TEXT:0x797e9f);

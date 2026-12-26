@@ -1,3 +1,9 @@
+# 0.11.2 · Sendungscover auf dem W995
+
+- Abos zeigen das jeweilige RSS-Sendungsbild. Beim Laden und bei fehlendem Bild erscheint ein Podcastsymbol.
+- Das W995 lädt sichtbare Cover im Hintergrund und speichert die 44 × 44 Pixel großen Vorschaubilder für spätere Aufrufe.
+- Zuerst den Server aktualisieren und anschließend die JAR als Update installieren. Das Dashboard bleibt unverändert.
+
 # 0.11.1 · Podcasts auf dem W995
 
 - Eigene Ansichten für Bibliothek, Abos, Folgen, Details, Download und Wiedergabe. Lange Folgentitel lassen sich in der Detailansicht mit hoch und runter lesen.

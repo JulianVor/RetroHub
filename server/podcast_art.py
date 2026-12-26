@@ -48,9 +48,18 @@ def fetch(urls,database):
     return b"NONE"
 
 
-def cover(uid,database,wait=False):
+def show_image(db,key):
+    row=db.execute("""SELECT a.fallback FROM episodes e JOIN artwork a ON e.id=a.id
+                      WHERE e.show=? ORDER BY e.rank LIMIT 1""",(key,)).fetchone()
+    return row[0] if row else ""
+
+
+def cover(uid,database,wait=False,show=False):
     with database() as db:
-        urls=db.execute("SELECT src,fallback FROM artwork WHERE id=?",(uid,)).fetchone()
+        if show:
+            urls=(show_image(db,uid),"")
+        else:
+            urls=db.execute("SELECT src,fallback FROM artwork WHERE id=?",(uid,)).fetchone()
     if not urls or not any(urls):
         return b"NONE"
     with lock:

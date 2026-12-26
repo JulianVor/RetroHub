@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import podcast_audio as audio, podcast_source as feeds
 from .layout import page, pill, confirm
-from .podcast_art import cover
+from .podcast_art import cover, show_image
 
 PHONE_PAGE=10
 SCRIPT=Path(__file__).with_name("podcast-status.js").read_text(encoding="utf8")
@@ -133,13 +133,20 @@ def heard_through(uid,confirmation=None):
 
 def command(dev,cmd):
     if cmd=="pod":
-        return "P"+"".join(f"\n{k}\t{title}\t{n-heard}" for k,title,n,heard in shows())
-    match=re.fullmatch(r"pod (list|refresh|audio|pos|part|page|reload|cover) ([0-9a-f]{20,24})(?: (-1|[0-9]{1,9}))?",cmd)
+        lines=["P"]
+        with database() as db:
+            for key,title,n,heard in shows():
+                url=show_image(db,key)
+                # Opaque cache tag changes with the channel image or after a week.
+                tag=ident(key+url+str(int(time.time())//604800)) if url else "-"
+                lines.append(f"{key}\t{title}\t{n-heard}\t{tag}")
+        return "\n".join(lines)
+    match=re.fullmatch(r"pod (list|refresh|audio|pos|part|page|reload|cover|showart) ([0-9a-f]{20,24})(?: (-1|[0-9]{1,9}))?",cmd)
     if not match:
         raise ValueError()
     action,key,arg=match.groups()
-    if action=="cover":
-        return cover(key,database)
+    if action in ("cover","showart"):
+        return cover(key,database,show=action=="showart")
     if action=="part" and key==dev.get("pod_token"):
         return audio.part(key,int(arg))
     if action=="pos":

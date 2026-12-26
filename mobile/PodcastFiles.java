@@ -18,6 +18,8 @@ final class PodcastFiles {
         boolean dirty;
         volatile javax.microedition.lcdui.Image image;
         boolean tried;
+        String showTag;
+        int slot;
         String status() {
             return seconds<0?"Gehört":seconds==0?"Offen":"Weiter bei "+clock(seconds);
         }
@@ -111,11 +113,29 @@ final class PodcastFiles {
     }
 
     static byte[] cover(Track t,byte[] data) {
-        if(t.url.length()==0) return null;
+        boolean show=t.showTag!=null;
+        if(!show && t.url.length()==0) return null;
+        // Reuse at most one slot per subscription position. Check the tag after reordering.
+        String name=show?"rh-show-"+t.slot:"rh-art-"+t.id;
         try {
-            RecordStore db=RecordStore.openRecordStore("rh-art-"+t.id,data!=null);
+            RecordStore db=RecordStore.openRecordStore(name,data!=null);
             try {
-                if(data==null) return db.getRecord(1);
+                if(data==null) {
+                    byte[] raw=db.getRecord(1);
+                    if(!show) return raw;
+                    DataInputStream in=new DataInputStream(new ByteArrayInputStream(raw));
+                    if(!t.showTag.equals(in.readUTF())) return null;
+                    byte[] png=new byte[in.available()];
+                    in.readFully(png);
+                    return png;
+                }
+                if(show) {
+                    ByteArrayOutputStream buf=new ByteArrayOutputStream();
+                    DataOutputStream out=new DataOutputStream(buf);
+                    out.writeUTF(t.showTag);
+                    out.write(data);
+                    data=buf.toByteArray();
+                }
                 if(db.getNumRecords()==0) db.addRecord(data,0,data.length);
                 else db.setRecord(1,data,0,data.length);
             } finally { db.closeRecordStore(); }

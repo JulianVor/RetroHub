@@ -256,8 +256,16 @@ public class SyncSmoke extends RetroHub {
         field(wifi,"gateway","127.0.0.1:18771");
         String sub=link.send("pod").substring(2,22);
         String id=link.send("pod list "+sub).substring(2,22);
-        if(!link.send("pod page "+sub+" 0").startsWith("L\t0\t1\t10\n"+id)
-                || !"NONE".equals(new String(link.cover(id),"UTF-8"))) throw new Exception("pod page");
+        if(!link.send("pod page "+sub+" 0").startsWith("L\t0\t1\t10\n"+id)) throw new Exception("pod page");
+        byte[] art=link.showCover(sub);
+        for(int i=0;art.length==4 && i<10;i++) { Thread.sleep(100); art=link.showCover(sub); }
+        if(javax.microedition.lcdui.Image.createImage(art,0,art.length).getWidth()!=44) throw new Exception("show art");
+        PodcastFiles.Track show=new PodcastFiles.Track();
+        show.showTag="test";
+        PodcastFiles.cover(show,art);
+        if(PodcastFiles.cover(show,null).length!=art.length) throw new Exception("show cache");
+        show.showTag="changed";
+        if(PodcastFiles.cover(show,null)!=null) throw new Exception("wrong cover");
         PodcastFiles files=(PodcastFiles)field(ui,"files",null);
         PodcastFiles.Track t=new PodcastFiles.Track();
         t.title="Offline"; t.show="Test"; t.date=""; t.id=id;

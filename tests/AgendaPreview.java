@@ -79,6 +79,15 @@ public class AgendaPreview extends RetroHub {
             String[][] shows={{"","Brainpain","17"},{"","Gemischtes Hack","4"}};
             for(int i=0;i<=6;i++) {
                 PodcastPanel panel=new PodcastPanel(null,i,i==5?null:sample,i==0?root:i==1?shows:null,0);
+                if(i==PodcastPanel.SHOWS) {
+                    for(int j=0;j<2;j++) {
+                        File art=new File(j==0?"build/brainpain-show.png":"build/hack-show.png");
+                        if(art.isFile()) {
+                            byte[] bytes=java.nio.file.Files.readAllBytes(art.toPath());
+                            panel.covers[j].image=Image.createImage(bytes,0,bytes.length);
+                        }
+                    }
+                }
                 panel.active=true;
                 panel.note=i==4?"32 / 64 MB":"Abos synchronisieren …";
                 if(i==3) panel.update(813,4317);

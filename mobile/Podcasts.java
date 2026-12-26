@@ -138,6 +138,11 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         if(closed || busy || episodes==null) return;
         PodcastFiles.Track[] view=new PodcastFiles.Track[5];
         for(int i=0;i<view.length;i++) view[i]=episodes.visibleTrack(i);
+        loadPictures(view);
+    }
+
+    synchronized void loadPictures(PodcastFiles.Track[] view) {
+        if(closed || busy) return;
         wanted=view;
         if(reading) return;
         reading=true;
@@ -166,13 +171,19 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
                 if(t.tried || t.image!=null) continue;
                 try {
                     byte[] data=PodcastFiles.cover(t,null);
-                    if(data==null && section==FEED && link!=null && !busy) {
-                        data=link.cover(t.id);
+                    boolean show=t.showTag!=null;
+                    if(data==null && (show || section==FEED) && link!=null && !busy && wanted==view) {
+                        data=show?link.showCover(t.id):link.cover(t.id);
                         if(data.length==4 && data[0]=='W') { again=true; continue; }
                         if(data.length>4) PodcastFiles.cover(t,data);
                     }
                     if(data!=null && data.length>4) {
                         remember(t,Image.createImage(data,0,data.length));
+                        if(show) {
+                            PodcastPanel menu=shows;
+                            if(menu!=null) menu.repaint();
+                            continue;
+                        }
                         PodcastView screen=episodes;
                         if(screen!=null) screen.repaint();
                         PodcastPanel card=detail;
@@ -214,8 +225,8 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         if(c==cancel) { cancelled=true; working.note="Abbruch …"; working.repaint(); return; }
         if(c==back) {
             if(d==root) { shutdown(); display.setCurrent(home); }
-            else if(d==shows) menu();
-            else if(d==episodes) { wanted=new PodcastFiles.Track[0]; if(section==FEED) show(shows); else menu(); }
+            else if(d==shows) { wanted=new PodcastFiles.Track[0]; menu(); }
+            else if(d==episodes) { wanted=new PodcastFiles.Track[0]; if(section==FEED) { show(shows); shows.loadShows(); } else menu(); }
             else if(d==detail) leaveCard();
             else { stop(); card(); }
             return;
@@ -321,6 +332,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         shows=new PodcastPanel(this,PodcastPanel.SHOWS,null,channels,0);
         shows.action(open);
         show(shows);
+        shows.loadShows();
     }
 
     private void feed(String data) throws Exception {
