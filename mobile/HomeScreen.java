@@ -5,9 +5,9 @@ import java.util.Calendar;
 final class HomeScreen extends Canvas {
     static final String[] STYLES={"Icon-Raster","Dashboard","Kacheln","Walkman-Karussell","Klassische Liste"};
     static final int CLASSIC=4;
-    private static final int[] ORDER={0,1,2,3,7,4,5,6};
-    private static final int[] ACCENT={0xffcf68,0x93bdff,0x76ebc3,0xff9189,0x77d6ff,0x97e5d7,0xfab27f,0xc3a3ff};
-    private static final String[] HINT={"Vorhersage","Monatsansicht","Meine Listen","Fahrplan","Adressbuch","Chat öffnen","Fotos sichern","Mediathek"};
+    private static final int[] ORDER={0,1,2,3,8,7,4,5,6};
+    private static final int[] ACCENT={0xffcf68,0x93bdff,0x76ebc3,0xff9189,0x77d6ff,0x97e5d7,0xfab27f,0xc3a3ff,0xbfe0a8};
+    private static final String[] HINT={"Vorhersage","Monatsansicht","Meine Listen","Fahrplan","Adressbuch","Chat öffnen","Fotos sichern","Mediathek","Offline mit GPS"};
     private static final int WHITE=0xf5f8ff, SOFT=0xb6c4df, PANEL=0x1b253e;
     private final RetroHub owner;
     private final List apps;
@@ -15,14 +15,14 @@ final class HomeScreen extends Canvas {
     private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
     private final Font big=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_MEDIUM);
     private final int line=Math.max(normal.getHeight(),bold.getHeight());
-    private final Image[] icons=new Image[8];
-    private final Image[] gridIcons=new Image[8];
+    private final Image[] icons=new Image[9];
+    private final Image[] gridIcons=new Image[9];
     private Image large;
     private int largeIndex=-1;
     private int first,visible=5,day;
     int style,index;
-    private final String[] info=new String[8];
-    private final String[] shortInfo=new String[8];
+    private final String[] info=new String[9];
+    private final String[] shortInfo=new String[9];
     private long busUntil;
     int preview=2;
     static final String[] PREVIEWS={"Aus","Ohne Termintitel","Mit Termintiteln"};
@@ -31,7 +31,7 @@ final class HomeScreen extends Canvas {
 
     HomeScreen(RetroHub owner,List apps) {
         this.owner=owner; this.apps=apps;
-        for(int i=0;i<8;i++) icons[i]=apps.getImage(i);
+        for(int i=0;i<9;i++) icons[i]=apps.getImage(i);
         date();
     }
 
@@ -87,7 +87,7 @@ final class HomeScreen extends Canvas {
     }
 
     void reset() {
-        for(int i=0;i<8;i++) info[i]=shortInfo[i]=null;
+        for(int i=0;i<9;i++) info[i]=shortInfo[i]=null;
         icons[7]=apps.getImage(7);
         gridIcons[7]=null;
         largeIndex=-1;
@@ -212,12 +212,12 @@ final class HomeScreen extends Canvas {
     }
 
     private int slot() {
-        for(int i=0;i<8;i++) if(ORDER[i]==index) return i;
+        for(int i=0;i<9;i++) if(ORDER[i]==index) return i;
         return 0;
     }
 
     protected void keyPressed(int key) {
-        if(key>=KEY_NUM1 && key<=KEY_NUM8) {
+        if(key>=KEY_NUM1 && key<=KEY_NUM9) {
             index=key-KEY_NUM1; repaint(); owner.launch(); return;
         }
         int a=getGameAction(key);
@@ -225,14 +225,14 @@ final class HomeScreen extends Canvas {
         if(a!=LEFT && a!=RIGHT && a!=UP && a!=DOWN) return;
         int d=a==LEFT || a==UP?-1:1;
         boolean vertical=a==UP || a==DOWN;
-        if(style==1) index=ORDER[(slot()+d+8)%8];
+        if(style==1) index=ORDER[(slot()+d+9)%9];
         else if(style==3) {
-            index=(index+d+8)%8;
+            index=(index+d+9)%9;
             slide(d);
-        } else if(!vertical) index=(index+d+8)%8;
-        else if(style==2) index=(index+2*d+8)%8;
+        } else if(!vertical) index=(index+d+9)%9;
+        else if(style==2) { do { index=(index+2*d+10)%10; } while(index==9); }
         else {
-            do { index=(index+3*d+9)%9; } while(index==8);
+            index=(index+3*d+9)%9;
         }
         repaint();
     }
@@ -270,11 +270,11 @@ final class HomeScreen extends Canvas {
         int top=line+10,accent=ACCENT[index];
         g.setColor(0x0d1528); g.fillRect(0,0,w,h);
         text(g,style==1?"Heute":"RetroHub",bold,9,4,w-80,WHITE,false);
-        String counter=style==1?(slot()+1)+" / 8":style==2?(index+1)+" / 8":RetroHub.VERSION;
+        String counter=style==1?(slot()+1)+" / 9":style==2?(index+1)+" / 9":RetroHub.VERSION;
         text(g,counter,normal,w-9-normal.stringWidth(counter),4,74,SOFT,false);
         if(style==0) {
             int step=(h-top-2*line-7)/3;
-            for(int i=0;i<8;i++) {
+            for(int i=0;i<9;i++) {
                 int x=w*(2*(i%3)+1)/6,y=top+(i/3)*step;
                 card(g,i,x-w/6+4,y,w/3-8,step-3);
                 icon(g,i,x,y+step/2-1,i==index?Math.max(20,Math.min(42,step-8)):step>=39?-1:0);
@@ -299,7 +299,7 @@ final class HomeScreen extends Canvas {
             int rows=Math.max(1,Math.min(3,(h-top)/Math.max(55,2*line+15)));
             first=Math.max(index/2-rows+1,Math.min(first,index/2));
             int step=(h-top)/rows;
-            for(int j=0;j<rows*2;j++) {
+            for(int j=0;j<rows*2 && 2*first+j<9;j++) {
                 int i=2*first+j,x=4+j%2*(w/2),y=top+j/2*step;
                 card(g,i,x,y,w/2-8,step-4);
                 icon(g,i,x+20,y+18,0);
@@ -314,14 +314,14 @@ final class HomeScreen extends Canvas {
                 g.setColor(((accent>>16)*k/100+13),((accent>>8&255)*k/100+21),((accent&255)*k/100+40));
                 g.fillArc(w/2-r+shift,cy-r,2*r,2*r,0,360);
             }
-            icon(g,(index+7)%8,w/7+shift,cy,0);
-            icon(g,(index+1)%8,w-w/7+shift,cy,0);
+            icon(g,(index+8)%9,w/7+shift,cy,0);
+            icon(g,(index+1)%9,w-w/7+shift,cy,0);
             icon(g,index,w/2+shift,cy,Math.max(24,Math.min(58,radius+4)));
             text(g,apps.getString(index),big,w/2,h-2*line-36,w-14,WHITE,true);
             text(g,hint(index,false),normal,w/2,h-line-28,w-14,accent,true);
-            for(int i=0;i<8;i++) {
+            for(int i=0;i<9;i++) {
                 g.setColor(i==index?accent:0x495674);
-                g.fillRoundRect(w/2-59+15*i,h-14,i==index?12:5,5,5,5);
+                g.fillRoundRect(w/2-66+15*i,h-14,i==index?12:5,5,5,5);
             }
         }
     }

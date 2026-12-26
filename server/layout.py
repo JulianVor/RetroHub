@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi.responses import HTMLResponse
 
 STYLE = Path(__file__).with_name("style.css").read_text(encoding="utf8")
-MENU = (("/", "Übersicht"), ("/transit", "Abfahrten"), ("/podcasts", "Podcasts"), ("/chatgpt", "ChatGPT"), ("/integrations", "W995 &amp; Konten"))
+MENU = (("/", "Übersicht"), ("/transit", "Abfahrten"), ("/maps", "Karten"), ("/podcasts", "Podcasts"), ("/chatgpt", "ChatGPT"), ("/integrations", "W995 &amp; Konten"))
 LOGO = ('<svg viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="11" fill="#154bd9"/>'
         '<path fill="#fff" d="M9 21h5v7H9zm8-5h5v12h-5zm8-6h5v18h-5z"/></svg>')
 

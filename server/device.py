@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import chatgpt, contacts, photos, podcasts, remember, transit, weather
+from . import chatgpt, contacts, maps, photos, podcasts, remember, transit, weather
 from .layout import confirm, pill
 import time
 
@@ -289,6 +289,8 @@ def operate(session,dev,command,config):
         return result.body.decode("utf8") if result.status_code==200 else "E\tWetter nicht verfügbar."
     if command=="pod" or command.startswith("pod "):
         return podcasts.command(dev,command)
+    if command=="map" or command.startswith("map "):
+        return maps.command(command)
     if command=="bus":
         return transit.board()
     if command=="bus 2":

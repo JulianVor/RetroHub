@@ -13,7 +13,7 @@ services:
       RH_HVV_PASSWORD: ${RH_HVV_PASSWORD:-}
     volumes:
       - data:/data
-    mem_limit: 256m
+    mem_limit: 512m
     cpus: 0.5
     pids_limit: 64
     read_only: true

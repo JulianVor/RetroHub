@@ -1,0 +1,43 @@
+# Offline-Karten auf dem W995
+
+Server und JAR gemeinsam auf 0.13.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+
+## Einrichten
+
+1. Im Dashboard **Karten** öffnen, Postleitzahl oder Ort suchen, Umkreis und Detailstufe wählen, **Karte erstellen**. Für Ziele außerhalb Deutschlands Koordinaten eingeben, zum Beispiel `48.8584, 2.2945`.
+2. Der Server lädt das Gebiet und zeichnet es. Das dauert je nach Größe einige Minuten. Die Seite aktualisiert sich dabei selbst und kann geschlossen werden.
+3. Am W995 **Karten** öffnen (Taste **9**). Ist noch keine Karte auf dem Handy, fragt die App den Server von allein. Sonst **Aktualisieren** wählen. Neue Karten mit der Mitteltaste laden, Speicherzugriff erlauben.
+4. Zum Aktualisieren im Dashboard **Kartendaten erneuern**, danach am Handy **Aktualisieren** und **Diese laden** oder **Alle laden**. Übertragen werden nur Kartenteile, die sich geändert haben.
+
+Ein abgebrochener Download geht beim nächsten Laden dort weiter, wo er aufgehört hat.
+
+## Bedienung
+
+- **Pfeile** oder **2 4 6 8** verschieben, **1** oder **\*** weiter weg, **3** oder **#** näher heran, **0** ganze Karte.
+- **Mitteltaste** oder **5**: GPS einschalten und dem eigenen Standort folgen. Wer die Karte verschiebt, schaut frei, ein weiterer Druck springt zurück. Der erste Empfang kann unter freiem Himmel einige Minuten dauern. GPS geht beim Verlassen der Karte aus.
+- **Optionen → Straße oder Ort suchen** findet Straßen, Orte, Bahnhöfe und wichtige Ziele der Karte ohne Netz. Die Zahl dahinter ist die Luftlinie ab Standort oder Kartenmitte. Hausnummern sind nicht enthalten.
+- Die zuletzt gezeigte Stelle bleibt je Karte gespeichert.
+
+## Größe
+
+| Gebiet | Umkreis | Detail | Größe |
+| --- | --- | --- | --- |
+| Hamburg | 5 km | sehr nah | etwa 13 MB |
+| Hamburg | 20 km (nur gemessen, nicht wählbar) | normal | etwa 41 MB |
+
+Auf dem Land sind Karten deutlich kleiner. Höchstens acht Karten, bis 15 km Umkreis, die Stufe „sehr nah“ bis 10 km.
+
+## Grenzen und Datenschutz
+
+- Keine Routenplanung, keine Abbiegehinweise und kein Verkehr.
+- Geladen wird nur, wenn die App ein WLAN erkennt, mit derselben Prüfung wie beim Fotoabgleich.
+- Die Dateien liegen auf der Speicherkarte unter Music/RetroHub/maps, damit nur ein Ordner freigegeben werden muss. **Vom Handy löschen** entfernt sie wieder.
+- Der Standort bleibt auf dem Handy. Die App sendet ihn für Karten nirgendwohin.
+- Der Server ruft Kacheln bei OpenFreeMap ab. Der Anbieter sieht die Server-IP und das gewählte Gebiet. RetroHub hält dessen Regeln für Offline-Karten ein: höchstens 3.000 Kacheln und 50 MB je Karte, höchstens vier Abrufe gleichzeitig (RetroHub nutzt drei), nur nach einem Klick.
+- Die fertigen Karten liegen im Datenvolume unter maps und sind nicht in einer reinen SQLite-Sicherung enthalten. Nach einem Restore **Kartendaten erneuern** wählen.
+
+Kartendaten: [OpenFreeMap](https://openfreemap.org/) [© OpenMapTiles](https://www.openmaptiles.org/) Data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Schrift: DejaVu, Lizenz in server/fonts.
+
+## Technik
+
+server/map_build.py läuft je Karte als eigener Prozess, liest Vektorkacheln der Stufen 10 bis 14 und zeichnet daraus mit Pillow PNG-Kacheln bis Stufe 15 oder 16. Je 4 × 4 Kacheln bilden einen Block mit Prüfsumme. Das Handy holt mit `map list` die Blockliste und mit `map next` die fehlenden Blöcke in verschlüsselten Teilen von höchstens 32 KB über /v1/sync.

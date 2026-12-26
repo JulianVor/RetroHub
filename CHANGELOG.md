@@ -1,3 +1,10 @@
+# 0.13.0 · Offline-Karten
+
+- Neue App **Karten** (Taste 9): Offline-Karten von der Speicherkarte mit Zoom, GPS-Standort und Suche nach Straßen und Orten.
+- Neue Dashboard-Seite **Karten**: Ort, Umkreis und Detailstufe wählen, Vorschau ansehen, Kartendaten erneuern oder entfernen.
+- Aktualisieren überträgt nur geänderte Kartenteile. Abgebrochene Downloads werden fortgesetzt.
+- Server und JAR gemeinsam aktualisieren. Der Container nutzt jetzt bis zu 512 MB Arbeitsspeicher. [Details](docs/Karten.md)
+
 # 0.12.1 · Tasten im Hauptmenü
 
 - In den neuen Menüansichten öffnet die mittlere Taste, „Optionen“ liegt links. Die klassische Liste war bereits so belegt.

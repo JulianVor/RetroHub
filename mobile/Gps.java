@@ -28,7 +28,7 @@ final class Gps implements LocationListener {
     /** Keeps the most accurate fix. */
     private void take(Location at) {
         if(at==null) return;
-        try { count(at.getExtraInfo("application/X-jsr179-location-nmea")); }
+        try { satellites=satellites(at.getExtraInfo("application/X-jsr179-location-nmea"),satellites); }
         catch(RuntimeException ignored) {}
         QualifiedCoordinates c=at.isValid()?at.getQualifiedCoordinates():null;
         if(c==null) return;
@@ -40,7 +40,7 @@ final class Gps implements LocationListener {
     }
 
     /** Satellites in view from the GSV sentences, if the phone reports them. */
-    private void count(String nmea) {
+    static int satellites(String nmea,int satellites) {
         for(int at=nmea==null?-1:nmea.indexOf("GSV,");at>=0;at=nmea.indexOf("GSV,",at+1)) {
             int field=at+4;
             for(int i=0;i<2 && field>0;i++) field=nmea.indexOf(',',field)+1;
@@ -48,6 +48,7 @@ final class Gps implements LocationListener {
             while(end<nmea.length() && Character.isDigit(nmea.charAt(end))) end++;
             if(field>0 && end>field && end-field<3) satellites=Integer.parseInt(nmea.substring(field,end));
         }
+        return satellites;
     }
 
     private static int scaled(double degrees) { return (int)Math.floor(degrees*100000+0.5); }

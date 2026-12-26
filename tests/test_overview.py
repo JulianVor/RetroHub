@@ -41,9 +41,9 @@ def test_filled_and_escaped(ui, monkeypatch):
 
 def test_same_menu_everywhere(ui, monkeypatch):
     monkeypatch.setattr(c, "settings", lambda *_: None)
-    for path in ("/", "/transit", "/podcasts", "/chatgpt", "/integrations"):
+    for path in ("/", "/transit", "/maps", "/podcasts", "/chatgpt", "/integrations"):
         page = ui.get(path).text
         menu = re.search("<nav.*?</nav>", page)[0]
-        assert re.findall('href="([^"]+)"', menu) == ["/", "/transit", "/podcasts", "/chatgpt", "/integrations"]
+        assert re.findall('href="([^"]+)"', menu) == ["/", "/transit", "/maps", "/podcasts", "/chatgpt", "/integrations"]
         assert re.search('href="([^"]+)" aria-current', menu)[1] == path and "<script" not in page
         assert TestClient(s.app).get(path).status_code == 403

@@ -5,7 +5,7 @@ import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
 public class RetroHub extends MIDlet implements CommandListener, Runnable {
-    static final String VERSION="0.12.1";
+    static final String VERSION="0.13.0";
     private List menu,options,layouts,previews;
     private volatile boolean previewAllowed;
     private Displayable parent;
@@ -41,6 +41,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         menu.append("ChatGPT", product("chatgpt"));
         menu.append("Fotos", product("photos"));
         menu.append("Podcasts", Podcasts.icon());
+        menu.append("Karten", Maps.icon());
         menu.addCommand(openOptions);
         home=new HomeScreen(this,menu);
         home.weather(cache(null));

@@ -317,6 +317,100 @@ public class SyncSmoke extends RetroHub {
         saved.url=""; restored.save(saved);
     }
 
+
+    private static javax.microedition.lcdui.List maplist(javax.microedition.lcdui.Display display,String start) throws Exception {
+        for(int n=0;n<1500;n++) {
+            if(display.getCurrent() instanceof javax.microedition.lcdui.List && ((javax.microedition.lcdui.List)display.getCurrent()).getString(0).startsWith(start))
+                return (javax.microedition.lcdui.List)display.getCurrent();
+            Thread.sleep(20);
+        }
+        throw new Exception("expected "+start+" got "+display.getCurrent());
+    }
+
+    /** List, cancelled and continued download, tiles, search, GPS, offline start, delete. */
+    private void maps(DeviceLink link) throws Exception {
+        if(Math.abs(MapView.ln(10)-Math.log(10))>1e-12 || Math.abs(MapView.ln(.01)-Math.log(.01))>1e-12) throw new Exception("ln");
+        if(!MapStore.fold("Große Straße-Süd").equals("grosse strasse süd")) throw new Exception("fold");
+        javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
+        javax.microedition.lcdui.Displayable home=new javax.microedition.lcdui.Form("Menü");
+        Maps ui=new Maps(display,home,link);
+        ui.begin();
+        javax.microedition.lcdui.List list=maplist(display,"Testgebiet (neu, ");
+        if(list.size()!=2 || !list.getString(1).equals("Wartet (wird erstellt)")) throw new Exception("map list");
+        MapStore store=ui.store;
+        MapStore.Area a=(MapStore.Area)store.areas.elementAt(0);
+        PhotoSync wifi=new PhotoSync(display,home,link);
+        field(wifi,"askOwn",Boolean.FALSE);
+        field(wifi,"gateway","127.0.0.1:18771");
+        // Stop after the first progress, then continue.
+        final Maps stopping=new Maps(display,home,link);
+        Thread stop=new Thread() { public void run() {
+            try { while(((Integer)field(stopping,"percent",null)).intValue()<1) Thread.sleep(1); } catch(Exception ignored) {}
+            stopping.cancelled=true;
+        } };
+        stop.start();
+        store.download(a,link,wifi,stopping);
+        int half=a.have.size();
+        if(half==0 || a.version.length()!=0) throw new Exception("cancel "+half);
+        store.download(a,link,wifi,ui);
+        if(a.have.size()<=half || a.fresh() || !a.usable() || a.bytes!=a.serverBytes || a.max!=16) throw new Exception("download");
+        MapStore again=new MapStore();
+        again.load();
+        MapStore.Area b=again.find(a.id);
+        if(!b.version.equals(a.version) || b.have.size()!=a.have.size() || b.x!=a.x) throw new Exception("stored map");
+        // An offline start needs no pairing.
+        Maps offline=new Maps(display,home,null);
+        offline.begin();
+        list=(javax.microedition.lcdui.List)field(offline,"list",null);
+        for(int n=0;n<50 && display.getCurrent()!=list;n++) Thread.sleep(20);
+        if(list.size()!=1 || list.getString(0).indexOf("MB")<0) throw new Exception("offline list");
+        offline.commandAction((javax.microedition.lcdui.Command)field(offline,"open",null),list);
+        MapView view=(MapView)await(display,MapView.class);
+        int whole=view.zoom;
+        for(int i=0;i<10;i++) view.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM3);
+        if(view.zoom!=16 || whole>=16) throw new Exception("zoom");
+        int x=view.cx;
+        view.keyPressed(view.getKeyCode(javax.microedition.lcdui.Canvas.RIGHT));
+        if(view.cx!=x+56) throw new Exception("pan");
+        java.util.Hashtable tiles=(java.util.Hashtable)field(view,"tiles",null);
+        for(int n=0;n<100 && tiles.size()<4;n++) Thread.sleep(20);
+        int pictures=0;
+        synchronized(view) {
+            for(java.util.Enumeration e=tiles.elements();e.hasMoreElements();) if(e.nextElement() instanceof javax.microedition.lcdui.Image) pictures++;
+        }
+        if(pictures<4) throw new Exception("tiles "+pictures+" of "+tiles.size());
+        for(int i=0;i<200;i++) view.keyPressed(view.getKeyCode(javax.microedition.lcdui.Canvas.UP));
+        if(view.cy!=a.y-a.reach()*5/4) throw new Exception("edge");
+        // GPS
+        System.setProperty("microedition.location.version","1.0");
+        view.locate();
+        for(int n=0;n<150 && !(view.fixed && Math.abs(view.gy-a.y)<30);n++) Thread.sleep(20);
+        if(!view.follow || view.cx!=view.gx || Math.abs(view.gx-a.x)>30 || Math.abs(view.gy-a.y)>30) throw new Exception("gps "+view.gx+" "+view.gy);
+        view.keyPressed(view.getKeyCode(javax.microedition.lcdui.Canvas.LEFT));
+        if(view.follow || !view.tracking()) throw new Exception("free look");
+        // Search
+        offline.commandAction((javax.microedition.lcdui.Command)field(offline,"more",null),view);
+        javax.microedition.lcdui.List options=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        offline.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,options);
+        javax.microedition.lcdui.TextBox input=(javax.microedition.lcdui.TextBox)await(display,javax.microedition.lcdui.TextBox.class);
+        input.setString("grosse strasse 1");
+        offline.commandAction((javax.microedition.lcdui.Command)field(offline,"find",null),input);
+        list=maplist(display,"Große Straße 1 · ");
+        offline.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,list);
+        if(await(display,MapView.class)!=view || !"Große Straße 1".equals(view.pin) || view.cx!=view.px) throw new Exception("found");
+        offline.commandAction((javax.microedition.lcdui.Command)field(offline,"back",null),view);
+        for(int n=0;n<50 && javax.microedition.location.LocationProvider.active;n++) Thread.sleep(20);
+        if(javax.microedition.location.LocationProvider.active) throw new Exception("gps still on");
+        again.load();
+        if(again.find(a.id).viewX!=view.px) throw new Exception("last view");
+        list=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        offline.commandAction((javax.microedition.lcdui.Command)field(offline,"drop",null),list);
+        offline.commandAction((javax.microedition.lcdui.Command)field(offline,"yes",null),await(display,javax.microedition.lcdui.Form.class));
+        maplist(display,"Zuerst W995");
+        again.load();
+        if(again.areas.size()!=0) throw new Exception("deleted");
+    }
+
     private void photos(DeviceLink link) throws Exception {
         String[] good={"192.168.178.1","10.0.0.138","172.31.0.1"}, bad={"8.8.8.8","172.32.0.1","192.168.1","192.168.1.256","fritz.box",""};
         for(int i=0;i<good.length;i++) if(!PhotoSync.local(good[i])) throw new Exception(good[i]);
@@ -428,6 +522,7 @@ public class SyncSmoke extends RetroHub {
             chat(link,host);
             photos(link);
             podcasts(link);
+            maps(link);
             if(!link.send("close").equals("OK")) throw new Exception("close");
             System.out.println("SYNC_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }

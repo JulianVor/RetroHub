@@ -59,3 +59,4 @@ form+form,.days+.more{margin-top:14px}.row form{margin:0}
 .podnav{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0}
 .grid .episode{grid-template-columns:44px 1fr}.grid .episode form{grid-column:2}
 @media(max-width:540px){.episode{grid-template-columns:44px 1fr}.episode form{grid-column:2}}
+.map{display:block;width:100%;height:auto;border-radius:10px;margin:4px 0 8px}.choose{margin:12px 0}.choose select{min-width:180px}main input[type=text]{margin-bottom:4px}

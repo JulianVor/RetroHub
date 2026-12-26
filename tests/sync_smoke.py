@@ -95,6 +95,16 @@ def mock_audio(url,limit,seconds):
     yield iter([data]),len(data)
 pod.feeds.source=mock_audio
 pod.feeds.read=lambda url,limit: Path("build/sample.png").read_bytes()
+# Maps: one area from invented tiles.
+from server import map_build
+from tests.map_tiles import tile
+kart=d.maps
+kart.start=lambda:None
+map_build.http=lambda url,limit: (b'{"tiles":["https://tiles.openfreemap.org/planet/20261220_1_pt/{z}/{x}/{y}.pbf"]}' if url==map_build.SOURCE
+    else tile(*map(int,url[:-4].split("/")[-3:])))
+kart.add(dict(place="53.4588,-9.9566,Testgebiet",radius="3",fine="1"))
+kart.add(dict(place="50,8,Wartet",radius="3"))
+map_build.run(kart.rows()[0]["id"])
 demo.session=None
 uploaded=[]
 ph.upload=lambda session,who,name,data:uploaded.append((name,data))
@@ -171,6 +181,9 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
     assert asked==[(53.45877,-9.95655,12)]
     assert sorted(uploaded)==sorted([("COPY.JPG",one),("ö 2.jpg",two)]),[(n,len(x)) for n,x in uploaded]
     assert big==[16384+33,4096+33],big
+    pack=kart.path(kart.rows()[0]["id"],kart.rows()[0]["version"]).read_bytes()
+    assert sorted(x for x in Path("build/card/e/Music/RetroHub/maps").rglob("*"))==[]
+    print("Map pack",len(pack))
     music=list(Path("build/card/e/Music/RetroHub").glob("*.mp3"))
     assert len(music)==1 and music[0].read_bytes()==b"ID3"+b"x"*73000
     assert pod.listing(pod.shows()[0][0])[0][-1]==813

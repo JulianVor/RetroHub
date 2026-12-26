@@ -117,17 +117,17 @@ final class PodcastFiles {
         }
     }
 
-    private static FileConnection open(String url) throws IOException {
+    static FileConnection open(String url) throws IOException {
         return (FileConnection)Connector.open(url,Connector.READ_WRITE);
     }
 
-    private static void folder(String url) throws IOException {
+    static void folder(String url) throws IOException {
         FileConnection dir=open(url);
         try { if(!dir.exists()) dir.mkdir(); }
         finally { dir.close(); }
     }
 
-    private static String directory() throws IOException {
+    static String directory() throws IOException {
         String root=System.getProperty("fileconn.dir.music");
         for(Enumeration e=FileSystemRegistry.listRoots();e.hasMoreElements();) {
             String name=(String)e.nextElement();

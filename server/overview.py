@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from html import escape
 
 from planner.google import BERLIN
-from . import chatgpt, connections, photos, podcasts, transit, weather
+from . import chatgpt, connections, maps, photos, podcasts, transit, weather
 from .device import LABELS
 from .layout import confirm, more, page, pill
 
@@ -64,6 +64,10 @@ def render(request, csrf, stats, choices="", code=""):
     tiles += tile("Abfahrten", f"{len(stops)} Haltestelle"+("" if len(stops) == 1 else "n"), "good" if stops else "",
                   escape(", ".join(s["name"] for s in stops)) or "Haltestellen und Linien für das Handy auswählen.",
                   "/transit", "Bearbeiten" if stops else "Einrichten")
+    areas = maps.rows()
+    tiles += tile("Karten", f"{len(areas)} Karte"+("" if len(areas)==1 else "n"), "good" if areas else "",
+                  escape(", ".join(row["name"] for row in areas)) or "Ort und Umkreis wählen, am W995 offline nutzen.",
+                  "/maps", "Meine Karten" if areas else "Anlegen")
     subs = podcasts.shows()
     tiles += tile("Podcasts", f"{len(subs)} Abo"+("" if len(subs)==1 else "s"), "good" if subs else "",
                   escape(", ".join(row[1] for row in subs)) or "Brainpain, Gemischtes Hack oder einen anderen Podcast wählen.",

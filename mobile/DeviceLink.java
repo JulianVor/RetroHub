@@ -112,6 +112,12 @@ public final class DeviceLink {
         return exchange((byte)'Q',("pod part "+token+" "+offset).getBytes("UTF-8"),32803);
     }
 
+    /** Map lists and blocks. */
+    public synchronized byte[] fetch(String command) throws Exception {
+        if(requests>=60000) { allocate(); requests=0; }
+        return exchange((byte)'Q',command.getBytes("UTF-8"),32803);
+    }
+
     /** Photo parts. A long upload may use up the counter range, then a new one starts. */
     public synchronized String bulk(byte[] body) throws Exception {
         if(requests>=60000) { allocate(); requests=0; }
