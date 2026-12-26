@@ -15,6 +15,8 @@ Server und JAR gemeinsam auf 0.11.0 aktualisieren. Die vorhandene Kopplung, Cadd
 
 Beim ersten Öffnen einer bestehenden Sendung unter **Abos** ergänzt der Server das Archiv. Alternativ im Dashboard pro Sendung **Aktualisieren** wählen. Über **Alle Folgen ansehen** lassen sich auch alte Folgen markieren.
 
+Mit **Bis hierhin gehört** markierst du die gewählte Folge und alle darunter stehenden Folgen desselben Abos, auch auf weiteren Seiten. Maßgeblich ist die Reihenfolge im Archiv. Die Bestätigung zeigt, wie viele Folgen sich ändern und ob Hörpositionen verloren gehen. Wer ab einer Folge noch weiterhören möchte, wählt deshalb die Folge direkt darunter. Die Sammelaktion benötigt JavaScript.
+
 - **Hoch und runter** wechseln die Folge, **links und rechts** springen um eine Bildschirmhöhe. Das W995 lädt jeweils zehn Einträge. **1** springt zur neuesten und **9** zur ältesten Folge. Die Mitteltaste öffnet die Details.
 - Ein heller Kreis steht für **Offen**, ein gelbes Dreieck mit Zeitangabe für **Weiter** und ein grüner Haken für **Gehört**.
 - Die Bilder laden im Hintergrund. Fehlt ein Folgenbild, versucht RetroHub das Bild der Sendung. Ohne Bild erscheint auf dem W995 eine Schallwelle. Mehrere Folgen können dasselbe Motiv haben.

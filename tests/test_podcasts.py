@@ -118,6 +118,37 @@ def test_archive_and_art(ui,monkeypatch):
     assert calls[-1]=="https://example.org/31.jpg"
 
 
+def test_heard_through(ui,monkeypatch):
+    monkeypatch.setattr(feeds,"episodes",lambda url:("Test",[
+        (str(i),f"Folge {400-i}","","https://example.org/a.mp3","","") for i in range(400)]))
+    for url in ("https://example.org/a","https://example.org/b"):
+        pod.refresh(url,True)
+    key,other=[show[0] for show in pod.shows()]
+    rows=pod.listing(key)
+    anchor=rows[19][0]
+    pod.progress(rows[18][0],813)
+    pod.progress(rows[220][0],123)
+    pod.progress(rows[399][0],-1)
+
+    def send(action="preview-through",version="",uid=anchor,token=pod.csrf):
+        return ui.post("/podcasts",headers={"Accept":"application/json"},
+                       data=dict(action=action,id=uid,version=version,csrf=token))
+    preview=send().json()
+    assert preview["changed"]==380 and preview["started"]==1
+    assert send(uid="missing").status_code==404
+    assert send("heard-through",preview["version"],token="bad").status_code==403
+    assert send("heard-through").status_code==409
+    pod.progress(rows[220][0],124)
+    assert send("heard-through",preview["version"]).status_code==409
+    assert pod.listing(key)[19][-1]==0
+    result=send("heard-through",send().json()["version"]).json()
+    assert result["total"]==400 and result["heard"]==381
+    assert result["ids"]==[row[0] for row in rows[19:]]
+    assert [row[-1] for row in pod.listing(key)]==[0]*18+[813]+[-1]*381
+    assert all(row[-1]==0 for row in pod.listing(other))
+    assert send().json()["changed"]==0
+
+
 def test_catalog(ui,monkeypatch):
     monkeypatch.setattr(feeds,"search",lambda q:[("My show","Name","https://example.org/feed")])
     page=ui.post("/podcasts",data=dict(action="search",term="show",csrf=pod.csrf)).text

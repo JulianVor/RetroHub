@@ -13,7 +13,7 @@ from threading import Lock
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import podcast_audio as audio, podcast_source as feeds
@@ -104,6 +104,31 @@ def progress(key,seconds):
             return "OLD"
         db.execute("INSERT OR REPLACE INTO listened VALUES(?,?)",(key,seconds))
     return "OK"
+
+
+def heard_through(uid,confirmation=None):
+    """Use the archive order, including older pages of this subscription only."""
+    with database() as db:
+        db.execute("BEGIN" if confirmation is None else "BEGIN IMMEDIATE")
+        anchor=db.execute("SELECT show,rank,title FROM episodes WHERE id=?",(uid,)).fetchone()
+        if not anchor:
+            return Response(status_code=404)
+        key,rank,title=anchor
+        rows=db.execute("""SELECT e.id,coalesce(l.seconds,0) FROM episodes e
+            LEFT JOIN listened l ON l.id=e.id WHERE e.show=? AND e.rank>=?
+            ORDER BY e.rank""",(key,rank)).fetchall()
+        # A feed refresh or new playback position invalidates the previous preview.
+        version=hashlib.sha256(repr((uid,title,rows)).encode()).hexdigest()
+        pending=[(eid,) for eid,seconds in rows if seconds>=0]
+        if confirmation is None:
+            return JSONResponse(dict(version=version,title=title,changed=len(pending),
+                                     started=sum(seconds>0 for _,seconds in rows)))
+        if confirmation!=version:
+            return Response(status_code=409)
+        db.executemany("INSERT OR REPLACE INTO listened VALUES(?,-1)",pending)
+        total,heard=db.execute("""SELECT count(*),count(l.id) FROM episodes e
+            LEFT JOIN listened l ON l.id=e.id AND l.seconds=-1 WHERE e.show=?""",(key,)).fetchone()
+        return JSONResponse(dict(ids=[eid for eid,_ in rows],heard=heard,total=total))
 
 
 def command(dev,cmd):
@@ -286,6 +311,9 @@ def routes(authorized):
             return Response(status_code=403)
         if request.headers.get("accept")=="application/json":
             action=fields.get("action")
+            if action in ("preview-through","heard-through"):
+                confirmation=fields.get("version","") if action=="heard-through" else None
+                return await run_in_threadpool(heard_through,fields.get("id",""),confirmation)
             if action not in ("heard","reset"):
                 return Response(status_code=400)
             result=await run_in_threadpool(progress,fields.get("id",""),-1 if action=="heard" else 0)

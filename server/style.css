@@ -51,6 +51,9 @@ form+form,.days+.more{margin-top:14px}.row form{margin:0}
 .episode img{border-radius:9px;background:var(--tint)}.episode small{margin-top:4px}
 .episode strong{color:var(--link)}.episode.done strong{color:var(--good)}.episode.done b{color:var(--soft)}.episode.resume strong{color:var(--warn)}
 .episode [role=status]:not(:empty){display:block;color:var(--bad);font-size:13px}
+.episode form{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.episode .through{background:transparent;color:var(--link);font-weight:550}
+.episode .through:hover{background:var(--tint)}
 .episode button:disabled{opacity:.55;cursor:progress}
 .episode button{min-width:100px;min-height:36px;font-size:13px;padding:7px 10px}.archive{margin:12px 0 20px}
 .podnav{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0}
