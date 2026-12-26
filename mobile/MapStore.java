@@ -155,10 +155,34 @@ final class MapStore {
         return data.length>2 && data[0]=='E' && data[1]=='\t'?new String(data,2,data.length-2,"UTF-8"):"Antwort nicht lesbar.";
     }
 
+    /** Pauses in seconds before the next attempt. A map needs hundreds of requests, so single failures are normal. */
+    static int[] pauses={1,2,4,8,15,20};
+
+    private static String reason(Throwable ex) {
+        String name=ex.getClass().getName(),text=ex.getMessage();
+        name=name.substring(name.lastIndexOf('.')+1);
+        return text==null || text.length()==0?name:name+": "+text;
+    }
+
+    private static byte[] request(DeviceLink link,String command,Maps ui) throws Exception {
+        for(int n=0;;n++) {
+            try { return link.fetch(command); }
+            catch(SecurityException denied) { throw denied; }
+            catch(Exception ex) {
+                if(ui.cancelled) return null;
+                if(n==pauses.length) throw new IOException("Verbindung zum Server unterbrochen ("+reason(ex)+"). Erneut laden setzt hier fort.");
+                ui.note("Verbindung unterbrochen, Versuch "+(n+2)+" von "+(pauses.length+1)+" …");
+                for(int s=0;s<pauses[n]*5 && !ui.cancelled;s++) Thread.sleep(200);
+                if(ui.cancelled) return null;
+            }
+        }
+    }
+
     /** Fetches only blocks that are new or changed. An interrupted download continues later. */
     void download(Area a,DeviceLink link,PhotoSync wifi,Maps ui) throws Exception {
         if(!wifi.connected()) throw new IOException("Kein WLAN erkannt. Karten werden nur im WLAN geladen.");
-        byte[] raw=link.fetch("map list "+a.id);
+        byte[] raw=request(link,"map list "+a.id,ui);
+        if(raw==null) return;
         if(raw.length<29 || raw[0]!='K' || raw[1]!='A' || raw[2]!='R') throw new IOException(refusal(raw));
         String version=new String(raw,3,8,"UTF-8");
         DataInputStream head=new DataInputStream(new ByteArrayInputStream(raw,11,raw.length-11));
@@ -188,7 +212,7 @@ final class MapStore {
         } finally { room.close(); }
         FileConnection part=null;
         OutputStream out=null;
-        int saved=0;
+        int saved=0,trouble=0;
         long check=System.currentTimeMillis();
         try {
             for(int i=0;i<count;i++) {
@@ -200,7 +224,8 @@ final class MapStore {
                         check=System.currentTimeMillis();
                     }
                     long start=System.currentTimeMillis();
-                    byte[] data=link.fetch("map next "+a.id+" "+version+" "+i+" "+offset);
+                    byte[] data=request(link,"map next "+a.id+" "+version+" "+i+" "+offset,ui);
+                    if(data==null) return;
                     if(data.length<14 || data[0]!='M' || data[1]!='A' || data[2]!='P') throw new IOException(refusal(data));
                     for(int at=3;at<data.length;) {
                         int n=(data[at]&255)<<8|data[at+1]&255,from=number(data,at+2),length=data[at+6]<<8&0xff00|data[at+7]&255;
@@ -209,22 +234,42 @@ final class MapStore {
                         byte[] e=entries[n];
                         if(need[n]) {
                             if(from!=(n==i?offset:0) || from+length>number(e,9)) throw new IOException("Antwort nicht lesbar.");
-                            if(part==null) {
-                                part=PodcastFiles.open(a.url+"block.part");
-                                if(part.exists()) part.delete();
-                                part.create();
-                                out=part.openOutputStream();
+                            boolean complete=from+length==number(e,9);
+                            String step="Anlegen";
+                            try {
+                                if(part==null) {
+                                    part=PodcastFiles.open(a.url+"block.part");
+                                    if(part.exists()) part.delete();
+                                    part.create();
+                                    out=part.openOutputStream();
+                                }
+                                step="Schreiben";
+                                out.write(data,at,length);
+                                if(complete) {
+                                    out.close();
+                                    out=null;
+                                    step="Ersetzen";
+                                    delete(a.url+file(e));
+                                    step="Umbenennen";
+                                    part.rename(file(e));
+                                    part.close();
+                                    part=null;
+                                }
+                            } catch(IOException ex) {
+                                // Start this block again. Its file may have been in use for a moment.
+                                discard(part,out);
+                                part=null;
+                                out=null;
+                                if(++trouble>5) throw new IOException("Speicherkarte: "+step+" von "+file(e)+" nicht möglich ("+reason(ex)+"). Karte und freien Platz prüfen.");
+                                done-=from;
+                                offset=0;
+                                Thread.sleep(500*trouble);
+                                break;
                             }
-                            out.write(data,at,length);
                             done+=length;
                             if(n==i) offset+=length;
-                            if(from+length==number(e,9)) {
-                                out.close();
-                                out=null;
-                                delete(a.url+file(e));
-                                part.rename(file(e));
-                                part.close();
-                                part=null;
+                            if(complete) {
+                                trouble=0;
                                 a.have.put(key(e),e);
                                 need[n]=false;
                                 if(++saved%20==0) save(a);
@@ -253,13 +298,17 @@ final class MapStore {
             a.version=version;
             if("ready".equals(a.serverState)) a.serverVersion=version;
         } finally {
-            try {
-                if(out!=null) out.close();
-                if(part!=null) { try { part.delete(); } finally { part.close(); } }
-            } catch(Exception ignored) {}
+            discard(part,out);
             a.count();
             save(a);
         }
+    }
+
+    private static void discard(FileConnection part,OutputStream out) {
+        try { if(out!=null) out.close(); } catch(Exception ignored) {}
+        if(part==null) return;
+        try { part.delete(); } catch(Exception ignored) {}
+        try { part.close(); } catch(Exception ignored) {}
     }
 
     private static boolean same(byte[] a,byte[] b) {

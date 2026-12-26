@@ -413,7 +413,11 @@ public class SyncSmoke extends RetroHub {
         store.download(a,link,wifi,stopping);
         int half=a.have.size();
         if(half==0 || a.version.length()!=0) throw new Exception("cancel "+half);
+        // The server drops answers now and then, and the card refuses twice. Neither may end the download.
+        MapStore.pauses=new int[]{0,0,0};
+        System.setProperty("test.rename","2");
         store.download(a,link,wifi,ui);
+        if(Integer.getInteger("test.rename").intValue()!=0) throw new Exception("rename");
         if(a.have.size()<=half || a.fresh() || !a.usable() || a.bytes!=a.serverBytes || a.max!=16) throw new Exception("download");
         MapStore again=new MapStore();
         again.load();

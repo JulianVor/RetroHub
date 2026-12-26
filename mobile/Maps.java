@@ -320,6 +320,11 @@ final class Maps implements CommandListener,Runnable {
         new Thread(this).start();
     }
 
+    void note(final String text) {
+        later(new Runnable() { public void run() { if(busy && !cancelled && state!=null) state.setText(text); } });
+        percent=-1;
+    }
+
     void progress(final int value,final String text) {
         if(value==percent) return;
         percent=value;

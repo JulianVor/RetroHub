@@ -137,7 +137,15 @@ d.remember.revoke=lambda session:session.pop("device",None)
 
 
 
+dropped=[]
+lose=False
+
+
 def operate(session,dev,command,config):
+    global lose
+    if command.startswith("map next") and len(command)%2==0 and len(dropped)<3:
+        dropped.append(command)
+        lose=True
     if command=="warm":
         dev["remembered"]=True
         dev["allowed"].pop("calendar",None)
@@ -160,7 +168,11 @@ def corrupt_second(packet):
     if len(packet)>1100:
         big.append(len(packet))
         return None
+    global lose
     answer=original_receive(packet)
+    if lose:
+        lose=False
+        return None
     received.append(len(answer))
     if len(received)==2:
         return answer[:-1]+bytes([answer[-1]^1])
@@ -185,6 +197,7 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
     assert asked==[(53.45877,-9.95655,12)]
     assert sorted(uploaded)==sorted([("COPY.JPG",one),("ö 2.jpg",two)]),[(n,len(x)) for n,x in uploaded]
+    assert len(dropped)==3,dropped
     assert big==[16384+33,4096+33],big
     pack=kart.path(kart.rows()[0]["id"],kart.rows()[0]["version"]).read_bytes()
     assert sorted(x for x in Path("build/card/e/Music/RetroHub/maps").rglob("*"))==[]

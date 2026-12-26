@@ -1,3 +1,9 @@
+# 0.14.1 · Kartendownload robuster
+
+- Eine kurz unterbrochene Verbindung oder ein einzelner Schreibfehler beendet den Kartendownload nicht mehr. Die App versucht es bis zu siebenmal.
+- Bleibt ein Fehler, nennt die Meldung, ob Verbindung oder Speicherkarte betroffen ist.
+- Nur die JAR auf dem W995 aktualisieren.
+
 # 0.14.0 · Läden und Öffnungszeiten
 
 - In der Karte unter **Optionen → Läden in der Nähe**: Supermärkte, Restaurants, Kioske und elf weitere Gruppen, nach Entfernung und offline. Mit „offen bis“, Feiertagen, Filter „Nur offene“, Details und Anrufen.
