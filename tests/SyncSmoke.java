@@ -327,6 +327,67 @@ public class SyncSmoke extends RetroHub {
         throw new Exception("expected "+start+" got "+display.getCurrent());
     }
 
+    private static String names(PlaceList list) throws Exception {
+        java.util.Vector rows=(java.util.Vector)field(list,"rows",null);
+        String out="";
+        for(int i=0;i<rows.size();i++) out+=((PlaceList.Place)rows.elementAt(i)).name+"|";
+        return out;
+    }
+
+    private static PlaceList shoplist(javax.microedition.lcdui.Display display,PlaceList old) throws Exception {
+        for(int n=0;n<100 && (display.getCurrent()==old || !(display.getCurrent() instanceof PlaceList));n++) Thread.sleep(20);
+        return (PlaceList)display.getCurrent();
+    }
+
+    private static void state(String hours,String time,String holidays,int state,String text) throws Exception {
+        Hours h=new Hours(hours,new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").parse(time),holidays);
+        if(h.state!=state || !h.text.equals(text)) throw new Exception(hours+" "+time+": "+h.state+" "+h.text);
+    }
+
+    /** Opening hours, categories, open only, search by name, details. */
+    private void shops(javax.microedition.lcdui.Display display,Maps ui,MapView view,javax.microedition.lcdui.List options) throws Exception {
+        String shop="420-1320,=,=,=,=,=,,?",bar="1080-1500,=,=,=,1080-1560,=,,=";
+        // 21 December 2026 is a Monday.
+        state(shop,"2026-12-21 06:59","",0,"zu, öffnet 07:00");
+        state(shop,"2026-12-21 12:00","",1,"offen bis 22:00");
+        state(shop,"2026-12-21 21:35","",2,"schließt um 22:00");
+        state(shop,"2026-12-21 22:00","",0,"zu, öffnet morgen 07:00");
+        state(shop,"2026-12-19 23:00","",0,"zu, öffnet Mo 07:00");
+        state(shop,"2026-12-26 12:00","20261225 20261226",-1,"Feiertag, Zeiten unsicher");
+        state(shop,"2026-12-24 23:00","20261225 20261226",0,"zu, öffnet Mo 07:00");
+        state(bar,"2026-12-22 00:10","",1,"offen bis 01:00");
+        state(bar,"2026-12-26 01:45","",2,"schließt um 02:00");
+        state("960-1440,=,=,=,=,=,=,=","2026-12-22 18:00","",1,"offen bis 24:00");
+        state("0-1440,=,=,=,=,=,=,=","2026-12-25 18:00","20261225",1,"rund um die Uhr offen");
+        state(",=,=,=,=,=,=,=","2026-12-22 18:00","",0,"geschlossen");
+        state("","2026-12-22 18:00","",-1,"Zeiten unbekannt");
+        state("!nach Vereinbarung","2026-12-22 18:00","",-1,"Zeiten in den Details");
+        if(!Hours.table("480-720+840-1080,=,=,=,=,540-1440,,?").equals("Mo–Fr: 08:00–12:00, 14:00–18:00\nSa: 09:00–24:00\nSo: geschlossen\nFeiertag: nicht angegeben"))
+            throw new Exception(Hours.table("480-720+840-1080,=,=,=,=,540-1440,,?"));
+        ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,options);
+        javax.microedition.lcdui.List groups=(javax.microedition.lcdui.List)field(ui,"groups",null);
+        if(groups.size()!=Maps.GROUPS.length()+1) throw new Exception("groups");
+        groups.setSelectedIndex(1,true);
+        ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,groups);
+        PlaceList list=shoplist(display,null);
+        if(!names(list).equals("Immer Zu|Großmarkt Süd|Ohne Zeit|")) throw new Exception(names(list));
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"filter",null),list);
+        list=shoplist(display,list);
+        if(!names(list).equals("Großmarkt Süd|") || !list.selected().now.text.startsWith("rund um")) throw new Exception("open "+names(list));
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"details",null),list);
+        javax.microedition.lcdui.Form card=(javax.microedition.lcdui.Form)await(display,javax.microedition.lcdui.Form.class);
+        if(!card.getTitle().equals("Großmarkt Süd") || text(card).indexOf("Weg 1, Ort")<0 || card.size()!=3) throw new Exception("card "+text(card));
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"onMap",null),card);
+        if(await(display,MapView.class)!=view || !"Großmarkt Süd".equals(view.pin)) throw new Exception("shop on map");
+        String[] wishes={"GROSSMARKT s","pizza","größe","gibtsnicht"}, hits={"Großmarkt Süd|","Trattoria|","Bäcker Größe|",""};
+        for(int i=0;i<4;i++) {
+            java.util.Vector found=MapStore.places(view.area,(char)0,wishes[i],view.cx,view.cy,false,50,new String[1],ui);
+            if(!names(new PlaceList("","",found,null)).equals(hits[i])) throw new Exception(wishes[i]);
+        }
+        if(MapStore.places(view.area,'S',"",view.cx,view.cy,false,2,new String[1],ui).size()!=2) throw new Exception("limit");
+        if(MapStore.places(view.area,'W',"",view.cx,view.cy,false,2,new String[1],ui).size()!=0) throw new Exception("no such places");
+    }
+
     /** List, cancelled and continued download, tiles, search, GPS, offline start, delete. */
     private void maps(DeviceLink link) throws Exception {
         if(Math.abs(MapView.ln(10)-Math.log(10))>1e-12 || Math.abs(MapView.ln(.01)-Math.log(.01))>1e-12) throw new Exception("ln");
@@ -391,6 +452,9 @@ public class SyncSmoke extends RetroHub {
         // Search
         offline.commandAction((javax.microedition.lcdui.Command)field(offline,"more",null),view);
         javax.microedition.lcdui.List options=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        shops(display,offline,view,options);
+        options.setSelectedIndex(1,true);
+        display.setCurrent(options);
         offline.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,options);
         javax.microedition.lcdui.TextBox input=(javax.microedition.lcdui.TextBox)await(display,javax.microedition.lcdui.TextBox.class);
         input.setString("grosse strasse 1");

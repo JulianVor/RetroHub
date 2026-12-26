@@ -113,6 +113,9 @@ final class MapView extends Canvas implements Runnable {
         wake();
     }
 
+    /** Own position known and on this map. */
+    boolean here() { return fixed && !outside(); }
+
     boolean tracking() { return track!=null; }
 
     void gps(boolean on) {

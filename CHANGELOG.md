@@ -1,3 +1,10 @@
+# 0.14.0 · Läden und Öffnungszeiten
+
+- In der Karte unter **Optionen → Läden in der Nähe**: Supermärkte, Restaurants, Kioske und elf weitere Gruppen, nach Entfernung und offline. Mit „offen bis“, Feiertagen, Filter „Nur offene“, Details und Anrufen.
+- Suche nach Namen und Küche, zum Beispiel Edeka oder Pizza.
+- „Kartendaten erneuern“ frischt Läden auf, ohne die Karte neu zu zeichnen.
+- Server und JAR gemeinsam aktualisieren, dann vorhandene Karten einmal erneuern. [Details](docs/Karten.md)
+
 # 0.13.0 · Offline-Karten
 
 - Neue App **Karten** (Taste 9): Offline-Karten von der Speicherkarte mit Zoom, GPS-Standort und Suche nach Straßen und Orten.

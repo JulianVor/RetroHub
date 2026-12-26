@@ -28,7 +28,7 @@ PART = 32775
 csrf = secrets.token_hex(24)
 lock = threading.Lock()
 worker = None
-COLUMNS = ("name", "lat", "lon", "radius", "fine", "state", "note", "percent", "source", "version", "bytes", "built", "listing", "preview")
+COLUMNS = ("name", "lat", "lon", "radius", "fine", "state", "note", "percent", "source", "version", "bytes", "built", "listing", "preview", "shops")
 
 
 def database():
@@ -36,7 +36,9 @@ def database():
     db.row_factory = sqlite3.Row
     db.execute("""CREATE TABLE IF NOT EXISTS maps(id TEXT PRIMARY KEY, name TEXT, lat REAL, lon REAL, radius INTEGER, fine INTEGER,
         state TEXT, note TEXT DEFAULT '', percent INTEGER DEFAULT 0, source TEXT DEFAULT '', version TEXT DEFAULT '',
-        bytes INTEGER DEFAULT 0, built TEXT DEFAULT '', listing BLOB, preview BLOB)""")
+        bytes INTEGER DEFAULT 0, built TEXT DEFAULT '', listing BLOB, preview BLOB, shops INTEGER)""")
+    if "shops" not in [r[1] for r in db.execute("PRAGMA table_info(maps)")]:
+        db.execute("ALTER TABLE maps ADD COLUMN shops INTEGER")  # From 0.13.0
     return db
 
 
@@ -52,7 +54,7 @@ def path(key, version):
 
 def rows():
     with closing(database()) as db:
-        return db.execute("SELECT id,name,lat,lon,radius,fine,state,note,percent,version,bytes,built FROM maps ORDER BY rowid").fetchall()
+        return db.execute("SELECT id,name,lat,lon,radius,fine,state,note,percent,version,bytes,built,shops FROM maps ORDER BY rowid").fetchall()
 
 
 def get(key):
@@ -237,7 +239,8 @@ def render(message="", matches=None):
                  else pill("Fehler", "warn") if r["state"] == "error" else pill("Bereit", "good"))
         facts = f'{r["radius"]} km Umkreis · {"sehr nah" if r["fine"] else "normal"}'
         if r["version"]:
-            facts += f'<br>{size(r["bytes"])} · Stand {escape(r["built"])}'
+            facts += f'<br>{size(r["bytes"])} · Stand {escape(r["built"])}<br>'
+            facts += "Noch ohne Läden und Öffnungszeiten" if r["shops"] is None else f'{r["shops"]:,} Läden und Orte'.replace(",", ".")
         body += (f'<article><div class="top"><h2>{escape(r["name"])}</h2>{state}</div>'
                  +(f'<img class="map" src="/maps/preview/{r["id"]}/{r["version"]}" alt="Vorschau {escape(r["name"])}" width="512" height="340">' if r["version"] else "")
                  +f"<p>{facts}</p>"+(f'<p role="alert">{escape(r["note"])}</p>' if r["state"] == "error" else f'<p>{escape(r["note"])}</p>' if r["note"] else "")
@@ -254,7 +257,7 @@ def render(message="", matches=None):
             "<small>Orte in Deutschland per Name, die ganze Welt per Koordinaten.</small>")+"</article>"
     reply = page("/maps", "Karten", "Offline-Karten fürs W995. Am Handy „Karten“ öffnen und im WLAN laden oder aktualisieren.", body,
         'Kartendaten: <a href="https://openfreemap.org/">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> '
-        'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Schrift DejaVu. Der Server ruft das gewählte Gebiet dort ab.')
+        'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Läden über den <a href="https://overpass.private.coffee/">Overpass-Server von private.coffee</a>. Schrift DejaVu. Der Server ruft das gewählte Gebiet dort ab.')
     if busy and not matches:
         reply.headers["Refresh"] = "10"
     return reply

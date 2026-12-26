@@ -1,5 +1,5 @@
 import java.io.IOException;
-import java.util.Vector;
+import java.util.*;
 import javax.microedition.lcdui.*;
 
 /** Offline maps: list, download and the screens around the map. */
@@ -19,7 +19,23 @@ final class Maps implements CommandListener,Runnable {
     private final Command locate=new Command("Standort",Command.SCREEN,1);
     private final Command more=new Command("Optionen",Command.OK,1);
     private final Command find=new Command("Suchen",Command.OK,1);
-    private List list,options,results;
+    private final Command details=new Command("Details",Command.SCREEN,1);
+    private final Command filter=new Command("Nur offene",Command.OK,1);
+    private final Command everything=new Command("Alle zeigen",Command.OK,1);
+    private final Command onMap=new Command("Auf der Karte",Command.OK,1);
+    private final Command call=new Command("Anrufen",Command.SCREEN,2);
+    static final String GROUPS="SRICKBDAPGTOWX";
+    private static final String[] NAMES={"Supermarkt","Restaurant","Imbiss","Café und Eis","Kiosk und Tabak","Bäcker","Drogerie","Apotheke",
+        "Bar und Kneipe","Geldautomat und Bank","Tankstelle","Post und Pakete","Toilette","Andere Läden"};
+    private List list,options,results,groups;
+    private TextBox shopName;
+    private PlaceList places;
+    private Vector near;
+    private Form card;
+    private char group;
+    private boolean onlyOpen,own;
+    private int fromX,fromY;
+    private String[] holidays={""};
     private MapView view;
     private Form working;
     private Gauge gauge;
@@ -84,6 +100,7 @@ final class Maps implements CommandListener,Runnable {
         if(view==null) return;
         MapView old=view;
         view=null;
+        places=null;
         old.close();
         old.area.viewX=old.cx; old.area.viewY=old.cy; old.area.viewZoom=old.zoom;
         try { store.save(old.area); } catch(Exception ignored) {}
@@ -158,18 +175,32 @@ final class Maps implements CommandListener,Runnable {
             else if(c==locate) view.locate();
             else if(c==more) {
                 options=new List("Karte "+area.name,List.IMPLICIT);
+                options.append("Läden in der Nähe",null);
                 options.append("Straße oder Ort suchen",null);
                 options.append(view.tracking()?"GPS ausschalten":"GPS einschalten",null);
                 options.append("Ganze Karte zeigen",null);
                 options.append("Hilfe und Quelle",null);
-                if(view.pin!=null) options.append("Markierung entfernen",null);
+                if(places!=null) options.append(LAST,null);
+                if(view.pin!=null) options.append(UNPIN,null);
                 options.addCommand(back);
                 show(options);
             }
         } else if(d==options) {
             if(c==back) { show(view); return; }
-            int i=options.getSelectedIndex();
-            if(i==0) {
+            String picked=options.getString(options.getSelectedIndex());
+            int i=options.getSelectedIndex()-1;
+            if(i==-1) {
+                if(!area.shops()) {
+                    alert("Diese Karte enthält noch keine Läden. Im Dashboard „Kartendaten erneuern“ wählen, dann hier in der Kartenliste „Aktualisieren“.",options);
+                    return;
+                }
+                groups=new List("Was suchst du?",List.IMPLICIT);
+                groups.append("Nach Name suchen …",null);
+                for(int k=0;k<NAMES.length;k++) groups.append(NAMES[k],null);
+                groups.addCommand(back);
+                show(groups);
+            } else if(picked.equals(LAST)) show(places);
+            else if(i==0) {
                 if(input==null) {
                     input=new TextBox("Straße oder Ort","",40,TextField.ANY);
                     input.addCommand(find); input.addCommand(back);
@@ -187,6 +218,30 @@ final class Maps implements CommandListener,Runnable {
                 else view.pin=null;
                 show(view);
             }
+        } else if(d==groups) {
+            if(c==back) { show(view); return; }
+            int i=groups.getSelectedIndex();
+            onlyOpen=false;
+            if(i>0) { group=GROUPS.charAt(i-1); task("places"); return; }
+            group=0;
+            if(shopName==null) {
+                shopName=new TextBox("Name oder Küche","",40,TextField.ANY);
+                shopName.addCommand(find); shopName.addCommand(back);
+            }
+            show(shopName);
+        } else if(d==shopName) {
+            if(c==back) show(groups);
+            else if(MapStore.fold(shopName.getString().trim()).length()<2) alert("Bitte mindestens zwei Buchstaben eingeben, zum Beispiel Edeka oder Pizza.",shopName);
+            else task("places");
+        } else if(d==places) {
+            if(c==back) show(groups);
+            else if(c==details) details();
+            else { onlyOpen=c==filter; task("places"); }
+        } else if(d==card) {
+            PlaceList.Place p=places.selected();
+            if(c==back) show(places);
+            else if(c==call) call(p.phone);
+            else { view.show(p.name,p.x,p.y); show(view); }
         } else if(d==input) {
             if(c==back) show(view);
             else if(MapStore.fold(input.getString().trim()).length()<2) alert("Bitte mindestens zwei Buchstaben eingeben.",input);
@@ -200,18 +255,67 @@ final class Maps implements CommandListener,Runnable {
         else if(c==back) show(view!=null?(Displayable)view:list);
     }
 
+    private static final String LAST="Letzte Treffer", UNPIN="Markierung entfernen";
+
+    private void call(String number) {
+        try { RetroHub.app.platformRequest("tel:"+AddressBook.dial(number)); }
+        catch(Exception ex) { alert("Anruf nicht möglich: "+number,card); }
+    }
+
+    private void details() {
+        PlaceList.Place p=places.selected();
+        if(p==null) return;
+        card=new Form(p.name);
+        String text=p.now.text+"\n"+p.far+(own?" ab Standort":" ab Kartenmitte");
+        if(p.kind.length()>0) text+="\n"+p.kind;
+        if(p.address.length()>0) text+="\n"+p.address;
+        card.append(new StringItem(null,text+"\n"));
+        card.append(new StringItem("Öffnungszeiten\n",Hours.table(p.hours)+"\n"));
+        if(p.phone.length()>0) {
+            card.append(new StringItem("Telefon\n",p.phone));
+            card.addCommand(call);
+        }
+        card.addCommand(onMap); card.addCommand(back);
+        show(card);
+    }
+
+    private void nearby() {
+        String title=group==0?"„"+shopName.getString().trim()+"“":NAMES[GROUPS.indexOf(group)];
+        Date now=new Date();
+        Calendar c=Calendar.getInstance();
+        c.setTime(now);
+        boolean eve=c.get(Calendar.MONTH)==Calendar.DECEMBER && (c.get(Calendar.DAY_OF_MONTH)==24 || c.get(Calendar.DAY_OF_MONTH)==31);
+        String note=near.size()==0?onlyOpen?"Gerade ist nichts sicher geöffnet":"Nichts gefunden"
+            :eve?"Heute schließt vieles früher":Hours.holiday(now,0,holidays[0])?"Heute ist Feiertag"
+            :(onlyOpen?"Geöffnet, ":"")+(own?"ab Standort":"ab Kartenmitte");
+        for(int i=0;i<near.size();i++) {
+            PlaceList.Place p=(PlaceList.Place)near.elementAt(i);
+            p.far=view.distance(fromX,fromY,p.x,p.y);
+        }
+        places=new PlaceList(title,note,near,new Runnable() { public void run() { if(display.getCurrent()==places) details(); } });
+        // On a Canvas the W995 puts SCREEN on the middle key and OK on the left one.
+        if(near.size()>0) places.addCommand(details);
+        places.addCommand(onlyOpen?everything:filter);
+        places.addCommand(back);
+        show(places);
+    }
+
     private void task(String what) {
+        if(what.equals("places")) {
+            own=view.here();
+            fromX=own?view.gx:view.cx; fromY=own?view.gy:view.cy;
+        }
         busy=true;
         cancelled=false;
         action=what;
         percent=-1;
         boolean loading=what.equals("one") || what.equals("all");
         working=new Form("Karten");
-        state=new StringItem(null,loading?"WLAN und Karte prüfen …":what.equals("find")?"Suche …":what.equals("drop")?"Lösche …":"Frage den Server …");
+        state=new StringItem(null,loading?"WLAN und Karte prüfen …":what.equals("find") || what.equals("places")?"Suche …":what.equals("drop")?"Lösche …":"Frage den Server …");
         gauge=null;
         if(loading || what.equals("drop")) { gauge=new Gauge(null,false,100,0); working.append(gauge); }
         working.append(state);
-        if(loading || what.equals("find")) working.addCommand(cancel);
+        if(loading || what.equals("find") || what.equals("places")) working.addCommand(cancel);
         show(working);
         new Thread(this).start();
     }
@@ -227,6 +331,7 @@ final class Maps implements CommandListener,Runnable {
         try {
             if(action.equals("list")) store.merge(link.send("map"));
             else if(action.equals("drop")) store.remove(area,this);
+            else if(action.equals("places")) near=MapStore.places(area,group,group==0?shopName.getString():"",fromX,fromY,onlyOpen,50,holidays,this);
             else if(action.equals("find")) found=MapStore.search(area,input.getString(),40,this);
             else {
                 PhotoSync wifi=new PhotoSync(display,home,link);
@@ -249,6 +354,12 @@ final class Maps implements CommandListener,Runnable {
     private void finished(String error) {
         busy=false;
         if(closed) return;
+        if(action.equals("places")) {
+            if(error!=null) alert(error,groups);
+            else if(cancelled) show(groups);
+            else nearby();
+            return;
+        }
         if(action.equals("find")) {
             if(error!=null || cancelled || found.size()==0) {
                 if(cancelled) show(input);

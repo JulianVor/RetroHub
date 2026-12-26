@@ -1,11 +1,11 @@
-# W995 · Gerätefreigabe 0.13.0
+# W995 · Gerätefreigabe 0.14.0
 
 Diese Anleitung beschreibt den Betrieb mit dem PC. Für den eigenen Server zuerst [die Verbindung einrichten](Betrieb.md#w995-mit-dem-server-verbinden), danach gelten die Schritte 4 bis 8 im HTTPS-Dashboard. Unterschiede beim Server: Die Kopplung gilt für die ganze Installation und lässt sich aus jedem angemeldeten Browser widerrufen. Deaktivieren oder Trennen eines Google-Dienstes entzieht dem Handy nur diesen Dienst, Wetter und Kopplung bleiben. Danach den Dienst bei Bedarf erneut freigeben.
 
 ## Bedienung im vertrauenswürdigen Heimnetz
 
 1. local_weather.py mit den privaten Adressen des PCs und des Handys starten, wie in der README beschrieben. Nur die angegebene Handy-IP darf den WLAN-Endpunkt ansprechen. Die IP ist kein Identitätsnachweis.
-2. JAR 0.13.0 über einen vertrauenswürdigen Weg als Update installieren. Einstellungen behalten. Im Hauptmenü die Auswahltaste „Optionen“ drücken. Unter „Server einstellen“ muss die PC-Adresse mit Port 18766 stehen. Prüfe bei Bedarf zuerst den anonymen Verbindungstest.
+2. JAR 0.14.0 über einen vertrauenswürdigen Weg als Update installieren. Einstellungen behalten. Im Hauptmenü die Auswahltaste „Optionen“ drücken. Unter „Server einstellen“ muss die PC-Adresse mit Port 18766 stehen. Prüfe bei Bedarf zuerst den anonymen Verbindungstest.
 3. Am PC [W995 & Konten](http://127.0.0.1:18767/integrations) öffnen. Gewünschte Google-Dienste verbinden. Mit „Kalender öffnen“ und „Listen öffnen“ den Kontozugriff prüfen. Bei der Kopplung werden die dann aktiven Dienste freigegeben. Später verbundene Dienste im selben Browser unter „W995 · Gerätefreigabe“ einzeln für das Handy freigeben. Die bestehende Kopplung bleibt erhalten.
 4. Am PC „W995 koppeln“ wählen. Am Handy „Optionen“ → „W995 koppeln“ → „QR scannen“, Kamerazugriff erlauben. Das ganze Quadrat mit weißem Rand mittig ins Bild nehmen und „Scannen“ drücken. Bei Fehlern „Ziffern eingeben“ wählen und am PC die 40 Ziffern aufklappen. Acht Blöcke mit je fünf Ziffern einschließlich führender Nullen eingeben. Fünf Minuten Zeit. QR-Code und Ziffern sind der geheime Geräteschlüssel. Keine Screenshots speichern oder teilen.
 5. Die sechsstellige Prüfzahl am PC eingeben. Für automatische Verbindung „Dauerhaft verbinden“ markieren und „Freigeben“ drücken. Am Handy unbedingt „Prüfen“ drücken und die Speicherbestätigung abwarten. Ohne Haken bleibt die Sitzung auf 30 Minuten begrenzt.

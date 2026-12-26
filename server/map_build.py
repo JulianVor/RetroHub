@@ -16,10 +16,10 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import map_draw as draw
+from . import map_draw as draw, map_places
 
 SOURCE = "https://tiles.openfreemap.org/planet"
-AGENT = "RetroHub/0.13 (self-hosted offline maps)"
+AGENT = "RetroHub/0.14 (self-hosted offline maps)"
 # Terms of OpenFreeMap for offline areas: at most 3000 tiles, 50 MB and 4 parallel requests per download.
 MAX_TILES, MAX_BYTES, PARALLEL = 3000, 50_000_000, 3
 LOW, BLOCK = 10, 4
@@ -153,6 +153,28 @@ def searchable(layers, ox, oy):
                 yield text, int((ox+x)*f), int((oy+y)*f)
 
 
+def places(place, old, progress):
+    """Shops as (data, count, note). Without an answer the former ones stay."""
+    try:
+        data, count = map_places.fetch(place["lat"], place["lon"], place["radius"], build_opener(NoRedirect), AGENT, progress)
+        return data, count, ""
+    except (OSError, ValueError) as error:
+        print("Läden:", type(error).__name__, getattr(error, "code", ""), flush=True)
+        kept = old.get((0, 1, 0), b"")
+        return kept, place["shops"] if kept else None, ("Läden sind vom letzten Stand" if kept else "Noch ohne Läden")+", der Dienst war überlastet. Bitte später noch einmal „Kartendaten erneuern“."
+
+
+def former(place):
+    """Blocks of the present pack by zoom, column and row."""
+    from . import maps
+    out, file = {}, maps.path(place["id"], place["version"])
+    if place["version"] and file.exists():
+        with open(file, "rb") as pack:
+            for zoom, x, y, _, size in ENTRY.iter_unpack(place["listing"]):
+                out[zoom, x, y] = pack.read(size)
+    return out
+
+
 def around(read, zoom, left, top, side):
     """Source tiles that touch a square."""
     source = min(zoom, draw.SOURCE_ZOOM)
@@ -167,7 +189,11 @@ def around(read, zoom, left, top, side):
     return out
 
 
-def build(place, pack, progress, read, keys):
+def entry(zoom, x, y, data):
+    return ENTRY.pack(zoom, x, y, hashlib.sha256(data).digest()[:4], len(data))
+
+
+def build(place, pack, progress, read, keys, shops):
     """Writes the pack and returns index, preview picture."""
     lat, lon, radius, high = place["lat"], place["lon"], place["radius"], 16 if place["fine"] else 15
     zooms = range(LOW, high+1)
@@ -185,8 +211,10 @@ def build(place, pack, progress, read, keys):
 
     def add(zoom, x, y, data):
         pack.write(data)
-        index.append(ENTRY.pack(zoom, x, y, hashlib.sha256(data).digest()[:4], len(data)))
+        index.append(entry(zoom, x, y, data))
     add(0, 0, 0, names(found) or b"\n")
+    if shops:
+        add(0, 1, 0, shops)
     ranges = {z: area(lat, lon, radius, z) for z in zooms}
     whole = sum((r[2]-r[0]+1)*(r[3]-r[1]+1) for r in ranges.values())
     done = 0
@@ -231,24 +259,38 @@ def run(key):
             if not maps.change(key, percent=last[0]):
                 raise SystemExit  # Removed in the dashboard.
     path = folder/f"{key}.new"
+
+    def finish(index, size, **more):
+        version = hashlib.sha256(index).hexdigest()[:8]
+        os.replace(path, maps.path(key, version))
+        if maps.change(key, state="ready", version=version, bytes=size, listing=index, built=time.strftime("%d.%m.%Y"), percent=100, **more):
+            maps.tidy()
     try:
         pattern = release()
         source = f"{draw.STYLE_VERSION} {pattern}"
-        if source == place["source"] and place["version"] and maps.path(key, place["version"]).exists():
-            maps.change(key, state="ready", note="Neuere Kartendaten gibt es noch nicht.")
+        old = former(place)
+        if source == place["source"] and old:
+            # Same map data. Only the shops are new.
+            shops, count, note = places(place, old, lambda part: report(part*95))
+            old = {k: v for k, v in old.items() if k != (0, 1, 0)}
+            order = [(0, 0, 0), *([(0, 1, 0)] if shops else []), *(k for k in old if k[0])]
+            old[0, 1, 0] = shops
+            with open(path, "wb") as pack:
+                for k in order:
+                    pack.write(old[k])
+            index = b"".join(entry(*k, old[k]) for k in order)
+            finish(index, path.stat().st_size, note=note, shops=count)
             return
+        shops, count, note = places(place, old, lambda part: report(part*10))
+        old = None
         keys = needed(place["lat"], place["lon"], place["radius"])
         if len(keys) > MAX_TILES:
             raise Trouble("Das Gebiet ist zu groß. Bitte einen kleineren Umkreis wählen.")
-        read, store = fetch_all(pattern, keys, folder, lambda part: report(part*30))
+        read, store = fetch_all(pattern, keys, folder, lambda part: report(10+part*25))
         with store, open(path, "wb") as pack:
-            index, preview = build(place, pack, lambda part: report(30+part*69), read, keys)
+            index, preview = build(place, pack, lambda part: report(35+part*64), read, keys, shops)
             size = pack.tell()
-        version = hashlib.sha256(index).hexdigest()[:8]
-        os.replace(path, maps.path(key, version))
-        if maps.change(key, state="ready", note="", source=source, version=version, bytes=size, listing=index, preview=preview,
-                       built=time.strftime("%d.%m.%Y"), percent=100):
-            maps.tidy()
+        finish(index, size, note=note, shops=count, source=source, preview=preview)
     except Trouble as error:
         maps.change(key, state="error", note=str(error))
     except Exception as error:

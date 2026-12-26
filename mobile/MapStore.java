@@ -20,7 +20,8 @@ final class MapStore {
         String serverState,serverVersion="";
         int serverBytes;
 
-        boolean usable() { return have.size()>1; }
+        boolean usable() { return max>0; }
+        boolean shops() { return have.containsKey(key(0,1,0)); }
         boolean fresh() { return "ready".equals(serverState) && !serverVersion.equals(version); }
         /** Pixels at zoom 16 from the centre to the edge. */
         int reach() { return (int)(radius*1000000000L/Math.max(1,micro)); }
@@ -43,7 +44,7 @@ final class MapStore {
     }
 
     static Integer key(int zoom,int x,int y) {
-        return new Integer(zoom==0?NAMES:zoom-10<<28|x<<14|y);
+        return new Integer(zoom==0?NAMES|x:zoom-10<<28|x<<14|y);
     }
 
     private static Integer key(byte[] e) {
@@ -311,6 +312,100 @@ final class MapStore {
             else if(c!='.') out.append(c);
         }
         return out.toString();
+    }
+
+    /** Lower case and without marks, so that most lines can be refused without making a String. */
+    private static boolean contains(byte[] line,int length,byte[] wish) {
+        for(int i=0;i<length;i++) {
+            int n=0;
+            for(int k=i;k<length && n<wish.length;k++) {
+                int c=line[k];
+                if(c=='.') continue;
+                if(c>='A' && c<='Z') c+=32;
+                if(c!=wish[n]) break;
+                n++;
+            }
+            if(n==wish.length) return true;
+        }
+        return false;
+    }
+
+    /** The longest run of plain letters. Runs end at s, because ss may stand for one sharp s. */
+    static byte[] plain(String wish) {
+        int from=0,best=0,length=0;
+        for(int i=0;i<=wish.length();i++) {
+            char c=i<wish.length()?wish.charAt(i):' ';
+            if((c>='a' && c<='z' && c!='s') || c>='0' && c<='9') continue;
+            if(i-from>length) { best=from; length=i-from; }
+            from=i+1;
+        }
+        byte[] out=new byte[length];
+        for(int i=0;i<length;i++) out[i]=(byte)wish.charAt(best+i);
+        return out;
+    }
+
+    /** Nearest places of one category, or with a text in name or kind when the category is 0. */
+    static Vector places(Area a,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Maps ui) throws Exception {
+        Vector out=new Vector();
+        Date now=new Date();
+        String wish=fold(text.trim());
+        byte[] quick=plain(wish);
+        FileConnection f=(FileConnection)Connector.open(a.url+file(0,1,0),Connector.READ);
+        try {
+            InputStream in=f.openInputStream();
+            try {
+                byte[] block=new byte[8192],line=new byte[1200];
+                int length=0,n,left=Integer.MAX_VALUE;
+                boolean head=true;
+                while(left>0 && !ui.cancelled && (n=in.read(block))>0) {
+                    long jump=0;
+                    for(int i=0;i<n && left>0;i++) {
+                        if(jump>0) { int now2=(int)Math.min(jump,n-i); jump-=now2; i+=now2-1; continue; }
+                        left--;
+                        if(block[i]!='\n') { if(length<line.length) line[length++]=block[i]; continue; }
+                        int size=length;
+                        length=0;
+                        if(head) {
+                            head=false;
+                            String[] h=PhonePlanner.split(new String(line,0,size,"UTF-8"),'\t');
+                            holidays[0]=h[1];
+                            left=Integer.MAX_VALUE;
+                            if(group==0) continue;
+                            left=0;
+                            String[] parts=PhonePlanner.split(h[2],' ');
+                            for(int k=0;k<parts.length;k++) if(parts[k].length()>0 && parts[k].charAt(0)==group) {
+                                int colon=parts[k].indexOf(':');
+                                jump=Integer.parseInt(parts[k].substring(1,colon));
+                                left=Integer.parseInt(parts[k].substring(colon+1));
+                            }
+                            continue;
+                        }
+                        if(quick.length>0 && !contains(line,size,quick)) continue;
+                        // Coordinates first: far places are left out early.
+                        int at=2,px=0,py=0;
+                        while(at<size && line[at]!='\t') px=px*10+line[at++]-'0';
+                        at++;
+                        while(at<size && line[at]!='\t') py=py*10+line[at++]-'0';
+                        double dx=px-x,dy=py-y,far=dx*dx+dy*dy;
+                        if(out.size()>=limit && ((PlaceList.Place)out.lastElement()).distance<=far) continue;
+                        String[] s=PhonePlanner.split(new String(line,0,size,"UTF-8"),'\t');
+                        if(s.length<8) continue;
+                        if(wish.length()>0 && fold(s[3]).indexOf(wish)<0 && fold(s[7]).indexOf(wish)<0) continue;
+                        Hours hours=new Hours(s[4],now,holidays[0]);
+                        if(open && hours.state<=0) continue;
+                        PlaceList.Place p=new PlaceList.Place();
+                        p.group=s[0].charAt(0); p.x=px; p.y=py; p.name=s[3]; p.hours=s[4]; p.address=s[5]; p.phone=s[6]; p.kind=s[7];
+                        p.now=hours; p.distance=far;
+                        int slot=out.size();
+                        while(slot>0 && ((PlaceList.Place)out.elementAt(slot-1)).distance>far) slot--;
+                        out.insertElementAt(p,slot);
+                        if(out.size()>limit) out.removeElementAt(limit);
+                    }
+                    if(jump>0) skip(in,jump);
+                }
+            } finally { in.close(); }
+        } finally { f.close(); }
+        return out;
     }
 
     /** Lines "name, x, y" that contain the text. Names that begin with it come first. */

@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from server import app as main, map_build as build, map_draw as draw, maps
+from server import app as main, map_build as build, map_draw as draw, map_places, maps
 from tests.map_tiles import tile
 
 PATTERN = "https://tiles.openfreemap.org/planet/%s_pt/{z}/{x}/{y}.pbf"
@@ -25,6 +25,13 @@ def area(tmp_path, monkeypatch):
         return tile(z, x, y, source["wood"] if (z, x, y) == source.get("changed") else "wood")
     monkeypatch.setattr(build, "http", http)
     monkeypatch.setattr(maps, "start", lambda: None)
+    source["shops"] = b"H\t\tS0:1\nx"
+
+    def fetch(lat, lon, radius, opener, agent, progress):
+        if not source["shops"]:
+            raise OSError()
+        return source["shops"], 1234, ""
+    monkeypatch.setattr(map_places, "fetch", lambda *a: fetch(*a)[:2])
     assert maps.add(dict(place="50.94,6.96,Köln", name="", radius="3", fine="0")) == ""
     source["id"] = maps.rows()[0]["id"]
     build.run(source["id"])
@@ -68,6 +75,9 @@ def test_build_and_fetch(area):
     # Every tile inside the area is a picture.
     count = 0
     for (zoom, bx, by, _, _), data in zip(entries(key), blocks):
+        if zoom == 0 and bx:
+            assert data == area["shops"]
+            continue
         if zoom == 0:
             lines = data.decode().splitlines()
             assert any(line.startswith("Große Straße 1\t") for line in lines) and all(line.count("\t") == 2 for line in lines)
@@ -91,8 +101,19 @@ def test_only_changed_blocks(area):
     key, first = area["id"], entries(area["id"])
     old = maps.get(key)["version"]
     calls = len(area["calls"])
+    # Same map data: only the shops change.
     build.run(key)
-    assert len(area["calls"]) == calls+1 and "Neuere" in maps.get(key)["note"]
+    assert len(area["calls"]) == calls+1 and maps.get(key)["version"] == old
+    area["shops"] = b"H\t\tS0:2\nxy"
+    build.run(key)
+    row = maps.get(key)
+    assert row["version"] != old and [a[:3] for a, b in zip(first, entries(key)) if a != b] == [(0, 1, 0)] and row["state"] == "ready"
+    assert fetch(key)[0][1] == area["shops"]
+    # The service is overloaded: the former shops stay.
+    area["shops"] = None
+    build.run(key)
+    assert maps.get(key)["version"] == row["version"] and "überlastet" in maps.get(key)["note"] and maps.get(key)["shops"] == 1234
+    first, old = entries(key), row["version"]
     x, y = (int(v//256) for v in draw.position(50.94, 6.96, 14))
     area.update(release="20261227_1", wood="ice", changed=(14, x, y))
     build.run(key)
@@ -190,3 +211,21 @@ def test_worker(tmp_path, monkeypatch):
     maps.draw_all()
     assert seen == [r["id"] for r in maps.rows()] and maps.worker is None
     assert [r["state"] for r in maps.rows()] == ["ready", "error"]
+
+
+def test_map_without_shops(area, monkeypatch):
+    """A map from 0.13.0 or one whose first request failed gets its shops later, without drawing again."""
+    key = area["id"]
+    area.update(shops=None, release="20261227_1")
+    monkeypatch.setattr(build, "former", lambda place: {})
+    build.run(key)
+    assert maps.get(key)["shops"] is None and (0, 1, 0) not in [e[:3] for e in entries(key)] and "Noch ohne Läden" in maps.render().body.decode()
+
+
+def test_old_table(tmp_path, monkeypatch):
+    monkeypatch.setenv("RH_DB", str(tmp_path/"m.sqlite"))
+    with maps.closing(maps.sqlite3.connect(tmp_path/"m.sqlite")) as db, db:
+        db.execute("CREATE TABLE maps(id TEXT PRIMARY KEY, name TEXT, lat REAL, lon REAL, radius INTEGER, fine INTEGER, state TEXT, note TEXT, "
+                   "percent INTEGER, source TEXT, version TEXT, bytes INTEGER, built TEXT, listing BLOB, preview BLOB)")
+        db.execute("INSERT INTO maps(id, name) VALUES('a', 'b')")
+    assert maps.rows()[0]["shops"] is None and maps.change("a", shops=3) and maps.rows()[0]["shops"] == 3

@@ -1,6 +1,6 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.13.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.14.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
@@ -17,6 +17,21 @@ Ein abgebrochener Download geht beim nächsten Laden dort weiter, wo er aufgehö
 - **Mitteltaste** oder **5**: GPS einschalten und dem eigenen Standort folgen. Wer die Karte verschiebt, schaut frei, ein weiterer Druck springt zurück. Der erste Empfang kann unter freiem Himmel einige Minuten dauern. GPS geht beim Verlassen der Karte aus.
 - **Optionen → Straße oder Ort suchen** findet Straßen, Orte, Bahnhöfe und wichtige Ziele der Karte ohne Netz. Die Zahl dahinter ist die Luftlinie ab Standort oder Kartenmitte. Hausnummern sind nicht enthalten.
 - Die zuletzt gezeigte Stelle bleibt je Karte gespeichert.
+
+## Läden und Öffnungszeiten
+
+Karten aus 0.13.0 enthalten noch keine Läden. Im Dashboard einmal **Kartendaten erneuern**, danach am Handy **Aktualisieren** und **Diese laden**.
+
+1. In der Karte **Optionen → Läden in der Nähe** und eine Gruppe wählen, oder **Nach Name suchen** für Namen und Küchen wie Edeka oder Pizza.
+2. Die Liste zeigt die 50 nächsten Treffer ab dem GPS-Standort, ohne GPS ab der Kartenmitte. Grün ist geöffnet, gelb schließt in höchstens 30 Minuten, rot ist geschlossen, grau ist ungewiss.
+3. Linke Taste: **Nur offene**. Ungewisse Läden fehlen dann. Mitteltaste: Details mit Adresse, allen Zeiten, **Auf der Karte** und **Anrufen**, falls eine Nummer eingetragen ist.
+4. **Optionen → Letzte Treffer** führt von der Karte zurück zur Liste.
+
+- Die Angaben pflegen Freiwillige bei OpenStreetMap. Sie können fehlen oder veraltet sein. Bewertungen, Fotos und Auslastung gibt es nicht.
+- Gesetzliche Feiertage des Bundeslands sind für das laufende und die zwei folgenden Jahre enthalten. Steht beim Laden keine Feiertagsregel, zeigt die App „Zeiten unsicher“. Heiligabend und Silvester erscheinen mit einem Hinweis, dass vieles früher schließt.
+- Saisonale oder frei formulierte Zeiten stehen als Text in den Details.
+- Es zählen Uhrzeit und Datum des Handys.
+- **Kartendaten erneuern** holt die Läden immer neu, auch wenn sich die Karte nicht geändert hat. Das dauert meist unter einer Minute, bei großen Gebieten länger. Ist der Dienst überlastet, bleiben die bisherigen Läden erhalten.
 
 ## Größe
 
@@ -39,5 +54,7 @@ Auf dem Land sind Karten deutlich kleiner. Höchstens acht Karten, bis 15 km Umk
 Kartendaten: [OpenFreeMap](https://openfreemap.org/) [© OpenMapTiles](https://www.openmaptiles.org/) Data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Schrift: DejaVu, Lizenz in server/fonts.
 
 ## Technik
+
+server/map_places.py fragt Läden bei der Overpass-Instanz von private.coffee ab, die laut OpenStreetMap-Wiki für beliebige Projekte offen ist. Dieser Anbieter sieht die Server-IP und das Gebiet. Die Läden bilden einen eigenen Block der Karte, die Öffnungszeiten sind für das Handy in Minuten je Wochentag umgerechnet.
 
 server/map_build.py läuft je Karte als eigener Prozess, liest Vektorkacheln der Stufen 10 bis 14 und zeichnet daraus mit Pillow PNG-Kacheln bis Stufe 15 oder 16. Je 4 × 4 Kacheln bilden einen Block mit Prüfsumme. Das Handy holt mit `map list` die Blockliste und mit `map next` die fehlenden Blöcke in verschlüsselten Teilen von höchstens 32 KB über /v1/sync.

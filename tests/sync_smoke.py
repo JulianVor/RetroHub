@@ -102,6 +102,11 @@ kart=d.maps
 kart.start=lambda:None
 map_build.http=lambda url,limit: (b'{"tiles":["https://tiles.openfreemap.org/planet/20261220_1_pt/{z}/{x}/{y}.pbf"]}' if url==map_build.SOURCE
     else tile(*map(int,url[:-4].split("/")[-3:])))
+from server import map_places
+shop_row=lambda lat,shop,name,hours="",phone="",amenity="",cuisine="":["node",str(lat),"-9.9566",amenity,shop,name,"","",hours,phone,"","Weg","1","Ort",cuisine]
+map_places.fetch=lambda *_:map_places.block([shop_row(53.4600,"supermarket","Großmarkt Süd","24/7","040 1234"),shop_row(53.4592,"supermarket","Immer Zu","off"),
+    shop_row(53.4630,"supermarket","Ohne Zeit"),shop_row(53.4610,"","Trattoria","Mo-Su,PH 00:00-24:00",amenity="restaurant",cuisine="pizza"),
+    shop_row(53.4590,"bakery","Bäcker Größe","Mo-Fr 06:00-18:00")],"HH")
 kart.add(dict(place="53.4588,-9.9566,Testgebiet",radius="3",fine="1"))
 kart.add(dict(place="50,8,Wartet",radius="3"))
 map_build.run(kart.rows()[0]["id"])
