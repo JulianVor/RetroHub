@@ -48,6 +48,32 @@ def test_subscribe_and_resume(ui,monkeypatch):
     assert pod.command(dev,"pod refresh "+key).startswith("C\n")
 
 
+def test_quick_status(ui):
+    import base64
+    import hashlib
+    pod.refresh("https://example.org/rss",True)
+    key=pod.shows()[0][0]
+    uid=pod.listing(key)[0][0]
+    for path in ("/podcasts",f"/podcasts/show/{key}/0"):
+        page=ui.get(path)
+        script=re.search(r"<script>(.*?)</script>",page.text,re.S)[1]
+        digest=base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        assert f"script-src 'sha256-{digest}'; connect-src 'self'" in page.headers["content-security-policy"]
+        assert 'data-heard="0" data-total="1"' in page.text
+    assert "script-src" not in ui.get("/").headers["content-security-policy"]
+    headers={"Accept":"application/json"}
+    def send(action,token=pod.csrf,target=uid):
+        return ui.post("/podcasts",headers=headers,data=dict(action=action,id=target,csrf=token))
+    assert send("heard","bad").status_code==403
+    assert send("remove",target=key).status_code==400
+    assert send("heard",target="missing").status_code==404
+    assert send("heard").status_code==204
+    assert pod.listing(key)[0][-1]==-1
+    assert send("reset").status_code==204
+    assert pod.listing(key)[0][-1]==0
+    assert ui.post(path,data=dict(action="heard",id=uid,csrf=pod.csrf),follow_redirects=False).status_code==303
+
+
 def test_archive_and_art(ui,monkeypatch):
     from io import BytesIO
     from PIL import Image

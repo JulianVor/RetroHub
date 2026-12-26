@@ -1,4 +1,4 @@
-"""One frame for all dashboard pages. No scripts, no outside files."""
+"""One frame for all dashboard pages. All assets are local."""
 from pathlib import Path
 
 from fastapi.responses import HTMLResponse

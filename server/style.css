@@ -50,7 +50,9 @@ form+form,.days+.more{margin-top:14px}.row form{margin:0}
 .episode{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--edge)}
 .episode img{border-radius:9px;background:var(--tint)}.episode small{margin-top:4px}
 .episode strong{color:var(--link)}.episode.done strong{color:var(--good)}.episode.done b{color:var(--soft)}.episode.resume strong{color:var(--warn)}
-.episode button{min-height:36px;font-size:13px;padding:7px 10px}.archive{margin:12px 0 20px}
+.episode [role=status]:not(:empty){display:block;color:var(--bad);font-size:13px}
+.episode button:disabled{opacity:.55;cursor:progress}
+.episode button{min-width:100px;min-height:36px;font-size:13px;padding:7px 10px}.archive{margin:12px 0 20px}
 .podnav{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0}
 .grid .episode{grid-template-columns:44px 1fr}.grid .episode form{grid-column:2}
 @media(max-width:540px){.episode{grid-template-columns:44px 1fr}.episode form{grid-column:2}}

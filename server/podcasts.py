@@ -1,5 +1,7 @@
 """Private subscriptions. Neither the browser nor the phone supplies a URL."""
+import base64
 import hashlib
+from pathlib import Path
 import os
 import re
 import secrets
@@ -19,6 +21,20 @@ from .layout import page, pill, confirm
 from .podcast_art import cover
 
 PHONE_PAGE=10
+SCRIPT=Path(__file__).with_name("podcast-status.js").read_text(encoding="utf8")
+SCRIPT_HASH=base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode("ascii")
+
+
+def status_script():
+    return "<script>"+SCRIPT+"</script>"
+
+
+def counter(heard,total,compact=False):
+    style=' class="pill good"' if compact else ""
+    text=f"{heard} von {total} gehört" if compact else f"{heard} gehört · {total-heard} offen"
+    return f'<span{style} data-heard="{heard}" data-total="{total}">{text}</span>'
+
+
 
 csrf=secrets.token_hex(24)
 choices={}
@@ -145,7 +161,7 @@ def episode_row(entry):
     status="done" if seconds<0 else "resume" if seconds else "new"
     label="✓ Gehört" if seconds<0 else f"▶ Weiter bei {seconds//60}:{seconds%60:02}" if seconds else "● Offen"
     return (f'<div class="episode {status}"><img width="44" height="44" loading="lazy" alt="" src="/podcasts/art/{uid}">'
-            f'<div><b>{escape(name)}</b><small><strong>{label}</strong> · {day}</small></div>'+
+            f'<div><b>{escape(name)}</b><small><strong>{label}</strong> · {day}</small><span role="status"></span></div>'+
             form("reset" if seconds<0 else "heard",uid,"Als offen" if seconds<0 else "Als gehört")+'</div>')
 
 
@@ -167,7 +183,7 @@ def archive(key,offset):
     pager+='</div>'
     body='<a href="/podcasts">← Meine Podcasts</a><article>'+pager
     body+="".join(episode_row(e) for e in listing(key,offset,size))
-    return page("/podcasts",escape(title),f"{heard} gehört · {total-heard} offen",body+pager+"</article>")
+    return page("/podcasts",escape(title),counter(heard,total),body+pager+"</article>"+status_script())
 
 
 def render(message="",results=()):
@@ -182,14 +198,14 @@ def render(message="",results=()):
             pill("Abonniert","good") if ident(url) in ids else form("add",key,"Abonnieren",""))+'</div>'
     body+='</article><h2>Meine Podcasts</h2><div class="grid">'
     for key,title,n,heard in current:
-        body+='<article><h2>'+escape(title)+'</h2><div class="row">'+pill(f"{heard} von {n} gehört","good")+form("refresh",key,"Aktualisieren")+'</div>'
+        body+='<article><h2>'+escape(title)+'</h2><div class="row">'+counter(heard,n,True)+form("refresh",key,"Aktualisieren")+'</div>'
         for entry in listing(key,0,3):
             body+=episode_row(entry)
         body+=f'<a class="archive" href="/podcasts/show/{key}/0">Alle {n} Folgen ansehen →</a>'
         body+=confirm("Abo beenden","Downloads auf dem Handy und Hörstand bleiben erhalten.",form("remove",key,"Entfernen","danger"))+"</article>"
     if not current:
         body+="<p>Abonniere einen Podcast, um die Folgen auf dem W995 zu sehen.</p>"
-    return page("/podcasts","Podcasts","Am W995 unter Podcasts → Abos eine Folge fürs Offline-Hören laden.",body+"</div>",
+    return page("/podcasts","Podcasts","Am W995 unter Podcasts → Abos eine Folge fürs Offline-Hören laden.",body+"</div>"+(status_script() if current else ""),
                 "Bis zu 12 Abos mit allen verfügbaren MP3-Folgen. Der Hörstand wird beim nächsten Abgleich vom W995 übernommen.")
 
 
@@ -268,5 +284,11 @@ def routes(authorized):
         fields={k:v[0] for k,v in parse_qs((await request.body()).decode("ascii","replace")).items()}
         if fields.get("csrf")!=csrf:
             return Response(status_code=403)
+        if request.headers.get("accept")=="application/json":
+            action=fields.get("action")
+            if action not in ("heard","reset"):
+                return Response(status_code=400)
+            result=await run_in_threadpool(progress,fields.get("id",""),-1 if action=="heard" else 0)
+            return Response(status_code=204 if result=="OK" else 404)
         return await run_in_threadpool(handle,fields)
     return router

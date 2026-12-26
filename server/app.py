@@ -63,10 +63,13 @@ async def guard(request: Request, call_next):
     response.headers["Cache-Control"] = "no-store"
     if public:
         return response
+    policy = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+    if request.url.path == "/podcasts" or request.url.path.startswith("/podcasts/show/"):
+        policy += f"; script-src 'sha256-{podcasts.SCRIPT_HASH}'; connect-src 'self'"
     response.headers.update({
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        "Content-Security-Policy": policy,
     })
     return response
 
