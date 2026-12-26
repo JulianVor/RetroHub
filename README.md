@@ -1,4 +1,14 @@
-# RetroHub 0.11.0
+# RetroHub 0.12.0
+
+## Hauptmenü auf dem W995
+
+Unter **Optionen → Hauptmenü** stehen Icon-Raster, Dashboard, Kacheln, Walkman-Karussell und klassische Liste zur Wahl. Beim ersten Start ist das Raster aktiv. Die Ansicht bleibt beim Neustart erhalten. Mit dem Steuerkreuz auswählen und mit der Mitte öffnen. Die neuen Ansichten unterstützen die Direktwahl über **1** Wetter, **2** Kalender, **3** Aufgaben, **4** Abfahrten, **5** Kontakte, **6** ChatGPT, **7** Fotos und **8** Podcasts.
+
+**Optionen → Menüvorschau** steuert die persönlichen Hinweise. Standardmäßig sind Termintitel direkt auf dem Hauptbildschirm sichtbar. „Ohne Termintitel“ zeigt die Anzahl der heutigen Termine. „Aus“ lässt Wetter und App-Beschriftungen stehen. Ein Wechsel der Vorschau löscht die bisherigen Hinweise. Die neue Auswahl greift beim nächsten Start oder Aufruf eines Dienstes.
+
+Bei dauerhafter Kopplung und aktivem Startabruf werden für die Vorschau Kalender, Aufgaben und gespeicherte Abfahrten nacheinander verschlüsselt abgerufen. Das kann zusätzliche Daten und Zeit kosten. Öffnest du frühzeitig einen Dienst, haben deine Eingaben Vorrang vor den noch ausstehenden Abrufen. Das Menü zeigt Momentaufnahmen. Die Monatsübersicht liefert höchstens zwei Termintitel pro Tag. Ohne gewählte Aufgabenliste erscheint die Zahl der Listen. Die Abfahrtsvorschau überspringt Ausfälle. Der Fotostatus erscheint erst nach der manuellen Prüfung. Für Podcasts nutzt die App lokal gespeicherte Hörpositionen.
+
+Die Version 0.12.0 benötigt nur ein JAR-Update auf dem W995. Server und Weboberfläche bleiben unverändert.
 
 ## Podcasts
 

@@ -1,3 +1,10 @@
+# 0.12.0 · Hauptmenü auf dem W995
+
+- Vier neue Ansichten und die klassische Liste unter Optionen → Hauptmenü. Die Auswahl wird lokal gespeichert.
+- Persönliche Vorschau mit optionalen Termintiteln, Aufgaben, Abfahrten und Podcastposition. Die Vorschau lässt sich unter Optionen → Menüvorschau abschalten.
+- Die Zifferntasten 1 bis 8 öffnen Apps direkt. Die bisherige Optionstaste bleibt erhalten.
+- Nur die JAR als Update installieren und vorhandene Daten behalten.
+
 # 0.11.3 · Zehn-Sekunden-Sprünge im Podcast-Player
 
 - Links springt zehn Sekunden zurück, rechts zehn Sekunden vor. Auch in der Pause wird die neue Position direkt gespeichert.

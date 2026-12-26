@@ -224,7 +224,12 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     public void commandAction(Command c,Displayable d) {
         if(c==cancel) { cancelled=true; working.note="Abbruch …"; working.repaint(); return; }
         if(c==back) {
-            if(d==root) { shutdown(); display.setCurrent(home); }
+            if(d==root) {
+                shutdown();
+                if(home instanceof HomeScreen && ((HomeScreen)home).preview!=0)
+                    ((HomeScreen)home).podcast(files.recent());
+                display.setCurrent(home);
+            }
             else if(d==shows) { wanted=new PodcastFiles.Track[0]; menu(); }
             else if(d==episodes) { wanted=new PodcastFiles.Track[0]; if(section==FEED) { show(shows); shows.loadShows(); } else menu(); }
             else if(d==detail) leaveCard();
@@ -384,6 +389,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         final Player p=player;
         p.addPlayerListener(this);
         p.start();
+        files.markRecent(track);
         controls(true);
         show(playing);
         new Thread(new Runnable() {

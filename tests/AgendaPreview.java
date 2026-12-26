@@ -95,9 +95,26 @@ public class AgendaPreview extends RetroHub {
                 panel.draw(canvas.getGraphics(),240,226);
                 save(canvas,"pod"+i);
             }
+            homePreview(canvas);
             System.out.println("AGENDA_OK");
         } catch(Throwable ex) { ex.printStackTrace(); }
         notifyDestroyed();
+    }
+
+    private void homePreview(Image canvas) throws Exception {
+        java.lang.reflect.Field field=RetroHub.class.getDeclaredField("menu");
+        field.setAccessible(true);
+        HomeScreen screen=new HomeScreen(this,(javax.microedition.lcdui.List)field.get(this));
+        screen.weather("Hamburg\n24.12.2026 12:15\n10 °C · Regen\n");
+        screen.update(1,"17:30 Abendessen","17:30");
+        screen.update(2,"4 offen · Einkauf","4 offen");
+        screen.summary("B\t14:28\nH\tHeimfeld\tok\nS3\t14:31\t3\tP\tStade");
+        screen.update(7,"Brainpain · 13:33","13:33");
+        for(int i=0;i<4;i++) {
+            screen.select(i,1);
+            screen.draw(canvas.getGraphics(),240,226);
+            save(canvas,"home"+i);
+        }
     }
 
     private void render(String service,String mode,String title,String[][] rows) throws Exception {

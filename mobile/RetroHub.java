@@ -5,8 +5,12 @@ import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
 public class RetroHub extends MIDlet implements CommandListener, Runnable {
-    private List menu, options;
-    private List parent;
+    static final String VERSION="0.12.0";
+    private List menu,options,layouts,previews;
+    private volatile boolean previewAllowed;
+    private Displayable parent;
+    private HomeScreen home;
+    private final Command openApp=new Command("Öffnen",Command.OK,1);
     private TextBox edit;
     private Command back = new Command("Zurück", Command.BACK, 1);
     private Command save = new Command("Speichern", Command.OK, 1);
@@ -26,7 +30,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     protected void startApp() {
         if (menu != null) return;
         try { storage(false); } catch (Exception ignored) {}
-        menu = new List("RetroHub  /  0.11.3", List.IMPLICIT);
+        menu = new List("RetroHub  /  "+VERSION, List.IMPLICIT);
         menu.append("Wetter", sky("Heiter"));
         menu.append("Kalender", product("calendar"));
         menu.append("Aufgaben", product("tasks"));
@@ -36,7 +40,20 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         menu.append("Fotos", product("photos"));
         menu.append("Podcasts", Podcasts.icon());
         menu.addCommand(openOptions);
-        parent=menu;
+        home=new HomeScreen(this,menu);
+        home.weather(cache(null));
+        home.addCommand(openOptions);
+        home.addCommand(openApp);
+        home.addCommand(exit);
+        home.setCommandListener(this);
+        layouts=new List("Hauptmenü",List.IMPLICIT);
+        for(int i=0;i<HomeScreen.STYLES.length;i++) layouts.append(HomeScreen.STYLES[i],null);
+        layouts.addCommand(back);
+        layouts.setCommandListener(this);
+        previews=new List("Menüvorschau",List.IMPLICIT);
+        for(int i=0;i<HomeScreen.PREVIEWS.length;i++) previews.append(HomeScreen.PREVIEWS[i],null);
+        previews.addCommand(back);
+        previews.setCommandListener(this);
         options=new List("Optionen",List.IMPLICIT);
         options.append("W995 koppeln", icon(0x533489));
         options.append("Verbindung testen", icon(0x02876f));
@@ -45,11 +62,15 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         options.append("Statistik", icon(0x883baa));
         try { preference(false); } catch(Exception ignored) {}
         options.append(startLabel(),icon(0x146c83));
+        options.append("Hauptmenü",icon(0x6145ba));
+        options.append("Menüvorschau",icon(0x326280));
+        parent=launcher();
         options.addCommand(back);
         options.setCommandListener(this);
         menu.addCommand(exit);
         menu.setCommandListener(this);
-        show(menu);
+        show(parent);
+        loadPodcast(base);
         if(autoStart && !base.equals("https://retrohub.example.org")) {
             planner=new PhonePlanner(Display.getDisplay(this));
             final DeviceLink saved=planner.startup(base);
@@ -65,14 +86,59 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         RecordStore db=RecordStore.openRecordStore("rh-start",true);
         try {
             if(write) {
-                byte[] b={(byte)(autoStart?1:0)};
-                if(db.getNumRecords()==0) db.addRecord(b,0,1);
-                else db.setRecord(1,b,0,1);
-            } else if(db.getNumRecords()>0) autoStart=db.getRecord(1)[0]!=0;
+                byte[] b={(byte)(autoStart?1:0),(byte)home.style,(byte)home.preview};
+                if(db.getNumRecords()==0) db.addRecord(b,0,b.length);
+                else db.setRecord(1,b,0,b.length);
+            } else if(db.getNumRecords()>0) {
+                byte[] b=db.getRecord(1);
+                autoStart=b[0]!=0;
+                if(b.length>1 && b[1]>=0 && b[1]<HomeScreen.STYLES.length) home.select(b[1],0);
+                if(b.length>2 && b[2]>=0 && b[2]<HomeScreen.PREVIEWS.length) home.preview=b[2];
+            }
         } finally { db.closeRecordStore(); }
     }
 
+    private void loadPodcast(final String host) {
+        if(home.preview==0) return;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    PodcastFiles files=new PodcastFiles(host);
+                    files.load();
+                    final PodcastFiles.Track t=files.recent();
+                    if(t==null) return;
+                    byte[] data=PodcastFiles.cover(t,null);
+                    if(data!=null) t.image=Image.createImage(data,0,data.length);
+                    Display.getDisplay(RetroHub.this).callSerially(new Runnable() {
+                        public void run() {
+                            if(!stopped && base.equals(host) && home.preview!=0 && plannerUntouched) home.podcast(t);
+                        }
+                    });
+                } catch(Exception ignored) {}
+            }
+        }).start();
+    }
+
+    private boolean plannerUntouched=true;
+
+    private void loadSummaries(DeviceLink saved) {
+        String[] commands={"quick month 0","quick open tasks","bus 2"};
+        for(int i=0;i<commands.length;i++) {
+            try {
+                final String data;
+                synchronized(saved) {
+                    if(stopped || !previewAllowed) return;
+                    data=saved.send(commands[i]);
+                }
+                Display.getDisplay(RetroHub.this).callSerially(new Runnable() {
+                    public void run() { if(previewAllowed && !stopped) home.summary(data); }
+                });
+            } catch(Exception ignored) {}
+        }
+    }
+
     private void startRefresh(final DeviceLink saved,final String host) {
+        previewAllowed=home.preview!=0 && home.style!=HomeScreen.CLASSIC;
         startupWeather=true;
         new Thread(new Runnable() {
             public void run() {
@@ -83,16 +149,18 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                     byte[] data=loadWeather(host,saved);
                     value=data==null?"":checked(data);
                     size=data==null?0:data.length;
-                } catch(Exception ignored) { return; }
+                } catch(Exception ignored) { loadSummaries(saved); return; }
                 Display.getDisplay(RetroHub.this).callSerially(new Runnable() {
                     public void run() {
                         if(stopped || !startupWeather || !base.equals(host) || !autoStart) return;
                         boolean stored=cache(value)!=null;
+                        home.weather(value);
                         bytes+=size;
                         if(weatherScreen!=null && Display.getDisplay(RetroHub.this).getCurrent()==weatherScreen)
                             weatherView(value,size==0?"Ort im Dashboard wählen.":stored?"Stand":"Ungesichert");
                     }
                 });
+                loadSummaries(saved);
             }
         }).start();
     }
@@ -133,9 +201,21 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         show(f);
     }
 
+    private Displayable launcher() {
+        return home.style==HomeScreen.CLASSIC?(Displayable)menu:home;
+    }
+
+    void launch() { commandAction(openApp,home); }
+
+    void frame(final boolean lastFrame) {
+        Display.getDisplay(this).callSerially(new Runnable() {
+            public void run() { if(!stopped) home.frame(lastFrame); }
+        });
+    }
+
     public void commandAction(Command c, Displayable d) {
         if (c==exit) { destroyApp(true); notifyDestroyed(); return; }
-        if (c==back) { show(d==options ? menu : parent); return; }
+        if (c==back) { show(d==options ? launcher() : (d==layouts || d==previews) ? options : parent); return; }
         if (busy) return;
         if (c==refresh) {
             startupWeather=false;
@@ -157,14 +237,43 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                 return;
             }
             edit.setString(s);
-            try { storage(true); startupWeather=false; base=s; show(options); }
+            try { storage(true); startupWeather=false; base=s; previewAllowed=false; home.reset(); home.weather(cache(null)); show(options); }
             catch(Exception e) { info("Fehler","Speichern fehlgeschlagen"); }
             return;
         }
-        if(d==menu) {
+        if(d==previews) {
+            int old=home.preview;
+            home.preview=previews.getSelectedIndex();
+            try {
+                preference(true);
+                previewAllowed=false;
+                home.reset();
+                home.weather(cache(null));
+                show(options);
+            } catch(Exception failure) {
+                home.preview=old;
+                info("Vorschau","Speichern fehlgeschlagen.");
+            }
+            return;
+        }
+        if(d==layouts) {
+            int old=home.style,selection=old==HomeScreen.CLASSIC?menu.getSelectedIndex():home.index;
+            home.select(layouts.getSelectedIndex(),selection);
+            try {
+                preference(true);
+                menu.setSelectedIndex(selection,true);
+                parent=launcher();
+                show(parent);
+            } catch(Exception failure) {
+                home.select(old,selection);
+                info("Hauptmenü","Speichern fehlgeschlagen.");
+            }
+            return;
+        }
+        if(d==menu || d==home) {
             if(c==openOptions) { show(options); return; }
-            parent=menu;
-            int choice=menu.getSelectedIndex();
+            parent=d;
+            int choice=d==home?home.index:menu.getSelectedIndex();
             if(choice==0) weatherView(cache(null), "Gespeichert");
             else openPlanner(choice);
             return;
@@ -192,10 +301,18 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             info("Nur lokal",System.getProperty("microedition.platform")+"\n"+
                 System.getProperty("microedition.configuration")+"\n"+
                 System.getProperty("microedition.profiles")+"\n"+
-                menu.getWidth()+" × "+menu.getHeight()+" nutzbar\n"+
+                launcher().getWidth()+" × "+launcher().getHeight()+" nutzbar\n"+
                 Runtime.getRuntime().freeMemory()/1024+" KB frei im Heap");
             break;
         case 4: info("Diese Sitzung",last+"\nGültige Nutzdaten: "+bytes+" B"); break;
+        case 7:
+            previews.setSelectedIndex(home.preview,true);
+            show(previews);
+            break;
+        case 6:
+            layouts.setSelectedIndex(home.style,true);
+            show(layouts);
+            break;
         case 5:
             autoStart=!autoStart;
             try {
@@ -212,6 +329,10 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     private PhonePlanner planner;
 
     private void openPlanner(int choice) {
+        // Foreground navigation owns the server's current calendar/task view from now on.
+        previewAllowed=false;
+        plannerUntouched=false;
+        if(choice==PhonePlanner.PAIR) { home.reset(); home.weather(cache(null)); }
         if(planner==null) planner=new PhonePlanner(Display.getDisplay(this));
         planner.open(base,choice,parent);
     }
@@ -239,7 +360,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         } finally { h.close(); }
     }
 
-    private Image sky(String text) {
+    Image sky(String text) {
         Image im=Image.createImage(26,26);
         Graphics g=im.getGraphics();
         g.setColor(0x227ac6);
@@ -408,8 +529,9 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             public void run() {
                 busy=false;
                 bytes+=received;
+                home.weather(result);
                 last="Wetter: "+received+" B";
-                if(Display.getDisplay(RetroHub.this).getCurrent()!=menu) weatherView(result,state);
+                if(Display.getDisplay(RetroHub.this).getCurrent()!=launcher()) weatherView(result,state);
             }
         });
     }
@@ -429,7 +551,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                 last=message;
                 busy=false;
                 if(Display.getDisplay(RetroHub.this).getCurrent()!=options &&
-                   Display.getDisplay(RetroHub.this).getCurrent()!=menu) info("Verbindungstest",last);
+                   Display.getDisplay(RetroHub.this).getCurrent()!=launcher()) info("Verbindungstest",last);
             }
         });
     }

@@ -48,6 +48,34 @@ final class PodcastFiles {
         } finally { db.closeRecordStore(); }
     }
 
+    Track recent() {
+        Track last=null;
+        String id="";
+        try {
+            RecordStore db=RecordStore.openRecordStore("rh-recent",false);
+            try { id=new String(db.getRecord(1),"UTF-8"); }
+            finally { db.closeRecordStore(); }
+        } catch(Exception ignored) {}
+        for(int i=0;i<tracks.size();i++) {
+            Track t=(Track)tracks.elementAt(i);
+            if(t.url.length()==0 || t.seconds<=0) continue;
+            if(id.equals(t.id)) return t;
+            last=t;
+        }
+        return last;
+    }
+
+    void markRecent(Track t) {
+        try {
+            RecordStore db=RecordStore.openRecordStore("rh-recent",true);
+            try {
+                byte[] data=t.id.getBytes("UTF-8");
+                if(db.getNumRecords()==0) db.addRecord(data,0,data.length);
+                else db.setRecord(1,data,0,data.length);
+            } finally { db.closeRecordStore(); }
+        } catch(Exception ignored) {}
+    }
+
     Track find(String id) {
         for(int i=0;i<tracks.size();i++) {
             Track t=(Track)tracks.elementAt(i);

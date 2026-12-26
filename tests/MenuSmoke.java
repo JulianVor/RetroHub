@@ -23,12 +23,50 @@ public class MenuSmoke extends RetroHub implements Runnable {
             List options=(List)field(this,RetroHub.class,"options");
             Command back=(Command)field(this,RetroHub.class,"back");
             check(menu,new String[]{"Wetter","Kalender","Aufgaben","Abfahrten","Kontakte","ChatGPT","Fotos","Podcasts"});
-            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein"});
+            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein","Hauptmenü","Menüvorschau"});
             Command open=(Command)field(this,RetroHub.class,"openOptions");
             if(open.getCommandType()!=Command.SCREEN || !"Optionen".equals(open.getLabel()))
                 throw new AssertionError("options command");
-            menu.setSelectedIndex(1,true);
-            commandAction(open,menu);
+            HomeScreen screen=(HomeScreen)field(this,RetroHub.class,"home");
+            List layouts=(List)field(this,RetroHub.class,"layouts");
+            if(display.getCurrent()!=screen || screen.style!=0) throw new AssertionError("grid default");
+            screen.keyPressed(screen.getKeyCode(Canvas.RIGHT));
+            if(screen.index!=1) throw new AssertionError("grid navigation");
+            java.lang.reflect.Method read=RetroHub.class.getDeclaredMethod("preference",boolean.class);
+            read.setAccessible(true);
+            Displayable current=screen;
+            for(int choice:new int[]{1,2,3,4,0}) {
+                commandAction(open,current);
+                options.setSelectedIndex(6,true);
+                commandAction(List.SELECT_COMMAND,options);
+                layouts.setSelectedIndex(choice,true);
+                commandAction(List.SELECT_COMMAND,layouts);
+                Thread.sleep(80);
+                current=display.getCurrent();
+                if(current!=(choice==4?menu:screen) || screen.index!=1 || screen.style!=choice)
+                    throw new AssertionError("switch "+choice);
+                screen.style=-1;
+                read.invoke(this,false);
+                if(screen.style!=choice) throw new AssertionError("saved layout");
+                screen.select(choice,1);
+                if(choice!=4) {
+                    screen.keyPressed(screen.getKeyCode(Canvas.RIGHT));
+                    if(screen.index!=2) throw new AssertionError("right "+choice);
+                    screen.keyPressed(screen.getKeyCode(Canvas.LEFT));
+                }
+            }
+            screen.summary("B\t15:30\nH\tHbf\tok\n9\t15:31\t1\tX\tCity\nS3\t15:36\t6\tP\tStade");
+            screen.summary("T\t0\t12\tEinkauf");
+            screen.summary("M\t202612\t1\t1\n1\tff4433\tff4433\tGanztägig Test");
+            String[] hints=(String[])field(screen,HomeScreen.class,"info");
+            if(!hints[1].endsWith("Test") || !hints[2].startsWith("12 offen") || !hints[3].startsWith("S3"))
+                throw new AssertionError("summaries");
+            screen.keyPressed(Canvas.KEY_NUM1);
+            Thread.sleep(80);
+            if(display.getCurrent()==screen) throw new AssertionError("shortcut");
+            commandAction(back,display.getCurrent());
+            screen.select(0,1);
+            commandAction(open,screen);
             Thread.sleep(100);
             if(display.getCurrent()!=options) throw new AssertionError("options");
             for(int i:new int[]{0,2,3,4}) {
@@ -46,7 +84,7 @@ public class MenuSmoke extends RetroHub implements Runnable {
             }
             commandAction(back,options);
             Thread.sleep(100);
-            if(display.getCurrent()!=menu || menu.getSelectedIndex()!=1) throw new AssertionError("home");
+            if(display.getCurrent()!=screen || screen.index!=1) throw new AssertionError("home");
             PhonePlanner planner=new PhonePlanner(display);
             java.lang.reflect.Field service=PhonePlanner.class.getDeclaredField("service");
             service.setAccessible(true);

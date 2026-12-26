@@ -72,6 +72,10 @@ final class PhotoSync implements Runnable,CommandListener {
         display.callSerially(new Runnable() {
             public void run() {
                 if(stop) return;
+                if(home instanceof HomeScreen && ((HomeScreen)home).preview!=0) {
+                    String note=offer?fresh.size()+" neu":text.startsWith("Fertig.") || text.startsWith("Alles aktuell")?"Abgeglichen":null;
+                    ((HomeScreen)home).update(6,note,note);
+                }
                 screen(text,false);
                 ready=offer;
                 form.addCommand(offer?start:again);
