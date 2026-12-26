@@ -28,7 +28,7 @@ PART = 32775
 csrf = secrets.token_hex(24)
 lock = threading.Lock()
 worker = None
-COLUMNS = ("name", "lat", "lon", "radius", "fine", "state", "note", "percent", "source", "version", "bytes", "built", "listing", "preview", "shops")
+COLUMNS = ("name", "lat", "lon", "radius", "fine", "state", "note", "percent", "source", "version", "bytes", "built", "listing", "preview", "shops", "hike")
 
 
 def database():
@@ -36,9 +36,11 @@ def database():
     db.row_factory = sqlite3.Row
     db.execute("""CREATE TABLE IF NOT EXISTS maps(id TEXT PRIMARY KEY, name TEXT, lat REAL, lon REAL, radius INTEGER, fine INTEGER,
         state TEXT, note TEXT DEFAULT '', percent INTEGER DEFAULT 0, source TEXT DEFAULT '', version TEXT DEFAULT '',
-        bytes INTEGER DEFAULT 0, built TEXT DEFAULT '', listing BLOB, preview BLOB, shops INTEGER)""")
-    if "shops" not in [r[1] for r in db.execute("PRAGMA table_info(maps)")]:
-        db.execute("ALTER TABLE maps ADD COLUMN shops INTEGER")  # From 0.13.0
+        bytes INTEGER DEFAULT 0, built TEXT DEFAULT '', listing BLOB, preview BLOB, shops INTEGER, hike INTEGER NOT NULL DEFAULT 0)""")
+    there = {r[1] for r in db.execute("PRAGMA table_info(maps)")}
+    for name, kind in (("shops", "INTEGER"), ("hike", "INTEGER NOT NULL DEFAULT 0")):  # Added in 0.14.0 and 0.16.0
+        if name not in there:
+            db.execute(f"ALTER TABLE maps ADD COLUMN {name} {kind}")
     return db
 
 
@@ -54,7 +56,7 @@ def path(key, version):
 
 def rows():
     with closing(database()) as db:
-        return db.execute("SELECT id,name,lat,lon,radius,fine,state,note,percent,version,bytes,built,shops FROM maps ORDER BY rowid").fetchall()
+        return db.execute("SELECT id,name,lat,lon,radius,fine,state,note,percent,version,bytes,built,shops,hike,source FROM maps ORDER BY rowid").fetchall()
 
 
 def get(key):
@@ -109,12 +111,17 @@ def start():
             worker.start()
 
 
+def drawn(row):
+    """Hiking style? The finished pack counts, not a type that is still being drawn."""
+    return row["source"].startswith("W") if row["version"] else bool(row["hike"])
+
+
 # ---- phone
 
 def command(text):
     start()
     if text == "map":
-        lines = [f'{r["id"]}\t{r["name"]}\t{"ready" if r["version"] else r["state"]}\t{r["version"]}\t{r["bytes"]}' for r in rows()]
+        lines = [f'{r["id"]}\t{r["name"]}\t{"ready" if r["version"] else r["state"]}\t{r["version"]}\t{r["bytes"]}'+("\tW" if drawn(r) else "") for r in rows()]
         return "\n".join(["K", *lines])
     from . import map_live
     live = map_live.command(text)
@@ -195,7 +202,7 @@ def add(fields):
     lat, lon, name = fields["place"].split(",", 2)
     lat, lon, radius = float(lat), float(lon), int(fields["radius"])
     name = "".join(c for c in fields.get("name", "").strip() or name if c.isprintable())[:40]
-    fine = fields.get("fine") == "1"
+    fine, hike = fields.get("fine") == "1", fields.get("type") == "hike"
     if not (abs(lat) <= 80 and abs(lon) <= 180 and name) or radius not in RADIUS:
         raise ValueError()
     if fine and radius > FINE:
@@ -204,8 +211,8 @@ def add(fields):
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT count(*) FROM maps").fetchone()[0] >= MAX_MAPS:
             return f"Höchstens {MAX_MAPS} Karten. Bitte zuerst eine entfernen."
-        db.execute("INSERT INTO maps(id,name,lat,lon,radius,fine,state) VALUES(?,?,?,?,?,?,'wait')",
-                   (secrets.token_hex(6), name, lat, lon, radius, int(fine)))
+        db.execute("INSERT INTO maps(id,name,lat,lon,radius,fine,hike,state) VALUES(?,?,?,?,?,?,?,'wait')",
+                   (secrets.token_hex(6), name, lat, lon, radius, int(fine), int(hike)))
     return ""
 
 
@@ -230,7 +237,9 @@ def render(message="", matches=None):
         radius = "".join(f'<option value="{r}"{" selected" if r == 5 else ""}>{r} km Umkreis</option>' for r in RADIUS)
         body += "<main><h2>Neue Karte</h2>"+form(
             options+'<label for="name">Name auf dem Handy</label><input id="name" type="text" name="name" maxlength="40" placeholder="wie der Ort">'
-            f'<div class="row choose"><select name="radius" aria-label="Umkreis">{radius}</select>'
+            '<div class="row choose"><select name="type" aria-label="Kartentyp"><option value="">Kartentyp: Standard</option>'
+            '<option value="hike">Kartentyp: Wandern</option></select>'
+            f'<select name="radius" aria-label="Umkreis">{radius}</select>'
             '<select name="fine" aria-label="Detailstufe"><option value="0">Normal, kleinere Datei</option>'
             f'<option value="1">Sehr nah, bis {FINE} km</option></select></div>'
             '<button name="action" value="add">Karte erstellen</button> <a href="/maps">Abbrechen</a>')+"</main>"
@@ -241,14 +250,15 @@ def render(message="", matches=None):
         busy |= working
         state = (pill(f'Wird erstellt · {r["percent"]} %', "warn") if r["state"] == "build" else pill("Wartet", "warn") if working
                  else pill("Fehler", "warn") if r["state"] == "error" else pill("Bereit", "good"))
-        facts = f'{r["radius"]} km Umkreis · {"sehr nah" if r["fine"] else "normal"}'
+        facts = f'{"Wandern" if r["hike"] else "Standard"} · {r["radius"]} km Umkreis · {"sehr nah" if r["fine"] else "normal"}'
         if r["version"]:
             facts += f'<br>{size(r["bytes"])} · Stand {escape(r["built"])}<br>'
             facts += "Noch ohne Läden und Öffnungszeiten" if r["shops"] is None else f'{r["shops"]:,} Läden und Orte'.replace(",", ".")
         body += (f'<article><div class="top"><h2>{escape(r["name"])}</h2>{state}</div>'
                  +(f'<img class="map" src="/maps/preview/{r["id"]}/{r["version"]}" alt="Vorschau {escape(r["name"])}" width="512" height="340">' if r["version"] else "")
                  +f"<p>{facts}</p>"+(f'<p role="alert">{escape(r["note"])}</p>' if r["state"] == "error" else f'<p>{escape(r["note"])}</p>' if r["note"] else "")
-                 +'<div class="row end">'+("" if working else form('<button class="secondary" name="action" value="refresh">Kartendaten erneuern</button>', id=r["id"]))
+                 +'<div class="row end">'+("" if working else form('<button class="secondary" name="action" value="refresh">Kartendaten erneuern</button>', id=r["id"])
+                     +form(f'<button class="secondary" name="action" value="type">{"Zu Standard" if r["hike"] else "Zu Wandern"} wechseln</button>', id=r["id"], type="" if r["hike"] else "hike"))
                  +confirm("Entfernen", "Die Karte auf dem Server löschen? Auf dem Handy bleibt sie, bis du sie dort löschst.",
                           form('<button class="danger" name="action" value="remove">Jetzt entfernen</button>', id=r["id"]))+"</div></article>")
     body += "</div>"
@@ -261,7 +271,7 @@ def render(message="", matches=None):
             "<small>Orte in Deutschland per Name, die ganze Welt per Koordinaten.</small>")+"</article>"
     reply = page("/maps", "Karten", "Offline-Karten fürs W995. Am Handy „Karten“ öffnen und im WLAN laden oder aktualisieren.", body,
         'Kartendaten: <a href="https://openfreemap.org/">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> '
-        'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Läden über den <a href="https://overpass.private.coffee/">Overpass-Server von private.coffee</a>. Schrift DejaVu. Der Server ruft das gewählte Gebiet dort ab.')
+        'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Läden und Wanderrouten über den <a href="https://overpass.private.coffee/">Overpass-Server von private.coffee</a>. Schrift DejaVu. Der Server ruft das gewählte Gebiet dort ab.')
     if busy and not matches:
         reply.headers["Refresh"] = "10"
     return reply
@@ -281,6 +291,9 @@ def handle(fields):
                 return render(problem)
         elif action == "refresh":
             if not change(key, state="wait", note=""):
+                return render("Diese Karte gibt es nicht mehr.")
+        elif action == "type":
+            if not change(key, hike=int(fields.get("type") == "hike"), state="wait", note=""):
                 return render("Diese Karte gibt es nicht mehr.")
         elif action == "remove":
             with closing(database()) as db, db:

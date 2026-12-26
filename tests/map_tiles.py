@@ -60,7 +60,8 @@ def tile(z, x, y, wood="wood"):
         layer("landcover", [(3, {"class": wood}, path([square], True))]),
         layer("water", [(3, {"class": "lake"}, path([lake, island], True))]),
         layer("transportation", [(2, {"class": "primary"}, road), (2, {"class": "rail"}, path([[(1000, 0), (1000, 4096)]]))]),
-        layer("transportation_name", [(2, {"class": "primary", "name": f"Große Straße {x % 3}", "ref": "B 7"}, road)]),
+        layer("transportation_name", [(2, {"class": "primary", "name": f"Große Straße {x % 3}", "ref": "B 7", "route_1_network": "lwn", "route_1_ref": "7", "route_2_network": "road", "route_2_ref": "Z"}, road)]),
+        layer("mountain_peak", [(1, {"class": "peak", "name": "Hoher Berg", "ele": 512}, path([[(600, 3000)]])), (1, {"class": "cliff", "name": "Kante"}, path([[(700, 3300)]]))]),
         layer("poi", [(1, {"class": "railway", "subclass": "station", "name": f"Köln {x}-{y}", "rank": 1}, path([[(1000, 1000)]]))]),
         layer("place", [(1, {"class": "city", "name": "Cologne", "name:de": f"Köln {y % 2}", "rank": 3, "extra": 1.5}, path([[(3000, 700)]]))]),
         layer("unknown", [(1, {"class": "x"}, path([[(1, 1)]]))]))), mtime=0)

@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 STYLE_VERSION = 1  # Raise after visible changes, so that existing maps can be redrawn.
 TILE = 256
+HIKE_VERSION = 1  # The same for hiking maps.
 SOURCE_ZOOM = 14
 FONTS = Path(__file__).with_name("fonts")
 LAND = (246, 243, 236)
@@ -40,7 +41,16 @@ KEPT = {"water": ("class", "brunnel"), "waterway": ("class", "brunnel"), "landco
         "park": ("class",), "building": (), "aeroway": ("class",), "transportation": ("class", "brunnel", "subclass"),
         "transportation_name": ("class", "name:de", "name", "ref"), "place": ("class", "name:de", "name", "rank"),
         "poi": ("class", "subclass", "name:de", "name", "rank"), "water_name": ("class", "name:de", "name"), "boundary": ("admin_level", "maritime")}
-LIVE = {**KEPT, "housenumber": ("housenumber",)}  # Only for zoom 17, which offline maps do not have.
+# Hiking maps: quiet roads, strong paths, marked routes in the colour of their network, symbols instead of shops.
+HIKE = {**KEPT, "mountain_peak": ("class", "name:de", "name", "ele"),
+        "transportation_name": (*KEPT["transportation_name"], *(f"route_{i}_{k}" for i in range(1, 7) for k in ("network", "ref", "name")))}
+NETWORKS = {"iwn": 0, "nwn": 0, "rwn": 1, "lwn": 2}
+TRAILS = ((205, 30, 50), (235, 110, 0), (135, 65, 180))
+TRAIL_WIDTH = (1, 1.5, 2, 2.5, 3, 4, 5, 7)
+QUIET = {"motorway": ((190, 150, 140), (240, 205, 190)), "trunk": ((195, 165, 140), (247, 220, 195)),
+         "primary": ((190, 175, 140), (252, 238, 200)), "secondary": ((185, 178, 150), (253, 247, 215))}
+PATH, TRACK, SIGHT, SHELTER, PEAK, SPRING, CAR = (120, 50, 20), (125, 95, 60), (165, 70, 10), (20, 105, 60), (110, 60, 30), (30, 110, 200), (60, 90, 170)
+LIVE = {**HIKE, "housenumber": ("housenumber",)}  # Only for zoom 17, which offline maps do not have.
 
 
 def position(lat, lon, zoom):
@@ -191,6 +201,20 @@ def middle(parts):
     return (part[at-2]+part[at])/2, (part[at-1]+part[at+1])/2
 
 
+def trails(layers, ox, oy):
+    """Marked hiking routes of one source tile, not complete: best network, (rank, number, name, symbol) of all, points in world pixels of that zoom."""
+    for kind, p, parts in layers.get("transportation_name", ()):
+        found = []
+        for i in range(1, 7):
+            rank = NETWORKS.get(p.get(f"route_{i}_network"))
+            if rank is not None:
+                found.append((rank, str(p.get(f"route_{i}_ref") or "").strip(), str(p.get(f"route_{i}_name") or "").strip(), ""))
+        if kind == 2 and found:
+            found.sort()
+            for part in parts:
+                yield found[0][0], found, array("d", [v+(oy if i % 2 else ox) for i, v in enumerate(part)])
+
+
 # ---- labels
 
 @lru_cache(maxsize=16)
@@ -223,7 +247,99 @@ def straight(part, need):
     return best and best[1:]
 
 
-def wishes(layers, zoom, scale, ox, oy):
+def outdoor(p, kind, zoom):
+    """Symbols of hiking maps: priority, first zoom for the name, colour, shape. None if not worth showing."""
+    sort = kind[1]
+    if sort == "alpine_hut":
+        return 5500, 13, SHELTER, "house"
+    if sort in ("shelter", "wilderness_hut", "lean_to", "basic_hut") and zoom >= 14:
+        return 8500, 15, SHELTER, "house"
+    if sort == "viewpoint" and zoom >= 14:
+        return 8600, 14, SIGHT, "star"
+    if kind[0] == "drinking_water" and zoom >= 14 or sort == "spring" and zoom >= 15:
+        return 8700, 16, SPRING, "drop"
+    if kind[0] == "parking" and zoom >= 14:
+        return 19000, 17, CAR, "square"
+    if kind[0] == "campsite" and zoom >= 14:
+        return 9500, 15, SHELTER, "house"
+    if kind[0] == "castle" and zoom >= 14:
+        return 8800, 14, SIGHT, "square"
+    if kind[0] == "picnic_site" and zoom >= 15:
+        return 19500, 17, SHELTER, "dot"
+    if sort == "guidepost" and zoom >= 16:
+        return 19600, 17, PATH, "post"
+    if (kind[0] in ("lodging", "restaurant", "cafe", "beer", "attraction", "museum") or sort in ("toilets", "biergarten")) and zoom >= 16:
+        return 20000, 16, (110, 70, 40), "dot"
+    return None
+
+
+INKS = {"red": (215, 30, 30), "blue": (20, 80, 200), "green": (0, 130, 60), "yellow": (250, 205, 0), "black": (30, 30, 30), "white": (255, 255, 255),
+        "orange": (240, 130, 0), "brown": (130, 75, 30), "purple": (130, 40, 150), "gray": (120, 120, 120)}
+SIGNS = ("bar", "dot", "circle", "cross", "x", "diamond", "rectangle", "triangle", "stripe", "lower", "slash", "backslash", "corner", "pointer")
+
+
+def waymark(symbol):
+    """Painted sign of a route such as red:white:red_dot as "white red dot". Empty if it is not a simple one."""
+    part = symbol.split(":")
+    ink, _, shape = (part[2] if len(part) > 2 else "").partition("_")
+    ground = part[1] if len(part) > 1 else ""
+    return f"{ground} {ink} {shape}" if ground in INKS and ink in INKS and shape in SIGNS else ""
+
+
+def plate(draw, x, y, text):
+    """The waymark itself, 15 x 11."""
+    ground, ink, shape = text.split()
+    ink = INKS[ink]
+    draw.rectangle((x-8, y-6, x+8, y+6), fill=INKS[ground], outline=(90, 90, 90))
+    if shape in ("bar", "stripe"):
+        draw.rectangle((x-6, y-1, x+6, y+1) if shape == "bar" else (x-1, y-4, x+1, y+4), fill=ink)
+    elif shape == "lower":
+        draw.rectangle((x-7, y+1, x+7, y+5), fill=ink)
+    elif shape == "cross":
+        draw.rectangle((x-1, y-4, x+1, y+4), fill=ink)
+        draw.rectangle((x-5, y-1, x+5, y+1), fill=ink)
+    elif shape in ("x", "slash", "backslash"):
+        if shape != "backslash":
+            draw.line((x-4, y+4, x+4, y-4), fill=ink, width=3)
+        if shape != "slash":
+            draw.line((x-4, y-4, x+4, y+4), fill=ink, width=3)
+    elif shape == "circle":
+        draw.ellipse((x-4, y-4, x+4, y+4), outline=ink, width=2)
+    elif shape == "rectangle":
+        draw.rectangle((x-4, y-3, x+4, y+3), fill=ink)
+    else:
+        points = {"diamond": [(x, y-5), (x+5, y), (x, y+5), (x-5, y)], "triangle": [(x, y-4), (x+5, y+4), (x-5, y+4)],
+                  "corner": [(x-7, y-5), (x+7, y+5), (x-7, y+5)], "pointer": [(x-5, y-4), (x+5, y), (x-5, y+4)]}.get(shape)
+        if points:
+            draw.polygon(points, fill=ink)
+        else:
+            draw.ellipse((x-3, y-3, x+3, y+3), fill=ink)
+
+
+def trail_wishes(found, zoom, scale):
+    """Numbers and names along marked routes."""
+    out = []
+    for _, names, points in found:
+        n = len(points)//2
+        for i, (rank, ref, _, sign) in enumerate(names[:4]):
+            at = min(n-1, n*(i+1)//(min(4, len(names))+1))
+            sign = "" if ref and len(ref) <= 6 else waymark(sign)
+            if (sign or ref and len(ref) <= 6) and zoom >= (12 if rank == 0 else 13 if rank == 1 else 14):
+                before = max(0, at-1)
+                x, y = (points[2*before]+points[2*at])/2, (points[2*before+1]+points[2*at+1])/2
+                out.append((6500+rank*1500, x*scale, y*scale, sign or ref, 9, True, (255, 255, 255), 0, "sign" if sign else f"trail{rank}"))
+        if zoom >= 14:
+            for rank, _, name, _ in names:
+                if 3 < len(name) <= 34:
+                    line = straight([v*scale for v in points], width(name, 10, False)+4)
+                    if line:
+                        angle = line[2]-(180 if line[2] > 90 else -180 if line[2] <= -90 else 0)
+                        out.append((11000+rank, line[0], line[1], name, 10, False, tuple(int(c*.75) for c in TRAILS[rank]), angle, "street"))
+                    break
+    return out
+
+
+def wishes(layers, zoom, scale, ox, oy, hike=False):
     """Label candidates of one source tile: priority, x, y, text, size, bold, colour, angle, dot."""
     out = []
     side = TILE*scale
@@ -239,6 +355,13 @@ def wishes(layers, zoom, scale, ox, oy):
             out.append((kind[2]*1000+int(p.get("rank") or 99), ox+x, oy+y, text, kind[1], kind[2] < 3, (45, 45, 60), 0, None))
     for _, p, parts in layers.get("poi", ()):
         kind, text = (p.get("class"), p.get("subclass")), title(p)
+        if hike and parts and kind[0] not in ("railway", "hospital", "bus"):
+            look = outdoor(p, kind, zoom)
+            x, y = parts[0][0]*scale, parts[0][1]*scale
+            if look and inside(x, y):
+                text = text if zoom >= look[1] else ""
+                out.append((look[0]+(0 if text else 500)+min(99, int(p.get("rank") or 99)), ox+x, oy+y, text, 10, False, look[2], 0, (*look[2], look[3])))
+            continue
         if not parts or not text:
             continue
         rank = int(p.get("rank") or 99)
@@ -255,6 +378,14 @@ def wishes(layers, zoom, scale, ox, oy):
         x, y = parts[0][0]*scale, parts[0][1]*scale
         if inside(x, y):
             out.append((look[0]+rank, ox+x, oy+y, text, look[1], look[2], look[3], 0, look[4]))
+    for _, p, parts in layers.get("mountain_peak", ()) if hike and zoom >= 12 else ():
+        text = title(p)
+        if text and parts and p.get("class") in ("peak", "volcano", "saddle") and inside(parts[0][0]*scale, parts[0][1]*scale):
+            high = p.get("ele")
+            text += f" {round(high)}" if isinstance(high, (int, float)) else ""
+            # The highest ones win where several are close.
+            order = 5000+max(0, 400-int(high/10)) if isinstance(high, (int, float)) else 5900
+            out.append((order, ox+parts[0][0]*scale, oy+parts[0][1]*scale, text, 10, True, PEAK, 0, (*PEAK, "peak")))
     if zoom >= 17:
         for _, p, parts in layers.get("housenumber", ()):
             text = str(p.get("housenumber") or "")
@@ -293,7 +424,7 @@ def place(candidates):
     kept, cells, last = {}, {}, {}
     for label in sorted(candidates, key=lambda c: (c[0], c[3], c[1], c[2])):
         _, x, y, text, size, bold, _, angle, mark = label
-        half, high = width(text, size, bold)/2+3, size*.7+1
+        half, high = 10 if mark == "sign" else width(text, size, bold)/2+3, size*.7+1
         if mark is not None and not isinstance(mark, str):
             y += high+4
         # A chain of squares follows a slanted text.
@@ -301,7 +432,7 @@ def place(candidates):
         dx, dy = math.cos(math.radians(angle)), math.sin(math.radians(angle))
         dots = [(x+dx*half*k/n, y+dy*half*k/n) for k in range(-n, n+1)]
         gap = 260 if mark == "street" else 180 if isinstance(mark, str) else 90
-        if any(abs(x-a) < gap and abs(y-b) < gap for a, b in last.get(text, ())):
+        if text and any(abs(x-a) < gap and abs(y-b) < gap for a, b in last.get(text, ())):
             continue
         near = {(int(a//64)+i, int(b//64)+j) for a, b in dots for i in (-1, 0, 1) for j in (-1, 0, 1)}
         if any(abs(a-c) < high+r and abs(b-d) < high+r for cell in near for c, d, r in cells.get(cell, ()) for a, b in dots):
@@ -316,14 +447,38 @@ def place(candidates):
     return kept
 
 
+def symbol(draw, x, y, colour, shape):
+    white = (255, 255, 255)
+    if shape == "peak":
+        draw.polygon([(x, y-6), (x+6, y+5), (x-6, y+5)], fill=colour, outline=white)
+    elif shape == "house":
+        draw.polygon([(x, y-7), (x+7, y-1), (x+5, y-1), (x+5, y+5), (x-5, y+5), (x-5, y-1), (x-7, y-1)], fill=colour, outline=white)
+    elif shape == "star":
+        draw.ellipse((x-6, y-6, x+6, y+6), fill=white)
+        points = [(x+r*math.sin(math.pi*i/5), y-r*math.cos(math.pi*i/5)) for i in range(10) for r in (3 if i % 2 else 6.5,)]
+        draw.polygon(points, fill=colour)
+    elif shape == "drop":
+        draw.polygon([(x, y-7), (x+5, y+1), (x-5, y+1)], fill=colour)
+        draw.ellipse((x-5, y-4, x+5, y+5), fill=colour)
+    elif shape == "square":
+        draw.rectangle((x-4, y-4, x+4, y+4), fill=colour, outline=white)
+    elif shape == "post":
+        draw.rectangle((x-1, y-4, x, y+5), fill=colour)
+        draw.polygon([(x-5, y-4), (x+3, y-4), (x+6, y-2), (x+3, y), (x-5, y)], fill=colour)
+    else:
+        draw.ellipse((x-3, y-3, x+3, y+3), fill=colour, outline=white)
+
+
 def write(image, label, left, top):
     _, x, y, text, size, bold, colour, angle, mark = label
     draw = ImageDraw.Draw(image)
     x, y = x-left, y-top
     f = font(size, bold)
-    if mark in ("motorway", "road"):
+    if mark == "sign":
+        plate(draw, round(x), round(y), text)
+    elif mark in ("motorway", "road", "trail0", "trail1", "trail2"):
         half = width(text, size, bold)/2+3
-        draw.rounded_rectangle((x-half, y-7, x+half, y+6), 3, fill=(40, 90, 180) if mark == "motorway" else (90, 90, 100))
+        draw.rounded_rectangle((x-half, y-7, x+half, y+6), 3, fill=(40, 90, 180) if mark == "motorway" else (90, 90, 100) if mark == "road" else TRAILS[int(mark[-1])])
         draw.text((x, y), text, font=f, fill=colour, anchor="mm")
     elif angle:
         half = int(width(text, size, bold)/2)+4
@@ -336,7 +491,7 @@ def write(image, label, left, top):
             image.paste(fill, (round(x-mask.width/2), round(y-mask.height/2)), mask)
     else:
         if mark is not None and not isinstance(mark, str):
-            draw.ellipse((x-3, y-3, x+3, y+3), fill=mark, outline=(255, 255, 255))
+            symbol(draw, x, y, mark[:3], mark[3] if len(mark) > 3 else "dot")
             y += size*.7+5
         draw.text((x, y), text, font=f, fill=colour, anchor="mm", stroke_width=2, stroke_fill=(255, 255, 255))
 
@@ -363,8 +518,12 @@ def draw_area(image, draw, parts, colour, move):
     image.paste(colour, (0, 0), mask)
 
 
-def picture(zoom, left, top, side, sources, labels):
-    """One square. sources: [(layers, scale, x, y)] with the position of each source tile in world pixels."""
+def picture(zoom, left, top, side, sources, labels, marked=None):
+    """One square. sources: [(layers, scale, x, y)] with the position of each source tile in world pixels.
+
+    marked: hiking style with (scale, routes from trails())."""
+    hike = marked is not None
+    look = {k: (*QUIET.get(k, v[:2]), *v[2:]) for k, v in ROADS.items()} if hike else ROADS
     k = 2  # Drawn twice as large for smooth edges.
     image = Image.new("RGB", (side*k, side*k), LAND)
     draw = ImageDraw.Draw(image)
@@ -439,7 +598,7 @@ def picture(zoom, left, top, side, sources, labels):
         elif name in ("rail", "transit") and zoom >= (11 if name == "rail" else 14):
             if p.get("brunnel") != "tunnel":
                 rails += [(name, q) for q in lines]
-        elif name in ("path", "track") and zoom >= 15:
+        elif name in ("path", "track") and zoom >= (13 if hike else 15):
             paths += [(name, p.get("subclass"), q) for q in lines]
         elif name == "ferry" and zoom >= 12:
             for q in lines:
@@ -447,6 +606,8 @@ def picture(zoom, left, top, side, sources, labels):
     for name, q in tunnels:
         dashes(q, (205, 200, 195), max(1, ROADS[name][2][zoom-10]*k//2), 8, 6)
     for name, sort, q in paths:
+        if hike and sort != "pedestrian":
+            continue
         if sort in ("pedestrian",):
             line(q, (226, 218, 226), k*(3 if zoom == 15 else 5 if zoom == 16 else 9))
         else:
@@ -455,15 +616,31 @@ def picture(zoom, left, top, side, sources, labels):
         size = ROADS[name][2][zoom-10] if name in roads else 0
         if size >= 2:
             for q in roads[name]:
-                line(q, ROADS[name][0], (size+1.5)*k)
+                line(q, look[name][0], (size+1.5)*k)
     for name in ORDER:
         for q in roads.get(name, ()):
             size = ROADS[name][2][zoom-10]
-            line(q, ROADS[name][1] if size >= 2 else ROADS[name][0], size*k)
+            line(q, look[name][1] if size >= 2 else look[name][0], size*k)
     for name, q in rails:
         line(q, (120, 120, 128), k*(1 if zoom < 14 else 2))
         if zoom >= 14:
             dashes(q, (250, 250, 250), k, 10, 10)
+    if hike:
+        size = 1 if zoom < 15 else 2 if zoom == 15 else 3
+        for name, sort, q in paths:
+            if sort == "steps":
+                dashes(q, PATH, size+3, 3, 3)
+            elif name == "track":
+                dashes(q, TRACK, size+1, 18, 5)
+            elif sort != "pedestrian":
+                dashes(q, PATH, size+1, 7, 5)
+        scale, routes = marked
+        for wanted in (2, 1, 0):
+            for rank, _, points in routes:
+                if rank == wanted:
+                    xs, ys = points[::2], points[1::2]
+                    if max(xs)*scale > left-8 and min(xs)*scale < left+side+8 and max(ys)*scale > top-8 and min(ys)*scale < top+side+8:
+                        line([((x*scale-left)*k, (y*scale-top)*k) for x, y in zip(xs, ys)], TRAILS[rank], TRAIL_WIDTH[zoom-10]*k)
     if zoom <= 13:
         for kind, p, parts, move in each("boundary"):
             if kind == 2 and (p.get("admin_level") or 9) <= 4 and not p.get("maritime"):

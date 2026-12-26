@@ -110,7 +110,9 @@ shop_rows=[shop_row(53.4600,"supermarket","Großmarkt Süd","24/7","040 1234"),s
 map_places.fetch=lambda *_:map_places.block(shop_rows,"HH")
 map_places.collect=lambda *_:(shop_rows,"HH")
 kart.add(dict(place="53.4588,-9.9566,Testgebiet",radius="3",fine="1"))
-kart.add(dict(place="50,8,Wartet",radius="3"))
+kart.add(dict(place="50,8,Wartet",radius="3",type="hike"))
+from server import map_trails
+map_trails.collect=lambda *_,**k:[]
 map_build.run(kart.rows()[0]["id"])
 demo.session=None
 uploaded=[]

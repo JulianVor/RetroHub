@@ -1,3 +1,11 @@
+# 0.16.0 · Wanderkarten
+
+- Neuer Kartentyp **Wandern** im Dashboard: markierte Wanderrouten in Farbe mit Nummer oder Wegzeichen, Gipfel mit Höhe, Hütten, Aussichtspunkte, Trinkwasser, Parkplätze und Wegweiser. Straßen treten zurück.
+- Vorhandene Karten lassen sich mit einem Klick umstellen, dasselbe Gebiet ist auch in beiden Typen möglich.
+- Die Suche am Handy findet in Wanderkarten auch Routen und Gipfel.
+- Online nachladen folgt dem Typ der Karte. Die Online-Karte hat dafür **Optionen → Kartentyp**.
+- Server und JAR gemeinsam aktualisieren. [Details](docs/Karten.md)
+
 # 0.15.1 · Kartendownload repariert, näher heranzoomen
 
 - Behoben: Nach „Vom Handy löschen“ oder nach dem Leeren der Speicherkarte fehlte der Kartenordner, und der nächste Download brach mit „Anlegen von 0-0-0.rhm nicht möglich“ ab.

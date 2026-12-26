@@ -9,33 +9,36 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from . import map_build as build, map_draw as draw, map_places
+from . import map_build as build, map_draw as draw, map_places, map_trails
 
 LIMIT = 32775
 REACH, FRESH = 4, 43200  # Shops: kilometres around the point, seconds in memory.
 WAITS = (3, 10, 10, 15)
+TRAIL_WAITS = (2, 5, 8)
+BRIEF = 60  # Seconds until pictures without complete routes are drawn again.
 drawing, pending = ThreadPoolExecutor(1), {}
 guard = threading.Lock()
 source = {"pattern": "", "until": 0}
-layers, pictures, jobs = OrderedDict(), OrderedDict(), OrderedDict()
+layers, pictures, jobs, cells = OrderedDict(), OrderedDict(), OrderedDict(), OrderedDict()
+brief = {}  # Pictures without complete routes and when they were drawn.
 
 
-def palette():
+def palette(*more):
     """The same few colours for every tile: smaller, and neighbours match."""
     colours = [draw.LAND, draw.WATER, draw.PARK, draw.BUILDING, (255, 255, 255), *(draw.GREEN[k] for k in ("wood", "grass", "farmland", "sand")),
                *(draw.USE[k] for k in ("residential", "industrial", "retail", "school")), *(c for k in ("motorway", "trunk", "primary", "secondary") for c in draw.ROADS[k][:2]),
-               (175, 170, 162), (205, 200, 195), (120, 120, 128), (85, 85, 92), (45, 45, 60), (30, 70, 160), (110, 70, 40), (40, 90, 180), (190, 40, 40), (90, 140, 200), (165, 130, 95)]
+               (175, 170, 162), (205, 200, 195), (120, 120, 128), (85, 85, 92), (45, 45, 60), (30, 70, 160), (110, 70, 40), (40, 90, 180), (190, 40, 40), (90, 140, 200), (165, 130, 95), *more]
     image = Image.new("P", (1, 1))
     image.putpalette([v for c in colours for v in c])
     return image
 
 
-PALETTE = palette()
+PALETTES = palette(), palette(*draw.TRAILS, *(c for pair in draw.QUIET.values() for c in pair), draw.PATH, draw.SIGHT, draw.SHELTER, draw.TRACK, *draw.INKS.values())
 
 
-def png(image):
+def png(image, hike):
     out = io.BytesIO()
-    image.quantize(palette=PALETTE, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
+    image.quantize(palette=PALETTES[hike], dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
     return out.getvalue()
 
 
@@ -81,7 +84,25 @@ def fit(labels, left, top, side):
         yield order, x, y, text, size, bold, colour, angle, mark
 
 
-def square(zoom, column, row):
+def routes(zoom, column, row):
+    """Complete routes around a square of 2 x 2 tiles, or None. Always asks for a whole tile of zoom 12."""
+    shift = zoom-13
+    cell = column >> shift, row >> shift
+    known = cells.get(cell)
+    if known and time.monotonic() < known[0]:
+        return known[1]
+    size = 2**24//2**12
+    (north, west), (south, east) = coordinates(cell[0]*size, cell[1]*size), coordinates((cell[0]+1)*size, (cell[1]+1)*size)
+    try:
+        found = map_trails.collect([(south, west, north, east)], build.build_opener(build.NoRedirect), build.AGENT, waits=TRAIL_WAITS)
+    except (OSError, ValueError) as error:
+        print("Wanderrouten online:", type(error).__name__, getattr(error, "code", ""), flush=True)
+        found = None
+    keep(cells, cell, (time.monotonic()+(BRIEF if found is None else FRESH), found), 12)
+    return found
+
+
+def square(hike, zoom, column, row):
     """Draws 2 x 2 tiles at once and keeps them."""
     side = 2*draw.TILE
     left, top = column*side, row*side
@@ -92,12 +113,23 @@ def square(zoom, column, row):
     keys = [(first, x, y) for y in range(top//size, (top+side-1)//size+1) for x in range(left//size, (left+side-1)//size+1) if x < last and y < last]
     load(keys)
     parts = [(layers[k], scale, k[1]*size, k[2]*size) for k in keys]
-    labels = [w for found, s, x, y in parts for w in draw.wishes(found, zoom, s, x, y) if left <= w[1] < left+side and top <= w[2] < top+side]
-    image = draw.picture(zoom, left, top, side, parts, draw.place(fit(labels, left, top, side)))
+    labels = [w for found, s, x, y in parts for w in draw.wishes(found, zoom, s, x, y, hike) if left <= w[1] < left+side and top <= w[2] < top+side]
+    style, partial = None, False
+    if hike:
+        marked = routes(zoom, column, row) if zoom >= 13 else None
+        partial = zoom >= 13 and marked is None
+        style = (scale, [t for (found, *_), k in zip(parts, keys) for t in draw.trails(found, k[1]*draw.TILE, k[2]*draw.TILE)]) if marked is None else (2.0**(zoom-draw.SOURCE_ZOOM), marked)
+        labels += [w for w in draw.trail_wishes(style[1], zoom, style[0]) if left <= w[1] < left+side and top <= w[2] < top+side]
+    image = draw.picture(zoom, left, top, side, parts, draw.place(fit(labels, left, top, side)), style)
     for j in (0, 1):
         for i in (0, 1):
-            data = png(image.crop((i*256, j*256, i*256+256, j*256+256)))
-            keep(pictures, (zoom, 2*column+i, 2*row+j), data, 240)
+            data = png(image.crop((i*256, j*256, i*256+256, j*256+256)), hike)
+            key = hike, zoom, 2*column+i, 2*row+j
+            keep(pictures, key, data, 240)
+            if partial:
+                brief[key] = time.monotonic()
+            else:
+                brief.pop(key, None)
 
 
 def begin(key):
@@ -108,12 +140,16 @@ def begin(key):
         return pending[key]
 
 
-def tiles(zoom, wanted):
+def tiles(zoom, wanted, hike=False):
     """The ready ones of the wanted tiles, as many as fit: position in the list, length, picture. WAIT if none is ready."""
     if not build.LOW <= zoom <= 17 or not all(0 <= v < 2**zoom for key in wanted for v in key):
         return "E\tKartenteil nicht vorhanden"
+    for key in [k for k, drawn in list(brief.items()) if time.monotonic()-drawn > BRIEF]:
+        brief.pop(key, None)
+        pictures.pop(key, None)
+    # LIT: some routes may be missing. The phone shows these, but does not keep them.
     out = bytearray(b"LIV")
-    missing = {(zoom, x//2, y//2): None for x, y in wanted if (zoom, x, y) not in pictures}
+    missing = {(hike, zoom, x//2, y//2): None for x, y in wanted if (hike, zoom, x, y) not in pictures}
     work = [(key, begin(key)) for key in missing]
     if work and len(missing) == len({(x//2, y//2) for x, y in wanted}):
         try:
@@ -129,9 +165,11 @@ def tiles(zoom, wanted):
                 print("Karte online:", type(error).__name__, getattr(error, "code", ""), flush=True)
                 return "E\tDer Kartendienst antwortet gerade nicht"
     for i, (x, y) in enumerate(wanted):
-        data = pictures.get((zoom, x, y))
+        data = pictures.get((hike, zoom, x, y))
         if data and len(out)+len(data)+5 <= LIMIT:
             out += bytes([i])+len(data).to_bytes(4, "big")+data
+            if (hike, zoom, x, y) in brief:
+                out[:3] = b"LIT"
     return bytes(out) if len(out) > 3 else "WAIT"
 
 
@@ -192,10 +230,10 @@ def fold(text):
 
 def command(text):
     """Answer to one request, or None if it is not one of these."""
-    part = re.fullmatch(r"map live ([0-9]{2})((?: [0-9]{1,6} [0-9]{1,6}){1,6})", text)
+    part = re.fullmatch(r"map live (W )?([0-9]{2})((?: [0-9]{1,6} [0-9]{1,6}){1,6})", text)
     if part:
-        n = list(map(int, part[2].split()))
-        return tiles(int(part[1]), list(zip(n[::2], n[1::2])))
+        n = list(map(int, part[3].split()))
+        return tiles(int(part[2]), list(zip(n[::2], n[1::2])), bool(part[1]))
     part = re.fullmatch(r"map shops ([0A-Z]) ([0-9]{1,8}) ([0-9]{1,8})(?: (.{1,60}))?", text)
     if part and max(int(part[2]), int(part[3])) < 2**24:
         return shops(part[1], int(part[2]), int(part[3]), part[4] or "")

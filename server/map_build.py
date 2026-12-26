@@ -16,10 +16,10 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import map_draw as draw, map_places
+from . import map_draw as draw, map_places, map_trails
 
 SOURCE = "https://tiles.openfreemap.org/planet"
-AGENT = "RetroHub/0.15 (self-hosted offline maps)"
+AGENT = "RetroHub/0.16 (self-hosted offline maps)"
 # Terms of OpenFreeMap for offline areas: at most 3000 tiles, 50 MB and 4 parallel requests per download.
 MAX_TILES, MAX_BYTES, PARALLEL = 3000, 50_000_000, 3
 LOW, BLOCK = 10, 4
@@ -79,7 +79,7 @@ def needed(lat, lon, radius):
     return out
 
 
-def fetch_all(pattern, tiles, folder, progress):
+def fetch_all(pattern, tiles, folder, progress, kept=draw.KEPT):
     """Compressed tiles in one temporary file. Returns a reader."""
     store = tempfile.TemporaryFile(dir=folder)
     where, total = {}, 0
@@ -116,7 +116,7 @@ def fetch_all(pattern, tiles, folder, progress):
             return {}
         store.seek(where[key][0])
         data = store.read(where[key][1])
-        recent[key] = layers = draw.decode(inflate(data)) if data else {}
+        recent[key] = layers = draw.decode(inflate(data), kept) if data else {}
         while len(recent) > 16:
             recent.popitem(last=False)
         return layers
@@ -139,6 +139,13 @@ def names(found):
 
 def searchable(layers, ox, oy):
     f = 2**(16-draw.SOURCE_ZOOM)
+    # Only hiking maps have this layer.
+    for _, p, parts in layers.get("mountain_peak", ()):
+        text = draw.title(p)
+        if text and len(text) <= 60 and text.isprintable() and parts and p.get("class") in ("peak", "volcano", "saddle"):
+            x, y = parts[0][:2]
+            if 0 <= x < draw.TILE and 0 <= y < draw.TILE:
+                yield text, int((ox+x)*f), int((oy+y)*f)
     for name in ("place", "transportation_name", "poi"):
         for _, p, parts in layers.get(name, ()):
             text = draw.title(p)
@@ -151,6 +158,19 @@ def searchable(layers, ox, oy):
             x, y = draw.middle(parts)
             if 0 <= x < draw.TILE and 0 <= y < draw.TILE:
                 yield text, int((ox+x)*f), int((oy+y)*f)
+
+
+def routes_found(marked, x, y):
+    """Every marked route once, at its point closest to the middle of the map."""
+    best, f = {}, 2**(16-draw.SOURCE_ZOOM)
+    for _, names, points in marked:
+        a, b = min(zip(points[::2], points[1::2]), key=lambda q: (q[0]-x)**2+(q[1]-y)**2)
+        far = (a-x)**2+(b-y)**2
+        for _, ref, name, _ in names:
+            text = name or ref
+            if 1 < len(text) <= 60 and text.isprintable() and (text not in best or far < best[text][0]):
+                best[text] = far, int(a*f), int(b*f)
+    return [(text, a, b) for text, (_, a, b) in best.items()]
 
 
 def places(place, old, progress):
@@ -193,20 +213,25 @@ def entry(zoom, x, y, data):
     return ENTRY.pack(zoom, x, y, hashlib.sha256(data).digest()[:4], len(data))
 
 
-def build(place, pack, progress, read, keys, shops):
+def build(place, pack, progress, read, keys, shops, marked=()):
     """Writes the pack and returns index, preview picture."""
     lat, lon, radius, high = place["lat"], place["lon"], place["radius"], 16 if place["fine"] else 15
     zooms = range(LOW, high+1)
     wishes, found = {z: [] for z in zooms}, []
+    hike = bool(place["hike"])
     for key in keys:
         layers = read(key)
         for zoom in zooms:
             if min(zoom, draw.SOURCE_ZOOM) == key[0]:
                 scale = 2**(zoom-key[0])
                 size = draw.TILE*scale
-                wishes[zoom] += draw.wishes(layers, zoom, scale, key[1]*size, key[2]*size)
+                wishes[zoom] += draw.wishes(layers, zoom, scale, key[1]*size, key[2]*size, hike)
         if key[0] == draw.SOURCE_ZOOM:
             found += searchable(layers, key[1]*draw.TILE, key[2]*draw.TILE)
+    if hike:
+        found += routes_found(marked, *draw.position(lat, lon, draw.SOURCE_ZOOM))
+        for zoom in zooms:
+            wishes[zoom] += draw.trail_wishes(marked, zoom, 2.0**(zoom-draw.SOURCE_ZOOM))
     index = []
 
     def add(zoom, x, y, data):
@@ -222,10 +247,11 @@ def build(place, pack, progress, read, keys, shops):
     show = min([z for z in range(LOW, 15) if 2*radius*1000/(40075016.686*math.cos(math.radians(lat))/(draw.TILE*2**z)) >= 512] or [14])
     preview = b""
     for zoom in zooms:
+        style = (2.0**(zoom-draw.SOURCE_ZOOM), marked) if hike else None
         labels = draw.place(wishes.pop(zoom))
         if zoom == show:
             x, y = (int(v)-256 for v in draw.position(lat, lon, zoom))
-            preview = draw.png(draw.picture(zoom, x, y, 512, around(read, zoom, x, y, 512), labels).crop((0, 86, 512, 426)), 64)
+            preview = draw.png(draw.picture(zoom, x, y, 512, around(read, zoom, x, y, 512), labels, style).crop((0, 86, 512, 426)), 64)
         x0, y0, x1, y1 = ranges[zoom]
         for by in range(y0//BLOCK, y1//BLOCK+1):
             for bx in range(x0//BLOCK, x1//BLOCK+1):
@@ -236,7 +262,7 @@ def build(place, pack, progress, read, keys, shops):
                         if not inside:
                             continue
                         left, top = tx*draw.TILE, ty*draw.TILE
-                        image = draw.picture(zoom, left, top, 512, around(read, zoom, left, top, 512), labels)
+                        image = draw.picture(zoom, left, top, 512, around(read, zoom, left, top, 512), labels, style)
                         for i, j in inside:
                             tiles[(ty+j-by*BLOCK)*BLOCK+tx+i-bx*BLOCK] = draw.png(image.crop((i*256, j*256, i*256+256, j*256+256)))
                         done += len(inside)
@@ -267,7 +293,7 @@ def run(key):
             maps.tidy()
     try:
         pattern = release()
-        source = f"{draw.STYLE_VERSION} {pattern}"
+        source = f"W{draw.HIKE_VERSION} {pattern}" if place["hike"] else f"{draw.STYLE_VERSION} {pattern}"
         old = former(place)
         if source == place["source"] and old:
             # Same map data. Only the shops are new.
@@ -286,9 +312,16 @@ def run(key):
         keys = needed(place["lat"], place["lon"], place["radius"])
         if len(keys) > MAX_TILES:
             raise Trouble("Das Gebiet ist zu groß. Bitte einen kleineren Umkreis wählen.")
-        read, store = fetch_all(pattern, keys, folder, lambda part: report(10+part*25))
+        marked = ()
+        if place["hike"]:
+            try:
+                marked = map_trails.collect(map_places.boxes(place["lat"], place["lon"], place["radius"]), build_opener(NoRedirect), AGENT)
+            except (OSError, ValueError) as error:
+                print("Wanderrouten:", type(error).__name__, getattr(error, "code", ""), flush=True)
+                raise Trouble("Der Dienst für Wanderrouten ist gerade überlastet. Bitte später „Kartendaten erneuern“."+(" Die bisherige Karte bleibt nutzbar." if place["version"] else ""))
+        read, store = fetch_all(pattern, keys, folder, lambda part: report(10+part*25), draw.HIKE if place["hike"] else draw.KEPT)
         with store, open(path, "wb") as pack:
-            index, preview = build(place, pack, lambda part: report(35+part*64), read, keys, shops)
+            index, preview = build(place, pack, lambda part: report(35+part*64), read, keys, shops, marked)
             size = pack.tell()
         finish(index, size, note=note, shops=count, source=source, preview=preview)
     except Trouble as error:

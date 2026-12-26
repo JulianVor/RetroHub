@@ -7,6 +7,7 @@ final class MapView extends Canvas implements Runnable {
     private final Maps owner;
     final MapStore.Area area;
     int cx,cy,zoom;
+    private final boolean hike;
     private final Font small=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
     private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
     private final Hashtable tiles=new Hashtable();
@@ -28,7 +29,7 @@ final class MapView extends Canvas implements Runnable {
     int px,py;
 
     MapView(Maps owner,MapStore.Area area) {
-        this.owner=owner; this.area=area;
+        this.owner=owner; this.area=area; hike=area.hike;
         wide=getWidth(); high=getHeight();
         if(area.viewZoom>=10 && area.viewZoom<=top()) { cx=area.viewX; cy=area.viewY; zoom=area.viewZoom; }
         else whole(240);
@@ -54,7 +55,7 @@ final class MapView extends Canvas implements Runnable {
             synchronized(this) { have=tiles.get(key(z,x,y)); }
             Image im=have instanceof Image?(Image)have:null;
             if(im==null) try { im=owner.store.tile(area,z,x,y); } catch(Exception missing) {}
-            if(im==null) im=owner.store.kept(z,x,y,false);
+            if(im==null) im=owner.store.kept(hike,z,x,y,false);
             if(im==null) continue;
             int n=TILE>>s;
             int[] from=new int[n*n],to=new int[TILE*TILE];
@@ -303,7 +304,7 @@ final class MapView extends Canvas implements Runnable {
                 Object tile="none";
                 try {
                     Image im=MapStore.tile(area,t[0],t[1],t[2]);
-                    if(im==null) im=owner.store.kept(t[0],t[1],t[2],online());
+                    if(im==null) im=owner.store.kept(hike,t[0],t[1],t[2],online());
                     if(im!=null) tile=im;
                     else if(online()) { tile=rough(t); if(tile==null) tile=NET; }
                 } catch(OutOfMemoryError full) {
@@ -363,21 +364,22 @@ final class MapView extends Canvas implements Runnable {
             while((list=wanted())!=null) {
                 String problem=null;
                 try {
-                    String command="map live "+((int[])list.elementAt(0))[0];
+                    String command="map live "+(hike?"W ":"")+((int[])list.elementAt(0))[0];
                     for(int i=0;i<list.size();i++) { int[] t=(int[])list.elementAt(i); command+=" "+t[1]+" "+t[2]; }
                     byte[] data=owner.link.fetch(command);
                     received+=data.length+300;
                     if(data.length==4 && data[0]=='W') {
                         if(++waited<30) { Thread.sleep(700); continue; }
                         problem="Der Server braucht zu lange";
-                    } else if(data.length<8 || data[0]!='L' || data[1]!='I' || data[2]!='V')
+                    } else if(data.length<8 || data[0]!='L' || data[1]!='I' || data[2]!='V' && data[2]!='T')
                         problem=data.length>2 && data[0]=='E'?new String(data,2,data.length-2,"UTF-8"):"Server aktualisieren";
                     else for(int at=3;at<data.length;) {
                         int[] t=(int[])list.elementAt(data[at]);
                         int length=MapStore.number(data,at+1);
                         at+=5;
                         put(key(t[0],t[1],t[2]),Image.createImage(data,at,length));
-                        owner.store.keep(t[0],t[1],t[2],data,at,length);
+                        // LIT: some hiking routes may be missing, so ask again another time.
+                        if(data[2]=='V') owner.store.keep(hike,t[0],t[1],t[2],data,at,length);
                         at+=length;
                     }
                 } catch(InterruptedException stop) { return; }

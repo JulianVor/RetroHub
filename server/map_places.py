@@ -201,9 +201,14 @@ def boxes(lat, lon, radius):
 
 
 def ask(box, opener, agent, waits=None):
+    """All places of one box as lines."""
     kinds = "|".join(AMENITIES)
     query = (f'[out:csv({",".join(COLUMNS)};false;"\\t")][timeout:60][bbox:{",".join(f"{v:.5f}" for v in box)}];'
              f'(nwr[amenity~"^({kinds})$"];nwr[shop];);out center;')
+    return request(query, opener, agent, waits)
+
+
+def request(query, opener, agent, waits=None):
     # Busy servers refuse at once with 429 or 504. Later attempts usually succeed.
     for wait in (*(waits or WAITS), 0):
         try:

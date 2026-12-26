@@ -1,10 +1,10 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.15.1 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.16.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
-1. Im Dashboard **Karten** öffnen, Postleitzahl oder Ort suchen, Umkreis und Detailstufe wählen, **Karte erstellen**. Für Ziele außerhalb Deutschlands Koordinaten eingeben, zum Beispiel `48.8584, 2.2945`.
+1. Im Dashboard **Karten** öffnen, Postleitzahl oder Ort suchen, Kartentyp, Umkreis und Detailstufe wählen, **Karte erstellen**. Für Ziele außerhalb Deutschlands Koordinaten eingeben, zum Beispiel `48.8584, 2.2945`.
 2. Der Server lädt das Gebiet und zeichnet es. Das dauert je nach Größe einige Minuten. Die Seite aktualisiert sich dabei selbst und kann geschlossen werden.
 3. Am W995 **Karten** öffnen (Taste **9**). Ist noch keine Karte auf dem Handy, fragt die App den Server von allein. Sonst **Aktualisieren** wählen. Neue Karten mit der Mitteltaste laden, Speicherzugriff erlauben.
 4. Zum Aktualisieren im Dashboard **Kartendaten erneuern**, danach am Handy **Aktualisieren** und **Diese laden** oder **Alle laden**. Übertragen werden nur Kartenteile, die sich geändert haben.
@@ -33,6 +33,16 @@ Karten aus 0.13.0 enthalten noch keine Läden. Im Dashboard einmal **Kartendaten
 - Es zählen Uhrzeit und Datum des Handys.
 - **Kartendaten erneuern** holt die Läden immer neu, auch wenn sich die Karte nicht geändert hat. Das dauert meist unter einer Minute, bei großen Gebieten länger. Ist der Dienst überlastet, bleiben die bisherigen Läden erhalten.
 
+## Wanderkarten
+
+- Im Dashboard beim Anlegen **Wandern** wählen oder eine vorhandene Karte mit **Zu Wandern wechseln** umstellen. Danach am Handy **Aktualisieren** und **Diese laden**. Bis die neue fertig ist, bleibt die bisherige verfügbar.
+- Farbige Linien sind markierte Wanderrouten: **rot** Fernwege, **orange** regionale, **violett** örtliche. Laufen mehrere auf demselben Weg, zählt die wichtigste Farbe, Schilder nennen auch die anderen. Hat eine Route keine Nummer, zeigt das Schild ihr gemaltes Wegzeichen, falls es einfach genug ist.
+- Gestrichelt sind Pfade und Feldwege. Dreieck: Gipfel, meist mit Höhe. Haus: Hütte, Schutzhütte oder Campingplatz. Stern: Aussicht. Tropfen: Trinkwasser. Blaues Viereck: Parkplatz. Pfeil: Wegweiser. Die Erklärung steht am Handy auch unter **Hilfe und Quelle**.
+- **Straße oder Ort suchen** findet dort auch Gipfel und Routen nach Namen und springt zur Stelle nahe der Kartenmitte. Läden und Öffnungszeiten sind ebenfalls enthalten.
+- Höhenlinien, Schwierigkeitsgrade und Routenplanung gibt es nicht. Wege und Routen pflegen Freiwillige bei OpenStreetMap, sie können fehlen, gesperrt oder verlegt sein. Im Gelände nicht allein auf die Karte verlassen.
+- Die Routen kommen vom selben Dienst wie die Läden. Ist er überlastet, versucht der Server es einige Minuten lang. Klappt es nicht, meldet das Dashboard einen Fehler und eine frühere Karte bleibt nutzbar.
+- Online gilt: In der weiten Ansicht erscheint nur eine Auswahl der Routen. Antwortet der Routendienst nicht, zeigt das Handy vorläufige Teile, merkt sie sich nicht und fragt später neu.
+
 ## Online nachladen
 
 - **Online-Karte** in der Kartenliste zeigt jede Gegend übers Netz. Sie beginnt am ersten Wetterort des Dashboards. **Ort suchen** kennt Orte und Postleitzahlen in Deutschland, Straßen nur in Offline-Karten.
@@ -48,6 +58,7 @@ Karten aus 0.13.0 enthalten noch keine Läden. Im Dashboard einmal **Kartendaten
 | Gebiet | Umkreis | Detail | Größe |
 | --- | --- | --- | --- |
 | Hamburg | 5 km | sehr nah | etwa 13 MB |
+| Brocken, Wanderkarte | 5 km | sehr nah | etwa 3 MB |
 | Hamburg | 20 km (nur gemessen, nicht wählbar) | normal | etwa 41 MB |
 
 Auf dem Land sind Karten deutlich kleiner. Höchstens acht Karten, bis 15 km Umkreis, die Stufe „sehr nah“ bis 10 km.
@@ -68,5 +79,7 @@ Kartendaten: [OpenFreeMap](https://openfreemap.org/) [© OpenMapTiles](https://w
 server/map_places.py fragt Läden bei der Overpass-Instanz von private.coffee ab, die laut OpenStreetMap-Wiki für beliebige Projekte offen ist. Dieser Anbieter sieht die Server-IP und das Gebiet. Die Läden bilden einen eigenen Block der Karte, die Öffnungszeiten sind für das Handy in Minuten je Wochentag umgerechnet.
 
 server/map_build.py läuft je Karte als eigener Prozess, liest Vektorkacheln der Stufen 10 bis 14 und zeichnet daraus mit Pillow PNG-Kacheln bis Stufe 15 oder 16. Je 4 × 4 Kacheln bilden einen Block mit Prüfsumme. Das Handy holt mit `map list` die Blockliste und mit `map next` die fehlenden Blöcke in verschlüsselten Teilen von höchstens 32 KB über /v1/sync.
+
+server/map_trails.py holt die Wanderrouten bei Overpass, weil die Vektorkacheln nur Wege mit Namen kennen. Die Routen der genauesten Stufe gelten für alle Zoomstufen.
 
 server/map_live.py zeichnet einzelne Kacheln mit einer festen, kleinen Palette auf Abruf. `map live` liefert bis zu vier sichtbare Kacheln in einer Antwort, `map shops` die nächsten Läden. Während der Server arbeitet, antwortet er mit WAIT.

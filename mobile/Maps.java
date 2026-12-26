@@ -123,7 +123,7 @@ final class Maps implements CommandListener,Runnable {
             } else if(a.fresh()) { kind=1; text=a.version.length()==0?"unvollständig":"Update da"; }
             else if(a.version.length()==0) { kind=1; text="unvollständig"; }
             else text=MapStore.size(a.bytes);
-            list.append(a.name+" ("+text+")",mark(kind));
+            list.append(a.name+((a.usable()?a.hike:a.serverHike)?" · Wandern":"")+" ("+text+")",mark(kind));
         }
         if(link!=null || store.caching())
             list.append("Online-Karte"+(store.cached>0?" ("+MapStore.size(store.cached)+" gemerkt)":" (lädt übers Netz)"),mark(4));
@@ -201,6 +201,7 @@ final class Maps implements CommandListener,Runnable {
                 options.append("Ganze Karte zeigen",null);
                 options.append("Hilfe und Quelle",null);
                 if(link!=null && area!=store.live) options.append("Online nachladen: "+(store.online?"Ein":"Aus"),null);
+                if(area==store.live) options.append("Kartentyp: "+(area.hike?"Wandern":"Standard"),null);
                 if(places!=null) options.append(LAST,null);
                 if(view.pin!=null) options.append(UNPIN,null);
                 options.addCommand(back);
@@ -221,6 +222,15 @@ final class Maps implements CommandListener,Runnable {
                 groups.addCommand(back);
                 show(groups);
             } else if(picked.equals(LAST)) show(places);
+            else if(picked.startsWith("Kartentyp")) {
+                // A new view, so that no tile of the other type stays or arrives late.
+                boolean gps=view.tracking();
+                leave();
+                area.hike=!area.hike;
+                store.remember();
+                map(area);
+                if(gps) view.gps(true);
+            }
             else if(picked.startsWith("Online nachladen")) {
                 store.online=!store.online;
                 store.remember();
@@ -238,6 +248,8 @@ final class Maps implements CommandListener,Runnable {
                 Form f=new Form("Karten");
                 f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: eigener Standort\n0: ganze Karte\n\n"
                     +(link==null?"":"Online geladen seit dem Öffnen: "+view.received()+"\n\n")
+                    +(area.hike?"Wanderwege\nRot: Fernweg\nOrange: regional\nViolett: örtlich\nSchild: Nummer oder Wegzeichen\nGestrichelt: Pfad oder Feldweg\n\n"
+                        +"Zeichen\nDreieck: Gipfel mit Höhe\nHaus: Hütte oder Campingplatz\nStern: Aussicht\nTropfen: Trinkwasser\nBlaues Viereck: Parkplatz\nPfeil: Wegweiser\n\n":"")
                     +"Kartendaten: OpenFreeMap © OpenMapTiles, Data from OpenStreetMap (openstreetmap.org/copyright)");
                 f.addCommand(back);
                 show(f);

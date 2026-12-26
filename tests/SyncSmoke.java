@@ -397,7 +397,7 @@ public class SyncSmoke extends RetroHub {
         Maps ui=new Maps(display,home,link);
         ui.begin();
         javax.microedition.lcdui.List list=maplist(display,"Testgebiet (neu, ");
-        if(list.size()!=3 || !list.getString(2).startsWith("Online-Karte (lädt") || !list.getString(1).equals("Wartet (wird erstellt)")) throw new Exception("map list");
+        if(list.size()!=3 || !list.getString(2).startsWith("Online-Karte (lädt") || !list.getString(1).equals("Wartet · Wandern (wird erstellt)")) throw new Exception("map list");
         MapStore store=ui.store;
         MapStore.Area a=(MapStore.Area)store.areas.elementAt(0);
         PhotoSync wifi=new PhotoSync(display,home,link);
@@ -528,6 +528,21 @@ public class SyncSmoke extends RetroHub {
         task.invoke(ui,new Object[]{"places"});
         PlaceList shops=shoplist(display,null);
         if(!names(shops).startsWith("Immer Zu|Großmarkt Süd|")) throw new Exception("online shops "+names(shops));
+        // The other type: new view, own pictures, own memory.
+        if(ui.store.kept(true,13,view.cx>>11,view.cy>>11,false)!=null) throw new Exception("mixed types");
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"more",null),view);
+        javax.microedition.lcdui.List choice=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        for(int i=0;i<choice.size();i++) if(choice.getString(i).equals("Kartentyp: Standard")) choice.setSelectedIndex(i,true);
+        ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choice);
+        MapView walk=(MapView)field(ui,"view",null);
+        if(walk==view || !ui.store.live.hike || walk.cx!=view.cx) throw new Exception("type");
+        for(int n=0;n<300 && pictures(walk)<2;n++) Thread.sleep(20);
+        for(int n=0;n<50 && ui.store.kept(true,13,walk.cx>>11,walk.cy>>11,false)==null;n++) Thread.sleep(20);
+        if(pictures(walk)<2 || ui.store.kept(true,13,walk.cx>>11,walk.cy>>11,false)==null) throw new Exception("hiking tiles "+walk.note);
+        MapStore reread=new MapStore();
+        reread.load();
+        if(!reread.live.hike) throw new Exception("type not stored");
+        view=walk;
         java.util.Vector towns=MapStore.remoteSearch(link,"Lüneburg");
         if(towns.size()==0 || !((String[])towns.elementAt(0))[0].startsWith("Lüneburg")) throw new Exception("towns");
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"back",null),view);
@@ -541,7 +556,7 @@ public class SyncSmoke extends RetroHub {
         if(again.cx!=view.cx || again.cy!=view.cy) throw new Exception("moved to "+again.cx);
         offline.commandAction((javax.microedition.lcdui.Command)field(offline,"back",null),again);
         offline.store.clear(offline);
-        if(offline.store.cached!=0 || offline.store.kept(13,again.cx>>11,again.cy>>11,false)!=null) throw new Exception("clear");
+        if(offline.store.cached!=0 || offline.store.kept(false,13,again.cx>>11,again.cy>>11,false)!=null) throw new Exception("clear");
         // A failing server is not asked all the time.
         ui=new Maps(display,home,new DeviceLink("http://127.0.0.1:1","0000100002000030000400005000060000700008"));
         ui.store.load();
@@ -563,7 +578,7 @@ public class SyncSmoke extends RetroHub {
             a.id="x"; a.name="Klein"; a.version="v"; a.max=15; a.radius=5; a.micro=1420000;
             a.x=ui.store.live.viewX; a.y=ui.store.live.viewY; a.viewX=a.x; a.viewY=a.y; a.viewZoom=15;
             // The picture one step further out is known already.
-            for(int y=(a.y>>9)-1;y<=(a.y>>9)+1;y++) for(int x=(a.x>>9)-1;x<=(a.x>>9)+1;x++) ui.store.keep(15,x,y,PNG,0,PNG.length);
+            for(int y=(a.y>>9)-1;y<=(a.y>>9)+1;y++) for(int x=(a.x>>9)-1;x<=(a.x>>9)+1;x++) ui.store.keep(false,15,x,y,PNG,0,PNG.length);
             java.lang.reflect.Method map=Maps.class.getDeclaredMethod("map",new Class[]{MapStore.Area.class});
             map.setAccessible(true);
             map.invoke(ui,new Object[]{a});
@@ -598,6 +613,8 @@ public class SyncSmoke extends RetroHub {
                 }
             }
             view.close();
+            Thread.sleep(400);
+            ui.store.clear(ui);
         }
     }
 

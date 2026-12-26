@@ -10,6 +10,8 @@ final class MapStore {
     static final int BLOCK=4, HEAD=4*BLOCK*BLOCK, ENTRY=13, NAMES=7<<28;
 
     static final class Area {
+        /** Hiking style: of the tiles on the card, and of the map on the server. */
+        boolean hike,serverHike;
         String id,name,version="",url="";
         int x,y,radius,micro,max;
         int viewX,viewY,viewZoom;
@@ -87,6 +89,7 @@ final class MapStore {
                         in.readFully(e);
                         a.have.put(key(e),e);
                     }
+                    a.hike=in.available()>0 && in.readBoolean();  // Missing before 0.16.0
                     a.count();
                     areas.addElement(a);
                 } catch(IOException damaged) {}
@@ -103,6 +106,7 @@ final class MapStore {
         out.writeInt(a.viewX); out.writeInt(a.viewY); out.writeInt(a.viewZoom);
         out.writeInt(a.have.size());
         for(Enumeration e=a.have.elements();e.hasMoreElements();) out.write((byte[])e.nextElement());
+        out.writeBoolean(a.hike);
         byte[] data=buf.toByteArray();
         RecordStore db=RecordStore.openRecordStore("rh-maps",true);
         try {
@@ -126,6 +130,7 @@ final class MapStore {
             Area a=find(f[0]);
             if(a==null) { a=new Area(); a.id=f[0]; areas.addElement(a); }
             a.name=f[1]; a.serverState=f[2]; a.serverVersion=f[3]; a.serverBytes=Integer.parseInt(f[4]);
+            a.serverHike=f.length>5 && f[5].equals("W");
         }
     }
 
@@ -216,6 +221,7 @@ final class MapStore {
         DataInputStream head=new DataInputStream(new ByteArrayInputStream(raw,11,raw.length-11));
         a.x=head.readInt(); a.y=head.readInt(); a.radius=head.readUnsignedShort(); a.micro=head.readInt();
         a.name=head.readUTF();
+        a.hike=a.serverHike;
         prepare(a);
         int count=head.available()/ENTRY,first=raw.length-count*ENTRY,total=0,done=0;
         boolean[] need=new boolean[count];
@@ -439,12 +445,14 @@ final class MapStore {
                 DataInputStream in=new DataInputStream(new ByteArrayInputStream(db.getRecord(1)));
                 online=in.readBoolean(); cache=in.readUTF(); cached=in.readInt();
                 live.viewX=in.readInt(); live.viewY=in.readInt(); live.viewZoom=in.readInt();
+                live.hike=in.available()>0 && in.readBoolean();
                 return;
             }
             ByteArrayOutputStream buf=new ByteArrayOutputStream();
             DataOutputStream out=new DataOutputStream(buf);
             out.writeBoolean(online); out.writeUTF(cache); out.writeInt(cached);
             out.writeInt(live.viewX); out.writeInt(live.viewY); out.writeInt(live.viewZoom);
+            out.writeBoolean(live.hike);
             byte[] data=buf.toByteArray();
             if(db.getNumRecords()==0) db.addRecord(data,0,data.length); else db.setRecord(1,data,0,data.length);
         } finally { db.closeRecordStore(); }
@@ -454,13 +462,13 @@ final class MapStore {
 
     boolean caching() { return cache.length()>0; }
 
-    private String place(int zoom,int x,int y) { return cache+zoom+"-"+(x>>4)+"-"+(y>>4)+"/"; }
+    private String place(boolean hike,int zoom,int x,int y) { return cache+(hike?"w":"")+zoom+"-"+(x>>4)+"-"+(y>>4)+"/"; }
 
     /** A tile kept from an earlier look, or null. Old ones are fetched again when there is a network. */
-    Image kept(int zoom,int x,int y,boolean network) {
+    Image kept(boolean hike,int zoom,int x,int y,boolean network) {
         if(cache.length()==0) return null;
         try {
-            FileConnection f=(FileConnection)Connector.open(place(zoom,x,y)+x+"-"+y+".rhm",Connector.READ);
+            FileConnection f=(FileConnection)Connector.open(place(hike,zoom,x,y)+x+"-"+y+".rhm",Connector.READ);
             try {
                 if(!f.exists() || network && System.currentTimeMillis()-f.lastModified()>OLD) return null;
                 byte[] png=new byte[(int)f.fileSize()];
@@ -472,7 +480,7 @@ final class MapStore {
     }
 
     /** Keeping is optional: without room or permission the map still works. */
-    synchronized void keep(int zoom,int x,int y,byte[] data,int at,int length) {
+    synchronized void keep(boolean hike,int zoom,int x,int y,byte[] data,int at,int length) {
         if(broken || cached>MOST) return;
         try {
             // Once per start, because the card may have been emptied or exchanged.
@@ -483,7 +491,7 @@ final class MapStore {
                 PodcastFiles.folder(dir);
                 if(!dir.equals(cache)) { cache=dir; remember(); }
             }
-            String dir=place(zoom,x,y);
+            String dir=place(hike,zoom,x,y);
             if(!folders.containsKey(dir)) { PodcastFiles.folder(dir); folders.put(dir,""); }
             FileConnection f=PodcastFiles.open(dir+x+"-"+y+".rhm");
             try {
