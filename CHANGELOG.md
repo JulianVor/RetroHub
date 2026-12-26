@@ -1,3 +1,8 @@
+# 0.11.3 · Zehn-Sekunden-Sprünge im Podcast-Player
+
+- Links springt zehn Sekunden zurück, rechts zehn Sekunden vor. Auch in der Pause wird die neue Position direkt gespeichert.
+- Nur die JAR auf dem W995 aktualisieren.
+
 # 0.11.2 · Sendungscover auf dem W995
 
 - Abos zeigen das jeweilige RSS-Sendungsbild. Beim Laden und bei fehlendem Bild erscheint ein Podcastsymbol.

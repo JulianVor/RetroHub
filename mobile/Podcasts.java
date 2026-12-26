@@ -404,6 +404,25 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         }).start();
     }
 
+    void skip(PodcastPanel screen,int seconds) {
+        Player p=player;
+        if(p==null || playing!=screen || closed) return;
+        try {
+            long now=p.getMediaTime(),duration=p.getDuration();
+            if(now<0) throw new IOException();
+            long target=Math.max(0L,now+seconds*1000000L);
+            if(duration>0) target=Math.min(duration,target);
+            // The MP3 decoder can round the requested time to a frame boundary.
+            long actual=p.setMediaTime(target);
+            if(actual<0) throw new IOException();
+            int position=(int)(actual/1000000L);
+            screen.update(position,(int)(duration/1000000L));
+            bookmark(position);
+        } catch(Exception e) {
+            if(player==p && !closed) error("Springen nicht möglich.",screen);
+        }
+    }
+
     private void checkpoint(Player p) {
         long time=p.getMediaTime();
         if(time>=0) bookmark((int)(time/1000000L));

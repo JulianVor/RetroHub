@@ -271,10 +271,23 @@ public class SyncSmoke extends RetroHub {
         t.title="Offline"; t.show="Test"; t.date=""; t.id=id;
         files.download(t,link,wifi,ui);
         TestPlayer player=new TestPlayer();
+        PodcastPanel panel=new PodcastPanel(ui,PodcastPanel.PLAYER,t,null,0);
+        field(ui,"track",t); field(ui,"player",player); field(ui,"playing",panel);
+        int left=panel.getKeyCode(PodcastPanel.LEFT),right=panel.getKeyCode(PodcastPanel.RIGHT);
+        player.time=3000000L;
+        panel.keyPressed(left);
+        if(player.time!=0) throw new Exception("skip before start");
+        player.time=player.getDuration()-4000000L;
+        panel.keyPressed(right);
+        if(player.time!=player.getDuration()) throw new Exception("skip past end");
         player.time=813900000L;
-        field(ui,"track",t); field(ui,"player",player); field(ui,"playing",new PodcastPanel(ui,PodcastPanel.PLAYER,t,null,0));
+        panel.keyPressed(right);
+        if(player.time!=823900000L || player.state!=TestPlayer.STARTED || t.seconds!=823)
+            throw new Exception("skip forward");
         ui.pause();
-        if(player.state==TestPlayer.STARTED) throw new Exception("pause");
+        panel.keyPressed(left);
+        if(player.state!=TestPlayer.PREFETCHED || player.time!=813900000L || t.seconds!=813)
+            throw new Exception("skip while paused");
         ui.shutdown();
         PodcastFiles restored=new PodcastFiles(host);
         restored.load();

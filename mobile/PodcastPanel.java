@@ -121,6 +121,10 @@ final class PodcastPanel extends PodcastCanvas {
 
     protected void keyPressed(int key) {
         int a=getGameAction(key);
+        if(mode==PLAYER && (a==LEFT || a==RIGHT)) {
+            owner.skip(this,a==LEFT?-10:10);
+            return;
+        }
         if(a==FIRE || (a==RIGHT && items!=null)) {
             if(primary!=null) owner.commandAction(primary,this);
             return;
@@ -261,6 +265,12 @@ final class PodcastPanel extends PodcastCanvas {
             int x=w-12-normal.stringWidth(right);
             label(g,left,normal,12,foot+12,x-14,SOFT);
             label(g,right,normal,x,foot+12,w-x,SOFT);
+            if(play) {
+                String hint="< 10 s >";
+                int pos=(w-normal.stringWidth(hint))/2;
+                if(pos>=16+normal.stringWidth(left) && w-pos<=x-4)
+                    label(g,hint,bold,(w-bold.stringWidth(hint))/2,foot+12,w,MINT);
+            }
         } else {
             g.setColor(0x373c55); g.drawLine(12,foot,w-12,foot);
             boolean offline=track.url.length()>0;
