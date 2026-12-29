@@ -61,6 +61,7 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
     private void options() {
         final List list=new List("Fotos",Choice.IMPLICIT);
         list.append("Neue hochladen (WLAN)",null);
+        list.append("Speicher freigeben",null);
         list.append("Neu laden",null);
         if(full) list.append("Drehen",null);
         final Command leave=new Command("Zurück",Command.BACK,1);
@@ -70,20 +71,21 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
             public void commandAction(Command c,Displayable d) {
                 if(c!=leave && c!=List.SELECT_COMMAND) return;
                 int choice=c==leave?-1:list.getSelectedIndex();
-                if(choice==0) {
+                if(choice==0 || choice==1) {
                     visit=true;
-                    new PhotoSync(display,home,here,link).begin();
+                    PhotoSync sync=new PhotoSync(display,home,here,link);
+                    if(choice==0) sync.begin(); else sync.release();
                     return;
                 }
                 display.setCurrent(here);
-                if(choice==1) { if(full) full(false); deep=true; again(); }
-                else if(choice==2) rotate();
+                if(choice==2) { if(full) full(false); deep=true; again(); }
+                else if(choice==3) rotate();
             }
         });
         display.setCurrent(list);
     }
 
-    /** Back from uploading: marks and photos may have changed. */
+    /** Back from uploading or deleting: marks and photos may have changed. */
     protected void showNotify() {
         if(!visit) return;
         visit=false;

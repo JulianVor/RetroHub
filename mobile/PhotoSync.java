@@ -35,6 +35,8 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
     private final Vector sent=new Vector();
     private Vector safe;
     private boolean erasing;
+    /** Only deletes photos Google already has. Needs hardly any data, so any connection will do. */
+    private boolean release;
 
     /** Goes back to "from". Only the start screen shows the state. */
     PhotoSync(Display display,Displayable home,Displayable from,DeviceLink link) {
@@ -54,8 +56,15 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
         new Thread(this).start();
     }
 
+    void release() {
+        release=true;
+        stop=false;
+        screen("Suche Fotos …",false);
+        new Thread(this).start();
+    }
+
     private void screen(String text,boolean gauge) {
-        form=new Form("Fotos");
+        form=new Form(release?"Speicher freigeben":"Fotos");
         state=new StringItem(null,text);
         form.append(state);
         bar=null;
@@ -77,7 +86,7 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
     }
 
     private void state(String note) {
-        if(home instanceof HomeScreen && ((HomeScreen)home).preview!=0) ((HomeScreen)home).update(6,note,note);
+        if(!release && home instanceof HomeScreen && ((HomeScreen)home).preview!=0) ((HomeScreen)home).update(6,note,note);
     }
 
     private void finish(final String text,final boolean offer) {
@@ -88,7 +97,7 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
                 screen(text,false);
                 ready=offer;
                 form.addCommand(offer?start:again);
-                form.addCommand(router);
+                if(!release) form.addCommand(router);
             }
         });
     }
@@ -111,7 +120,7 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
             screen("Lösche …",true);
             new Thread(this).start();
         }
-        else if(c==again) begin();
+        else if(c==again) { if(release) release(); else begin(); }
         else if(c==router) {
             edit=new TextBox("Router-Adresse",gateway,15,TextField.ANY);
             edit.addCommand(keep);
@@ -248,6 +257,7 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
         try {
             if(erasing) { erasing=false; erase(); }
             else if(ready) { ready=false; upload(); }
+            else if(release) uploaded();
             else check();
         } catch(SecurityException ex) {
             finish("Zugriff auf die Fotos wurde nicht erlaubt. In den Berechtigungen der App das Lesen und Schreiben von Benutzerdaten erlauben.",false);
@@ -258,6 +268,18 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
 
     private static final class Problem extends Exception {
         Problem(String text) { super(text); }
+    }
+
+    /** All photos on the phone. The server then says which of them Google has. */
+    private void uploaded() throws Exception {
+        ask(new byte[0],"photos");
+        if(!Camera.possible()) throw new Problem("Dieses Gerät gibt Apps keine Dateien frei.");
+        camera=new Camera(this);
+        camera.find(false);
+        sent.removeAllElements();
+        for(int i=0;i<camera.lines.size();i++) sent.addElement(new String[]{(String)camera.urls.elementAt(i),(String)camera.lines.elementAt(i)});
+        if(sent.size()==0) finish("Keine Kamerafotos auf dem Handy.",false);
+        else if(!stop) offer(null);
     }
 
     private void check() throws Exception {
@@ -349,7 +371,14 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
                 for(int i=from;i<to;i++) if(mask.charAt(2+i-from)=='1') there.addElement(sent.elementAt(i));
             } catch(Problem no) { trouble=no.getMessage(); }
         }
-        if(trouble!=null) text+="\n\nLöschen vom Handy ist gerade nicht möglich: "+trouble;
+        if(release) {
+            if(trouble!=null) throw new Problem("Löschen ist gerade nicht möglich: "+trouble);
+            long bytes=0;
+            for(int i=0;i<there.size();i++) bytes+=Long.parseLong(PhonePlanner.split(((String[])there.elementAt(i))[1],'\t')[1]);
+            int others=sent.size()-there.size();
+            text=there.size()==0?"Nichts zu löschen. Keines der "+sent.size()+" Fotos auf dem Handy liegt nachweislich bei Google. Bitte erst hochladen."
+                :"Das macht "+amount(bytes)+" frei."+(others>0?" "+others+(others==1?" weiteres Foto bleibt":" weitere Fotos bleiben")+" auf dem Handy, weil der Upload nicht nachweisbar ist.":"");
+        } else if(trouble!=null) text+="\n\nLöschen vom Handy ist gerade nicht möglich: "+trouble;
         if(there.size()==0) { finish(text,false); return; }
         final String question=text+"\n\n"+there.size()+(there.size()==1?" Foto liegt":" Fotos liegen")+" nachweislich bei Google. Jetzt endgültig vom Handy löschen?";
         display.callSerially(new Runnable() {

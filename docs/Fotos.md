@@ -19,7 +19,7 @@ Server und JAR aktualisieren. Den zweiten Bereich wie oben eintragen, im Dashboa
 
 - Übersicht: Pfeiltasten wählen, Mitteltaste öffnet, 0 lädt neu und durchsucht das Handy gründlich.
 - Einzelbild: links und rechts blättern, Mitteltaste oder 5 vergrößert in zwei Stufen, dann verschieben die Pfeiltasten den Ausschnitt. 0 dreht das Bild, sodass Querformat den Bildschirm füllt.
-- Linke Taste „Optionen“: neue Fotos hochladen, neu laden, drehen.
+- Linke Taste „Optionen“: neue Fotos hochladen, Speicher freigeben, neu laden, drehen.
 
 Vorschaubilder von Handyfotos liest die App direkt von der Speicherkarte. Cloud-Fotos verkleinert der Server auf Bildschirmgröße, eine Antwort ist höchstens etwa 26 KB groß. Große Handyfotos erscheinen erst grob und werden dann scharf. Beim ersten Öffnen liest die App alle Fotos einmal ein, danach nur noch neue.
 
@@ -37,7 +37,13 @@ Durchsucht werden DCIM auf Speicherkarte und Telefon sowie der ältere Kameraord
 
 ### Danach vom Handy löschen
 
-Nach dem Hochladen fragt der Server bei Google nach, welche der eben übertragenen Fotos dort wirklich vorhanden sind. Nur diese bietet die App zum Löschen an. **Löschen** entfernt sie endgültig vom Handy, **Behalten** ändert nichts. Vor jedem Löschen prüft die App, ob die Datei noch dieselbe ist. Das Telefon kann zusätzlich um Erlaubnis zum Schreiben fragen. Früher hochgeladene Fotos bietet die App nicht an.
+Nach dem Hochladen fragt der Server bei Google nach, welche der eben übertragenen Fotos dort wirklich vorhanden sind. Nur diese bietet die App zum Löschen an. **Löschen** entfernt sie endgültig vom Handy, **Behalten** ändert nichts. Vor jedem Löschen prüft die App, ob die Datei noch dieselbe ist. Das Telefon kann zusätzlich um Erlaubnis zum Schreiben fragen. Früher hochgeladene Fotos löscht „Speicher freigeben“.
+
+### Speicher freigeben ab 0.27.0
+
+„Fotos → Optionen → Speicher freigeben“ prüft alle Kamerafotos auf dem Handy und nennt Anzahl und Größe derer, die nachweislich bei Google liegen. Erst nach **Löschen** entfernt die App diese endgültig vom Handy. Alle anderen bleiben. In der Übersicht erscheinen die gelöschten Fotos weiter aus der Cloud. WLAN ist dafür nicht nötig.
+
+Bei Uploads aus Versionen vor 0.25.0 ermittelt der Server die Kennung bei Google nachträglich beim Öffnen der Übersicht. Das gelingt nur, wenn das Foto in der Merkliste steht und Name und Aufnahmezeit eindeutig passen. Sonst bleibt es auf dem Handy.
 
 Google Fotos ist danach der einzige Speicherort. Wer ein Foto dort löscht, verliert es ganz.
 

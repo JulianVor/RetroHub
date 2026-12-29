@@ -1,4 +1,4 @@
-# RetroHub 0.26.0
+# RetroHub 0.27.0
 
 ## Hauptmenü auf dem W995
 

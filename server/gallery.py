@@ -174,6 +174,27 @@ def local(dev, text):
     return "OK"
 
 
+def near(taken, seconds):
+    """Cameras know no time zone, so whole quarters may differ, but never more than half a day or so."""
+    gap = abs(taken-seconds)
+    return gap <= 14*3600 and min(gap % 900, 900-gap % 900) <= 5
+
+
+def prove(items, lines, known):
+    """Google's id for uploads of versions before 0.25: sent according to the list, same name, same time, no doubt."""
+    names, out = {}, {}
+    for x in items:
+        names.setdefault(x["name"].lower(), []).append(x)
+    for line in lines:
+        name, _, seconds = line.split("\t")
+        key = photos.fingerprint(line)
+        if key in known and known[key] is None:
+            found = [x for x in names.get(name.rsplit("/", 1)[-1].lower()[:200], []) if near(x["taken"], int(seconds))]
+            if len({x["taken"] for x in found}) == 1:
+                out[key] = found[0]["id"]
+    return out
+
+
 def merge(items, lines, known):
     """Pairs of cloud and phone positions, newest first, None where a photo is missing. No photo appears twice.
 
@@ -200,10 +221,9 @@ def merge(items, lines, known):
         found = names.get(name, [])
         for c in found:
             gap = abs(items[c]["taken"]-seconds)
-            # Cameras know no time zone, so whole quarters may differ, but never more than half a day or so.
-            near = gap <= 14*3600 and min(gap % 900, 900-gap % 900) <= 5
-            if near or key in known and known[key] is None and len(found) == 1:
-                guesses.append((not near, gap, n, c))
+            fits = near(items[c]["taken"], seconds)
+            if fits or key in known and known[key] is None and len(found) == 1:
+                guesses.append((not fits, gap, n, c))
     for _, _, n, c in sorted(guesses):
         if n not in done and (c not in mates or files[mates[c]][1] == files[n][1]):
             mates.setdefault(c, n)
@@ -223,6 +243,12 @@ def mixed(view, who, lines, count, offset):
     if not offset:
         with photos.closing(photos.database()) as db:
             known = dict(db.execute("SELECT key,item FROM photos WHERE account=?", (who,)))
+            with db:
+                for key, item in prove(view["items"], lines, known).items():
+                    # Copies with the same content are the same photo.
+                    db.execute("UPDATE photos SET item=? WHERE item IS NULL AND account=? AND content=(SELECT content FROM photos WHERE account=? AND key=?)",
+                               (item, who, who, key))
+                    known[key] = item
         view["mixed"] = merge(view["items"], lines, known)
     rows = view.get("mixed", [])
     out = [f"M\t{len(rows)}"]

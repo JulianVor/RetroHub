@@ -162,6 +162,8 @@ for name,stamp in (("NEW.JPG",int(time.time())+1000),("C3.JPG",newest-3*86400+36
     exif=b"Exif\0\0MM\0*\0\0\0\x08"+struct.pack(">HHHIHHI",1,0x112,3,1,6,0,26)+struct.pack(">HHHIIHHIII",2,0x201,4,1,56,0x202,4,1,len(little),0)+little
     shot.save("build/gallery/"+name,"JPEG",quality=85,exif=exif)
     os.utime("build/gallery/"+name,(stamp,stamp))
+    if name=="C3.JPG":  # Sent by an old version: known, but without Google's id. The gallery finds it by name and time.
+        ph.remember(ph.account(s["links"]["photos"]),ph.fingerprint("100MSDCF/C3.JPG\t%d\t%d"%(os.path.getsize("build/gallery/C3.JPG"),stamp)),"c3")
 def picture_for_test(url):
     from io import BytesIO
     w,h=map(int,re.search("=w([0-9]+)-h([0-9]+)",url).groups())

@@ -252,3 +252,22 @@ def test_many_photos(cloud):
         assert head == "M\t2011" and rows
         at += len(rows)
     assert at == 2011
+
+
+def test_old_uploads_get_their_id(cloud):
+    """Deleting needs an id that Google confirms. Name and time of a recorded upload lead to it, a guess does not."""
+    from datetime import datetime
+    who = p.account(dict(email="demo@example.org"))
+    seconds = int(datetime.fromisoformat("2026-12-04T23:30:00+00:00").timestamp())
+    good, copy, other, never = (f"1/{n}\t9\t{t}" for n, t in (("DSC3.JPG", seconds+3600), ("COPY.JPG", 5), ("DSC4.JPG", seconds), ("DSC5.JPG", seconds+2*86400)))
+    p.remember(who, p.fingerprint(good), "same")
+    p.remember(who, p.fingerprint(copy), "same")
+    p.remember(who, p.fingerprint(other), "other")  # Same name, but another day.
+    lines = "\n".join((good, copy, other, never))
+    assert cloud.bulk(b"V"+lines.encode()) == "V\t0000"
+    token = opened(cloud).split("\t")[1]
+    assert cloud.bulk(b"G0\n"+lines.encode()) == "OK"
+    assert cloud.send(f"gallery mix {token} 4 0").startswith("M\t")
+    assert cloud.bulk(b"V"+lines.encode()) == "V\t1100"
+    del cloud.media["m3"]
+    assert cloud.bulk(b"V"+lines.encode()) == "V\t0000"

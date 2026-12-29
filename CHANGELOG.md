@@ -1,3 +1,8 @@
+# 0.27.0 · Speicher freigeben
+
+- „Fotos → Optionen → Speicher freigeben“ löscht nach Rückfrage alle Kamerafotos vom Handy, die nachweislich bei Google liegen. Alle anderen bleiben.
+- Server und JAR aktualisieren, zuerst den Server.
+
 # 0.26.0 · Eine Übersicht für alle Fotos
 
 - „Fotos“ öffnet direkt die Übersicht. Sie zeigt Handy- und Cloud-Fotos zusammen, jedes nur einmal.

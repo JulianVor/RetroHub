@@ -819,7 +819,7 @@ public class SyncSmoke extends RetroHub {
         // Left key: options with uploading first. Afterwards the list is read again.
         g.commandAction((javax.microedition.lcdui.Command)field(g,"options",null),g);
         javax.microedition.lcdui.List list=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
-        if(!list.getString(0).startsWith("Neue hochladen") || list.size()!=2) throw new Exception("options");
+        if(!list.getString(0).startsWith("Neue hochladen") || !list.getString(1).equals("Speicher freigeben") || list.size()!=3) throw new Exception("options");
         new java.io.File("build/card/e/DCIM/100MSDCF/NEW.JPG").delete();
         java.lang.reflect.Field heard=javax.microedition.lcdui.Displayable.class.getDeclaredField("listener");
         heard.setAccessible(true);
@@ -835,11 +835,27 @@ public class SyncSmoke extends RetroHub {
         for(int i=0;i<100 && display.getCurrent()!=home;i++) Thread.sleep(20);
         if(display.getCurrent()!=home) throw new Exception("gallery home");
         DeviceLink dead=new DeviceLink("http://127.0.0.1:1","0000100002000030000400005000060000700008");
+        // Free memory: only what Google has. Everything else stays, and keeping changes nothing.
+        PhotoSync free=new PhotoSync(display,home,home,link);
+        for(int round=0;round<2;round++) {
+            free.release();
+            String asks=wait("Das macht 1,");
+            if(asks.indexOf("3 weitere Fotos bleiben")<0 || asks.indexOf("1 Foto liegt nachweislich bei Google. Jetzt endgültig vom Handy löschen?")<0) throw new Exception("free "+asks);
+            if(!new java.io.File("build/card/e/DCIM/100MSDCF/C3.JPG").isFile()) throw new Exception("deleted without asking");
+            free.commandAction((javax.microedition.lcdui.Command)field(free,round==0?"retain":"erase",null),display.getCurrent());
+            if(round==0) Thread.sleep(200);
+        }
+        wait("1 Foto vom Handy gelöscht");
+        if(new java.io.File("build/card/e/DCIM/100MSDCF/C3.JPG").exists() || !new java.io.File("build/card/e/DCIM/100MSDCF/ö 2.jpg").isFile()
+            || !new java.io.File("build/card/c/pictures/camera_semc/OLD.JPG").isFile()) throw new Exception("freed wrong photos");
+        free.release();
+        wait("Nichts zu löschen. Keines der 3 Fotos");
+        free.commandAction((javax.microedition.lcdui.Command)field(free,"back",null),display.getCurrent());
         // Without the server the photos on the phone stay visible. Without permission those at Google.
         g=new Gallery(display,home,dead);
         g.begin();
         shows(g,"page ");
-        if(g.total!=4 || g.alone==null) throw new Exception("alone "+g.total);
+        if(g.total!=3 || g.alone==null) throw new Exception("alone "+g.total);
         g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
         System.setProperty("test.denied","1");
         g=new Gallery(display,home,link);
