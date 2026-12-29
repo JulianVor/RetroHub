@@ -2,6 +2,17 @@
 
 Busse, Trams, U-Bahnen, S-Bahnen und Fähren an ausgewählten Haltestellen, mit Echtzeitdaten, soweit der Verkehrsbetrieb sie liefert. Google ist nicht erforderlich, das W995 muss gekoppelt sein.
 
+## Nach Hause ab 0.24.0
+
+Server und JAR gemeinsam aktualisieren, zuerst den Server.
+
+1. Im Dashboard unter **Abfahrten → Nach Hause** Straße, Hausnummer und Ort suchen und den richtigen Treffer übernehmen.
+2. Am W995 eine Haltestelle öffnen, egal ob Favorit, **In der Nähe** oder von der **Karte**. In den Optionen oder unter **5 → Richtung** den Punkt **Nach Hause** wählen.
+
+Start ist die geöffnete Haltestelle. Die Übersicht zeigt bis zu sechs Verbindungen mit Abfahrt, Ankunft, Linien und Dauer. Ist der Weg zu Fuß in höchstens 30 Minuten zu schaffen, steht er oben. Die Mitteltaste öffnet Umstiege, Steige und Fußwege, links und rechts wechseln die Verbindung, **0** sucht neu. Gesucht werden Verbindungen mit allen Linien des Nahverkehrs, auch wenn der Favorit nur einzelne Linien enthält. Verbindungen mit gemeldetem Ausfall fehlen.
+
+Bei hvv-Haltestellen sucht der hvv die Verbindung, sonst Transitous. Die Adresse liegt mit `RH_KEY` verschlüsselt auf dem Server. Der Fahrplandienst erhält sie bei der Adresssuche und danach bei jeder Abfrage ihre Koordinaten zusammen mit der Haltestelle. Nach einem Wechsel von `RH_KEY` die Adresse neu eingeben.
+
 ## Richtung wählen ab 0.22.0
 
 Auf einer Abfahrtstafel **5** drücken oder **Richtung** öffnen. Die Liste zeigt die ausgeschilderten Fahrtziele mit den zugehörigen Linien, auch von späteren Seiten. Ziel mit der Mitteltaste bestätigen. Die grüne Leiste zeigt den aktiven Filter. **0** aktualisiert die gefilterte Ansicht. Mit **5 → Alle** kehrt die vollständige Tafel zurück.

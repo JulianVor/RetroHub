@@ -58,6 +58,13 @@ def favorites_for_test(new=None):
 d.transit.stops=favorites_for_test
 d.transit.directions=choices_for_test
 d.transit.departures=lambda stop: [(datetime.now(timezone.utc)+timedelta(minutes=i+2), 0, False, "142", "Nord" if i<17 else "Süd", None) for i in range(20)]
+from server import home
+home.address=lambda:dict(name="Weg 1",lat=50.1,lon=10.1)
+def plan_for_test(stop,_):
+    now=datetime.now(timezone.utc)
+    leg=lambda i:dict(start=now+timedelta(minutes=i+1),end=now+timedelta(minutes=i+9),here=stop["name"],to="Dorf",line=str(9+i),head="Süd",track=None,late=0,off=False,look=dict(place={}))
+    return [[leg(i),dict(start=now+timedelta(minutes=i+9),end=now+timedelta(minutes=i+12),here="Dorf",to="END")] for i in range(3)]
+home.transitous=plan_for_test
 asked=[]
 
 

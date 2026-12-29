@@ -293,6 +293,9 @@ def operate(session,dev,command,config):
         return podcasts.command(dev,command)
     if command=="map" or command.startswith("map "):
         return maps.command(command)
+    if command.startswith("home "):
+        from . import home
+        return home.command(dev, command)
     target = None
     if command.startswith(("dest ", "to ")):
         from . import targets

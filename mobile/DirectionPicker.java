@@ -2,23 +2,30 @@ import javax.microedition.lcdui.*;
 
 /** Temporary destination filter. No changes to the saved line selection. */
 final class DirectionPicker implements CommandListener,Runnable {
+    private static final int FIXED=2;  // Alle, Nach Hause
     private final Display display;
     private final DeviceLink link;
     private final Departures board;
     private final List choices=new List("Richtung wählen",Choice.IMPLICIT);
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Form waiting=new Form("Richtungen");
-    private String query,token;
+    private String query,token,ref;
 
     DirectionPicker(Display display,DeviceLink link,Departures board) {
         this.display=display; this.link=link; this.board=board;
-        choices.append("Alle",null);
+        base();
         choices.setFitPolicy(Choice.TEXT_WRAP_ON);
         choices.addCommand(back);
         choices.setCommandListener(this);
     }
 
+    private void base() {
+        choices.append("Alle",null);
+        choices.append("Nach Hause",null);
+    }
+
     void open(String ref) {
+        this.ref=ref;
         query="dest "+ref;
         waiting.append("Lade Ziele …");
         waiting.addCommand(back);
@@ -28,11 +35,10 @@ final class DirectionPicker implements CommandListener,Runnable {
     }
 
     public void commandAction(Command c,Displayable d) {
+        int i=c==List.SELECT_COMMAND && d==choices?choices.getSelectedIndex():-1;
+        if(i==1) { new HomeRoute(display,link,board,ref).start(); return; }
         display.setCurrent(board);
-        if(c==List.SELECT_COMMAND && d==choices) {
-            int i=choices.getSelectedIndex();
-            board.choose(i==0?"":"to "+token+" "+(i-1)+" ");
-        }
+        if(i>=0) board.choose(i==0?"":"to "+token+" "+(i-FIXED)+" ");
     }
 
     private String load() throws Exception {
@@ -52,8 +58,8 @@ final class DirectionPicker implements CommandListener,Runnable {
                 int at=choices.append(item[0]+"  ·  "+item[1],null);
                 if(item[0].equals(board.target())) choices.setSelectedIndex(at,true);
             }
-            query="dest page "+token+" "+(choices.size()-1);
-        } while(choices.size()-1<total && display.getCurrent()==waiting);
+            query="dest page "+token+" "+(choices.size()-FIXED);
+        } while(choices.size()-FIXED<total && display.getCurrent()==waiting);
         return null;
     }
 
@@ -67,7 +73,7 @@ final class DirectionPicker implements CommandListener,Runnable {
                 if(display.getCurrent()!=waiting) return;
                 if(problem!=null) {
                     choices.deleteAll();
-                    choices.append("Alle",null);
+                    base();
                     choices.setTicker(new Ticker(problem));
                 }
                 display.setCurrent(choices);

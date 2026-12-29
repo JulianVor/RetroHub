@@ -1,3 +1,10 @@
+# 0.24.0 · Nach Hause
+
+- Heimatadresse im Dashboard unter **Abfahrten → Nach Hause** festlegen. Sie liegt verschlüsselt auf dem Server.
+- Am W995 zeigt **Nach Hause** auf jeder Abfahrtstafel die nächsten Verbindungen von dieser Haltestelle, mit Umstiegen, Steigen, Fußwegen und Verspätungen.
+- Funktioniert bei Favoriten, In der Nähe und auf der Karte, mit Transitous und hvv.
+- Server und JAR aktualisieren.
+
 # 0.23.0 · Richtungen zusammengefasst
 
 - Unter **5 → Richtung** stehen oben ganze Fahrtrichtungen: alle Linien und Ziele mit derselben nächsten Haltestelle, zum Beispiel „über Krankenhaus Mariahilf“. Einzelne Ziele bleiben wählbar.

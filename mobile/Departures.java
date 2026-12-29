@@ -11,6 +11,7 @@ public final class Departures extends Canvas {
     private final String clock;
     final String reference;
     static final Command direction=new Command("Richtung",Command.SCREEN,0);
+    static final Command homeward=new Command("Nach Hause",Command.SCREEN,1);
     String filter="";
     private final String[] targets;
     private final String[] names;
@@ -34,6 +35,7 @@ public final class Departures extends Canvas {
         for(int i=1;i<lines.length;i++) if(lines[i].startsWith("H\t")) stops++;
         if(stops==0) throw new IllegalArgumentException();
         addCommand(direction);
+        addCommand(homeward);
         targets=new String[stops];
         names=new String[stops];
         failed=new boolean[stops];
@@ -92,8 +94,33 @@ public final class Departures extends Canvas {
         return (int)Math.max(0,(System.currentTimeMillis()-loaded)/60000);
     }
 
-    private static int colour(String[] row,int at) {
-        return Integer.parseInt(row[5].substring(at,at+6),16);
+    private static int colour(String[] row,int at) { return colour(row[5],at); }
+
+    private static int colour(String style,int at) {
+        return Integer.parseInt(style.substring(at,at+6),16);
+    }
+
+    /** Width of a line sign. Slanted signs need more room. */
+    static int width(Font f,String line,String style) {
+        boolean slanted=style.length()>0 && "hf".indexOf(style.charAt(14))>=0;
+        return Math.max(34,Math.min(72,f.stringWidth(line)+(slanted?f.getHeight():8)));
+    }
+
+    /** Line number on its official sign, yellow without a known style. */
+    static void badge(Graphics g,Font f,String line,String style,boolean off,int x,int y,int w,int h) {
+        boolean styled=style.length()>0;
+        char shape=styled?style.charAt(14):'o';
+        int back=styled?colour(style,0):0xffc650, ink=styled?colour(style,7):0x101c30;
+        if(off) { back=0x5c6b80; ink=0x101c30; }
+        // Dark signs such as black night buses need an edge on the dark board.
+        if(3*(back>>16&255)+6*(back>>8&255)+(back&255)<700) {
+            g.setColor(0x9fb4d0);
+            sign(g,shape,x-1,y-1,w+2,h+2);
+        }
+        g.setColor(back);
+        sign(g,shape,x,y,w,h);
+        int lw=Math.min(w-4,f.stringWidth(line));
+        label(g,f,line,x+(w-lw)/2,y+(h-f.getHeight())/2,w-4,ink);
     }
 
     private static boolean styled(String[] row) {
@@ -159,7 +186,7 @@ public final class Departures extends Canvas {
         if(action==UP || action==DOWN) keyPressed(key);
     }
 
-    private void label(Graphics g,Font f,String text,int x,int y,int width,int color) {
+    static void label(Graphics g,Font f,String text,int x,int y,int width,int color) {
         if(f.stringWidth(text)>width) {
             int n=text.length();
             while(n>0 && f.substringWidth(text,0,n)+f.stringWidth("...")>width) n--;
@@ -203,8 +230,7 @@ public final class Departures extends Canvas {
         for(int i=0;i<now.size();i++)
         {
             String[] row=(String[])now.elementAt(i);
-            boolean slanted=styled(row) && "hf".indexOf(row[5].charAt(14))>=0;
-            badge=Math.max(badge,Math.min(72,bold.stringWidth(row[0])+(slanted?line:8)));
+            badge=Math.max(badge,width(bold,row[0],styled(row)?row[5]:""));
         }
         for(int i=first;i<now.size() && i<first+visible;i++) {
             String[] row=(String[])now.elementAt(i);
@@ -212,19 +238,7 @@ public final class Departures extends Canvas {
             boolean off=row[3].equals("X");
             g.setColor(i%2==0?0x1b2c45:0x15243b);
             g.fillRect(0,y,w,height-1);
-            char shape=styled(row)?row[5].charAt(14):'o';
-            int back=styled(row)?colour(row,0):0xffc650, ink=styled(row)?colour(row,7):0x101c30;
-            if(off) { back=0x5c6b80; ink=0x101c30; }
-            int by=y+(height-line-6)/2;
-            // Dark signs such as black night buses need an edge on the dark board.
-            if(3*(back>>16&255)+6*(back>>8&255)+(back&255)<700) {
-                g.setColor(0x9fb4d0);
-                sign(g,shape,5,by-1,badge+2,line+8);
-            }
-            g.setColor(back);
-            sign(g,shape,6,by,badge,line+6);
-            int lw=Math.min(badge-4,bold.stringWidth(row[0]));
-            label(g,bold,row[0],6+(badge-lw)/2,y+(height-line)/2,badge-4,ink);
+            badge(g,bold,row[0],styled(row)?row[5]:"",off,6,y+(height-line-6)/2,badge,line+6);
             int minutes=Integer.parseInt(row[2])-gone;
             String wait=off?"":minutes==0?"jetzt":minutes<60?minutes+" min":row[1];
             int ww=bold.stringWidth(wait), x=badge+13;

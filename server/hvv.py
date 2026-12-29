@@ -80,6 +80,13 @@ def search(text):
     return [place(x) for x in found[:8]]
 
 
+def addresses(text):
+    data = call("checkName", theName=dict(type="ADDRESS", name=text), maxList=8, allowTypeSwitch=False, coordinateType="EPSG_4326")
+    return [dict(name=x.get("combinedName") or x["name"], lat=x["coordinate"]["y"], lon=x["coordinate"]["x"],
+                 hvv={k: x[k] for k in ("id", "name", "city", "combinedName", "type", "coordinate") if x.get(k)})
+            for x in data.get("results", []) if x.get("type") == "ADDRESS" and x.get("name") and x.get("coordinate")]
+
+
 def mode(line):
     kind = line.get("type", {}).get("simpleType")
     if kind == "TRAIN":
@@ -116,6 +123,39 @@ def following(station, trip):
     here = next((p for p in parts if p.get("fromStation", {}).get("id") == station["id"]), parts[0] if parts else {})
     stop = here.get("toStation", {})
     return stop.get("combinedName") or stop.get("name") or ""
+
+
+def moment(stop, key):
+    """Real time and delay in minutes, None without real-time data."""
+    when = datetime.strptime(stop[key+"Time"]["date"]+" "+stop[key+"Time"]["time"], "%d.%m.%Y %H:%M").replace(tzinfo=BERLIN)
+    late = stop.get(key+"Delay")
+    return when.astimezone(timezone.utc)+timedelta(seconds=late or 0), None if late is None else round(late/60)
+
+
+def route(station, home):
+    """Connections as lists of legs, see home.transitous."""
+    now = datetime.now(BERLIN)
+    goal = home.get("hvv") or dict(type="COORDINATE", name="Ziel", coordinate=dict(x=home["lon"], y=home["lat"], type="EPSG_4326"))
+    data = call("getRoute", start=station, dest=goal, time=dict(date=f"{now:%d.%m.%Y}", time=f"{now:%H:%M}"), timeIsDeparture=True,
+                schedulesAfter=5, realtime="REALTIME", coordinateType="EPSG_4326")
+    trips = []
+    for schedule in data.get("realtimeSchedules") or data.get("schedules") or []:
+        legs = []
+        for x in schedule.get("scheduleElements", []):
+            here, there, line = x["from"], x["to"], x["line"]
+            (start, late), (end, _) = moment(here, "dep"), moment(there, "arr")
+            leg = dict(start=start, end=end, **{k: s.get("combinedName") or s.get("name") or "" for k, s in (("here", here), ("to", there))})
+            kind = line["type"]["simpleType"]
+            if kind not in ("FOOTPATH", "CHANGE", "CHANGE_SAME_PLATFORM"):
+                leg.update(line=line["name"], head=line.get("direction") or leg["to"], track=here.get("realtimePlatform") or here.get("platform"),
+                           late=late, off=any(s.get("cancelled") for s in (x, here, there)), look=dict(agencyName="hvv", place={}))
+            legs.append(leg)
+        trips.append(legs)
+    walk = data.get("individualTrack") or {}
+    if walk.get("type") == "FOOTPATH" and 0 < walk.get("time", 0) <= 30:
+        start = datetime.now(timezone.utc)
+        trips.append([dict(start=start, end=start+timedelta(minutes=walk["time"]), here="", to="")])
+    return trips
 
 
 def upcoming(station):

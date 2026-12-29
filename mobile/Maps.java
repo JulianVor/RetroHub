@@ -183,6 +183,7 @@ final class Maps implements CommandListener,Runnable {
         if(d==board) {
             if(c==back) { board=null; show(view); }
             else if(c==Departures.direction) new DirectionPicker(display,link,board).open("map "+stopToken+" "+stopIndex);
+            else if(c==Departures.homeward) new HomeRoute(display,link,board,"map "+stopToken+" "+stopIndex).start();
             else if(c==favorite) new StopFavorite(display,link,board,null).open("fav map "+stopToken+" "+stopIndex);
             else rides(0);
         } else if(d==list) {

@@ -24,7 +24,7 @@ from . import hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.23.0"
+VERSION = "0.24.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -395,6 +395,9 @@ def choose(stop):
 def act(fields):
     """Returns page content, or None after a change."""
     action = fields.get("action", [""])[0]
+    if action in ("home-search", "home-pick", "home-drop"):
+        from . import home
+        return home.act(fields)
     if action == "search":
         text = clean(fields.get("q", [""])[0])
         if len(text) < 3:
@@ -458,6 +461,7 @@ def replace_stop(saved, stop, lines):
 
 
 def render(content=""):
+    from . import home
     blocks = ""
     for i, stop in enumerate(stops()):
         lines = "".join(f'<li>{badge(o["key"][1], o.get("style") or looks.get((stop["id"], o["key"][1])))} → {escape(" / ".join(o["to"]))}</li>' for o in stop["lines"])
@@ -479,7 +483,7 @@ def render(content=""):
         (f"<main>{content}</main>" if content else "")+(blocks or "<p>Noch keine Haltestelle eingerichtet.</p>")
         +f"<article><h2>Haltestelle hinzufügen</h2>{find}</article><article><h2>In der Nähe</h2>"
         "<p>Am W995 findet „In der Nähe“ in den Optionen der Abfahrten per GPS alle Haltestellen um dich herum. Der Server speichert weder Standort noch gefundene Haltestellen.</p>"
-        f"{around}</article>",
+        f"{around}</article>{home.card()}",
         "Gesucht wird bei den aktuellen Fahrten und am nächsten Werktag. Fehlt eine Linie, zum Beispiel ein Schulbus in den Ferien, später über „Linien ändern“ ergänzen. "
         'Fahrplan- und Echtzeitdaten: <a href="https://transitous.org/sources/">Transitous und Quellen</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-Mitwirkende</a>. '
         'Für Haltestellen mit hvv-Kennzeichnung: Hamburger Verkehrsverbund, <a href="https://www.hvv.de/">www.hvv.de</a>. Alle Angaben ohne Gewähr.')

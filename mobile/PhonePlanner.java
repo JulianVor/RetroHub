@@ -475,9 +475,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(c==send) submit();
         else if(c==ask) question();
         else if(c==fresh) fetch("chat new");
-        else if(c==Departures.direction && d==board) {
+        else if((c==Departures.direction || c==Departures.homeward) && d==board) {
             String ref="near".equals(service)?"near "+command.substring(5):"saved "+board.reference+" "+board.page();
-            new DirectionPicker(display,link,board).open(ref);
+            if(c==Departures.homeward) new HomeRoute(display,link,board,ref).start();
+            else new DirectionPicker(display,link,board).open(ref);
         }
         else if(c==favorite && d==board) {
             String request="near".equals(service)?"fav near "+command.substring(5):"fav saved "+board.reference+" "+board.page();
