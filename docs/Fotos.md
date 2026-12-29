@@ -21,7 +21,7 @@ Server und JAR aktualisieren. Den zweiten Bereich wie oben eintragen, im Dashboa
 - Einzelbild: links und rechts blättern, Mitteltaste oder 5 vergrößert in zwei Stufen, dann verschieben die Pfeiltasten den Ausschnitt. 0 dreht das Bild, sodass Querformat den Bildschirm füllt.
 - Linke Taste „Optionen“: neue Fotos hochladen, Speicher freigeben, neu laden, drehen.
 
-Vorschaubilder von Handyfotos liest die App direkt von der Speicherkarte. Cloud-Fotos verkleinert der Server auf Bildschirmgröße, eine Antwort ist höchstens etwa 26 KB groß. Große Handyfotos erscheinen erst grob und werden dann scharf. Beim ersten Öffnen liest die App alle Fotos einmal ein, danach nur noch neue.
+Vorschaubilder von Handyfotos liest die App direkt von der Speicherkarte. Cloud-Fotos verkleinert der Server auf Bildschirmgröße, eine Antwort ist höchstens etwa 26 KB groß. Große Handyfotos erscheinen erst grob und werden dann scharf. Beim ersten Öffnen liest die App alle Fotos einmal ein, danach nur noch neue. Ab 0.27.2 gilt das auch für „Neue hochladen“ und „Speicher freigeben“, und eine abgebrochene Suche macht beim nächsten Mal weiter. Nachträglich veränderte Fotos bemerkt die App nach „Neu laden“.
 
 Ohne Verbindung oder Freigabe zeigt die App nur die Handyfotos, dann ohne Markierung. Fotos vom Smartphone oder aus anderen Quellen sieht RetroHub nicht, denn Google erlaubt Apps nur die eigenen Uploads.
 

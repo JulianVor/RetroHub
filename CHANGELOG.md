@@ -1,3 +1,9 @@
+# 0.27.2 · Fotosuche nur noch für neue Fotos
+
+- „Neue hochladen“ und „Speicher freigeben“ öffneten jedes Mal alle Fotos auf dem Handy. Jetzt lesen sie wie die Übersicht nur noch neue ein.
+- Wird das erste Einlesen unterbrochen, macht die App beim nächsten Mal weiter.
+- JAR aktualisieren.
+
 # 0.27.1 · Hochladen und Löschen widersprechen sich nicht mehr
 
 - Fotos ohne Nachweis bei Google galten beim Löschen als nicht hochgeladen, beim Hochladen aber als erledigt. Jetzt gelten sie als neu und lassen sich übertragen, danach auch löschen.

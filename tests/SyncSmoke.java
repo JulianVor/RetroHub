@@ -759,6 +759,15 @@ public class SyncSmoke extends RetroHub {
         throw new Exception("gallery "+text+" but "+g.shown);
     }
 
+    private static Camera search() throws Exception {
+        Camera c=new Camera(new Camera.Owner() {
+            public boolean stopped() { return false; }
+            public void progress(String text,int percent) {}
+        });
+        c.find(true);
+        return c;
+    }
+
     private void gallery(javax.microedition.lcdui.Display display,javax.microedition.lcdui.Displayable home,DeviceLink link) throws Exception {
         String[] add={"NEW.JPG","C3.JPG"};
         for(int i=0;i<2;i++) java.nio.file.Files.copy(java.nio.file.Paths.get("build/gallery/"+add[i]),java.nio.file.Paths.get("build/card/e/DCIM/100MSDCF/"+add[i]),java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
@@ -836,6 +845,30 @@ public class SyncSmoke extends RetroHub {
         if(display.getCurrent()!=home) throw new Exception("gallery home");
         DeviceLink dead=new DeviceLink("http://127.0.0.1:1","0000100002000030000400005000060000700008");
         // Free memory: only what Google has. Everything else stays, and keeping changes nothing.
+        // Known photos are not opened again, not even when a new one has arrived.
+        java.io.File late=new java.io.File("build/card/e/DCIM/100MSDCF/LATE.JPG");
+        System.setProperty("test.opened","0");
+        search();
+        if(Integer.getInteger("test.opened").intValue()!=0) throw new Exception("opened again "+System.getProperty("test.opened"));
+        java.nio.file.Files.write(late.toPath(),new byte[]{-1,-40,3});
+        if(search().lines.size()!=5 || Integer.getInteger("test.opened").intValue()!=1) throw new Exception("one new "+System.getProperty("test.opened"));
+        // A changed file is noticed before it is sent.
+        Camera changed=search();
+        java.nio.file.Files.write(late.toPath(),new byte[]{-1,-40,3,4,5,6});
+        int row=changed.urls.indexOf("file:///e:/DCIM/100MSDCF/LATE.JPG");
+        if(((String)changed.lines.elementAt(row)).indexOf("\t3\t")<0 || changed.current(row).indexOf("\t6\t")<0) throw new Exception("changed");
+        late.delete();
+        // Interrupted searches keep their results.
+        javax.microedition.rms.RecordStore.deleteRecordStore("rh-camera");
+        final int[] rounds={0};
+        Camera cut=new Camera(new Camera.Owner() {
+            public boolean stopped() { return rounds[0]++>2; }
+            public void progress(String text,int percent) {}
+        });
+        cut.find(true);
+        int part=cut.lines.size();
+        System.setProperty("test.opened","0");
+        if(part<1 || part>3 || search().lines.size()!=4 || Integer.getInteger("test.opened").intValue()!=4-part) throw new Exception("interrupted "+part+" "+System.getProperty("test.opened"));
         PhotoSync free=new PhotoSync(display,home,home,link);
         for(int round=0;round<2;round++) {
             free.release();

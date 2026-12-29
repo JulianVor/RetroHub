@@ -21,7 +21,9 @@ public class Connection implements org.microemu.microedition.io.ConnectionImplem
             }
             public boolean exists() { return file.exists(); }
             public boolean isDirectory() { return file.isDirectory(); }
-            public long fileSize() { return file.length(); }
+            public long fileSize() {
+                System.setProperty("test.opened",""+(Integer.getInteger("test.opened",0)+1));
+                return file.length(); }
             public long lastModified() { return file.lastModified(); }
             public void close() { closed=true; }
             public InputStream openInputStream() throws IOException {

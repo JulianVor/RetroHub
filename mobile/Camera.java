@@ -20,7 +20,9 @@ final class Camera {
     }
 
     private static final String STORE="rh-camera";
-    private boolean quick,changed;
+    private boolean quick;
+    /** Photos opened in this search. */
+    private int opened;
     /** Lines of the last search by URL. Opening every photo takes long on a full card. */
     private Hashtable old=new Hashtable();
 
@@ -31,7 +33,8 @@ final class Camera {
         this.quick=quick;
         if(quick) remembered();
         search();
-        if(!owner.stopped() && (changed || !quick || old.size()!=urls.size())) remember();
+        boolean all=!owner.stopped();
+        if(all?opened>0 || !quick || old.size()!=urls.size():opened>0) remember(all);
         old=null;
     }
 
@@ -46,12 +49,19 @@ final class Camera {
         } catch(Exception unreadable) { old.clear(); }
     }
 
-    private void remember() {
+    /** An interrupted search keeps what is known about the photos it has not reached. */
+    private void remember(boolean all) {
         try {
+            Hashtable rest=new Hashtable();
+            if(!all) {
+                for(Enumeration e=old.keys();e.hasMoreElements();) { Object url=e.nextElement(); rest.put(url,old.get(url)); }
+                for(int i=0;i<urls.size();i++) rest.remove(urls.elementAt(i));
+            }
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();
             DataOutputStream out=new DataOutputStream(bytes);
-            out.writeInt(urls.size());
+            out.writeInt(urls.size()+rest.size());
             for(int i=0;i<urls.size();i++) { out.writeUTF((String)urls.elementAt(i)); out.writeUTF((String)lines.elementAt(i)); }
+            for(Enumeration e=rest.keys();e.hasMoreElements();) { String url=(String)e.nextElement(); out.writeUTF(url); out.writeUTF((String)rest.get(url)); }
             RecordStore db=RecordStore.openRecordStore(STORE,true);
             try {
                 if(db.getNumRecords()==0) db.addRecord(bytes.toByteArray(),0,bytes.size());
@@ -102,7 +112,7 @@ final class Camera {
             if(!lower.endsWith(".jpg") && !lower.endsWith(".jpeg")) continue;
             String before=quick?(String)old.get(url+name):null;
             if(before!=null) { urls.addElement(url+name); lines.addElement(before); continue; }
-            changed=true;
+            opened++;
             FileConnection file=null;
             try {
                 file=open(url+name);
@@ -113,8 +123,22 @@ final class Camera {
                 }
             } catch(IOException unreadable) {}
             finally { if(file!=null) file.close(); }
+            // Closing the app in the middle must not cost everything.
+            if(opened%50==0) remember(false);
             if(urls.size()%5==0) owner.progress("Suche Fotos …\n"+urls.size()+" gefunden",-1);
         }
+    }
+
+    /** Size and time right now. The search may have taken them from its memory. */
+    String current(int i) throws IOException {
+        String line=(String)lines.elementAt(i);
+        FileConnection file=open((String)urls.elementAt(i));
+        try {
+            if(file.exists() && file.fileSize()>0)
+                line=line.substring(0,line.indexOf('\t'))+"\t"+file.fileSize()+"\t"+Math.max(0,file.lastModified()/1000);
+        } finally { file.close(); }
+        lines.setElementAt(line,i);
+        return line;
     }
 
     /** Deletes a photo if it is still the one that was uploaded. */

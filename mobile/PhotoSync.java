@@ -37,6 +37,8 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
     private boolean erasing;
     /** Only deletes photos Google already has. Needs hardly any data, so any connection will do. */
     private boolean release;
+    /** A photo has changed behind our back. The next search opens all of them. */
+    private static boolean deep;
 
     /** Goes back to "from". Only the start screen shows the state. */
     PhotoSync(Display display,Displayable home,Displayable from,DeviceLink link) {
@@ -275,7 +277,8 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
         ask(new byte[0],"photos");
         if(!Camera.possible()) throw new Problem("Dieses Gerät gibt Apps keine Dateien frei.");
         camera=new Camera(this);
-        camera.find(false);
+        camera.find(!deep);
+        deep=false;
         sent.removeAllElements();
         for(int i=0;i<camera.lines.size();i++) sent.addElement(new String[]{(String)camera.urls.elementAt(i),(String)camera.lines.elementAt(i)});
         if(sent.size()==0) finish("Keine Kamerafotos auf dem Handy.",false);
@@ -293,7 +296,8 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
         if(System.getProperty("microedition.io.file.FileConnection.version")==null) throw new Problem("Dieses Gerät gibt Apps keine Dateien frei.");
         progress("Suche Fotos …",-1);
         camera=new Camera(this);
-        camera.find(false);
+        camera.find(!deep);
+        deep=false;
         int all=camera.lines.size();
         if(all==0) throw new Problem("Keine Kamerafotos gefunden."+(camera.places.length()==0?" Kein Ordner DCIM vorhanden.":" Durchsucht:"+camera.places));
         fresh=new Vector();
@@ -344,7 +348,8 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
         int total=fresh.size(), done=0, known=0;
         for(int n=0;n<total && !stop;n++) {
             int i=((Integer)fresh.elementAt(n)).intValue();
-            String line=(String)camera.lines.elementAt(i);
+            String before=(String)camera.lines.elementAt(i), line=camera.current(i);
+            if(!line.equals(before)) deep=true;
             String title="Foto "+(n+1)+" von "+total;
             if(size(i)>15000000L) { known++; continue; }
             String result=photo((String)camera.urls.elementAt(i),line,size(i),title);
@@ -406,6 +411,7 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
             catch(IOException no) { left++; }
             sent.removeElement(photo);
         }
+        if(left>0) deep=true;
         finish(gone+(gone==1?" Foto":" Fotos")+" vom Handy gelöscht. In Google Fotos bleiben sie erhalten."
             +(left>0?"\n\n"+left+" nicht gelöscht, weil verändert oder nicht löschbar.":""),false);
     }
