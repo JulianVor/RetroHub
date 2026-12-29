@@ -1,4 +1,4 @@
-# RetroHub 0.22.0
+# RetroHub 0.23.0
 
 ## Hauptmenü auf dem W995
 
@@ -35,7 +35,7 @@ Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen S
 
 ## Abfahrten
 
-Haltestellen, Linien und Richtungen im Dashboard oder direkt am gekoppelten W995 auswählen. Auf der Abfahrtstafel **Favorit** öffnen, um die Auswahl zu speichern, zu ändern oder zu entfernen. Mit **5 → Richtung** ein Fahrtziel wählen oder mit **Alle** wieder alle passenden Abfahrten sehen. Server und JAR auf 0.22.0 aktualisieren. Einrichtung und Datenquelle unter [Abfahrten](docs/Abfahrten.md).
+Haltestellen, Linien und Richtungen im Dashboard oder direkt am gekoppelten W995 auswählen. Auf der Abfahrtstafel **Favorit** öffnen, um die Auswahl zu speichern, zu ändern oder zu entfernen. Mit **5 → Richtung** eine ganze Fahrtrichtung („über …“) oder ein einzelnes Fahrtziel wählen oder mit **Alle** wieder alle passenden Abfahrten sehen. Zusammengefasste Richtungen brauchen den Server 0.23.0 und das JAR ab 0.22.0. Einrichtung und Datenquelle unter [Abfahrten](docs/Abfahrten.md).
 
 Fragen an ChatGPT über den eigenen Tarif, ohne API-Schlüssel: [ChatGPT](docs/ChatGPT.md).
 

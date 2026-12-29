@@ -100,10 +100,22 @@ def departures(station, start, minutes, limit):
         # Offsets are real minutes, so add them in UTC. Delay is in seconds.
         plan = start.astimezone(timezone.utc)+timedelta(minutes=x["timeOffset"])
         found.append(dict(agencyName="hvv", routeShortName=line["name"], directionId=way, mode=mode(line),
-                          headsign=line.get("direction"), realTime=x.get("delay") is not None, cancelled=x.get("cancelled", False),
+                          course=dict(lineKey=line.get("id"), serviceId=x.get("serviceId")), headsign=line.get("direction"), realTime=x.get("delay") is not None, cancelled=x.get("cancelled", False),
                           place=dict(departure=(plan+timedelta(seconds=x.get("delay") or 0)).isoformat(),
                                      scheduledDeparture=plan.isoformat())))
     return found
+
+
+def following(station, trip):
+    """Name of the stop after this one, empty if the trip ends here."""
+    if not trip["course"]["lineKey"] or trip["course"]["serviceId"] is None:
+        return ""
+    when = datetime.fromisoformat(trip["place"]["scheduledDeparture"]).astimezone(BERLIN)
+    data = call("departureCourse", station=station, time=f"{when:%Y-%m-%dT%H:%M:%S}.000{when:%z}", segments="AFTER", **trip["course"])
+    parts = data.get("courseElements") or []
+    here = next((p for p in parts if p.get("fromStation", {}).get("id") == station["id"]), parts[0] if parts else {})
+    stop = here.get("toStation", {})
+    return stop.get("combinedName") or stop.get("name") or ""
 
 
 def upcoming(station):

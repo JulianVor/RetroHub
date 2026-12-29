@@ -285,3 +285,67 @@ def test_destination_pages(ui, monkeypatch):
     assert len(send(prefix+"rides abcdef01 0 0").splitlines()) == 18
     assert len(send(prefix+"ridepage abcdef01 0 1").splitlines()) == 7
     assert len(send("ridepage abcdef01 0 1").splitlines()) == 18
+
+
+# Real answer for Eißendorfer Pferdeweg (Nord), shortened: line, direction, destination, next stop.
+REAL = [("146", "0", "AIRBUS", "Krankenhaus Mariahilf"), ("241", "1", "Heykenaubrook", "Krankenhaus Mariahilf"), ("146", "1", "Freizeitbad MidSommerland", "Am Fuchsberg"),
+        ("141", "1", "S Neugraben", "Krankenhaus Mariahilf"), ("141", "1", "Bostelbek", "Krankenhaus Mariahilf"), ("141", "0", "An der Eiche", "Berkefeldweg"),
+        ("141", "0", "Meckelfeld, Schulzentrum", "Berkefeldweg"), ("241", "0", "Vorderkamp", "Berkefeldweg")]
+
+
+@pytest.fixture
+def real(ui, monkeypatch):
+    monkeypatch.setattr(t, "nexts", {})
+    asked = []
+
+    def events(stop, **q):
+        asked.append(q)
+        if q.get("fetchStops") and events.fail:
+            raise events.fail.pop(0)
+        return [trip(line, way, to, i+3, **(dict(nextStops=[dict(name=after)]) if q.get("fetchStops") else {}))
+                for i, (line, way, to, after) in enumerate(REAL)]
+    events.fail = []
+    monkeypatch.setattr(t, "events", events)
+    dev = dict(verified=True, near=[dict(id=STOP, name="Pferdeweg")], stop_windows={"12345678": [dict(id=STOP, name="Pferdeweg")]})
+    return lambda text: d.operate({}, dev, text, None), asked, events
+
+
+def test_directions_are_grouped(real):
+    send, asked, _ = real
+    menu = send("dest near 0").splitlines()
+    assert menu[1:3] == ["über Berkefeldweg\t141, 241", "über Krankenhaus Mariahilf\t141, 146, 241"]
+    assert len(menu) == 3+8 and not any("Fuchsberg" in row for row in menu)
+    prefix = "to "+menu[0].split("\t")[1]
+    for command in ("stop 0", "rides 12345678 0 0", "ridepage 12345678 0 0"):
+        board = send(f"{prefix} 1 {command}").splitlines()
+        assert board[1].endswith("\tüber Krankenhaus Mariahilf")
+        assert {r.split("\t")[4] for r in board[2:]} == {"AIRBUS", "Heykenaubrook", "S Neugraben", "Bostelbek"}
+    assert len(send(f"{prefix} 2 stop 0").splitlines()) == 3  # A single destination works as before.
+    # Known next stops are not asked for again.
+    send("dest near 0")
+    assert sum("fetchStops" in q for q in asked) == 1
+
+
+def test_favorites_group_only_chosen_lines(real):
+    send, _, _ = real
+    t.stops([dict(id=STOP, name="Pferdeweg", lines=[dict(key=["VB", "141", w], to=[]) for w in "01"])])
+    ref = send("bus 3").splitlines()[0].split("\t")[2]
+    menu = send(f"dest saved {ref} 0").splitlines()
+    assert menu[1:3] == ["über Berkefeldweg\t141", "über Krankenhaus Mariahilf\t141"] and len(menu) == 7
+    assert "S Neugraben" not in send("to "+menu[0].split("\t")[1]+" 0 bus 3")
+
+
+def test_grouping_never_blocks_the_choice(real):
+    send, asked, events = real
+    events.fail = [ValueError("size")]
+    assert "über" in send("dest near 0") and [q["window"] for q in asked if "fetchStops" in q] == [7200, 1200]
+    t.nexts.clear()
+    events.fail = [OSError()]
+    menu = send("dest near 0")
+    assert "über" not in menu and len(menu.splitlines()) == 9
+
+
+def test_one_common_direction_is_no_group(real, monkeypatch):
+    send, _, _ = real
+    monkeypatch.setattr(t, "following", lambda stop, pairs: dict.fromkeys(pairs, "Markt"))
+    assert "über" not in send("dest near 0")

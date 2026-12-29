@@ -1,3 +1,9 @@
+# 0.23.0 · Richtungen zusammengefasst
+
+- Unter **5 → Richtung** stehen oben ganze Fahrtrichtungen: alle Linien und Ziele mit derselben nächsten Haltestelle, zum Beispiel „über Krankenhaus Mariahilf“. Einzelne Ziele bleiben wählbar.
+- Gilt für Favoriten, In der Nähe und die Karte, mit Transitous und hvv.
+- Nur den Server aktualisieren. Das JAR 0.22.0 bleibt.
+
 # 0.22.0 · Fahrtrichtung auf der Abfahrtstafel
 
 - Mit **5** ein Fahrtziel samt passenden Linien auswählen. **Alle** setzt den Filter zurück.

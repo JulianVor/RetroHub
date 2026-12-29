@@ -24,7 +24,7 @@ from . import hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.22.0"
+VERSION = "0.23.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -36,6 +36,8 @@ lock = Lock()
 favorites_lock = Lock()
 drafts = {}
 cache = {}
+nexts = {}  # Stop id to {(line, destination): (time, next stop)}
+COURSES, KNOWN = 15, 43200  # New hvv trips to look up at once, seconds to remember.
 looks = {}
 pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="retrohub-transit")
 
@@ -217,6 +219,61 @@ def directions(stop):
     return sorted(rows, key=lambda r: (natural(r["key"][1]), r["key"]))
 
 
+class Group(str):
+    """Name of several destinations that leave by way of the same next stop."""
+    pairs = frozenset()
+
+
+def wanted(stop, row):
+    """Does a departure match the direction chosen on the phone?"""
+    target = stop.get("target")
+    return target is None or ((row[3], row[4]) in target.pairs if isinstance(target, Group) else row[4] == target)
+
+
+def pair(x):
+    return direction(x)[1], clean(x.get("headsign") or x.get("tripTo", {}).get("name"), 40)
+
+
+def following(stop, pairs):
+    """Next stop per line and destination. Whatever the provider does not tell is missing."""
+    with lock:
+        trips = {}
+        for x in cache.get(stop["id"], (0, []))[1]:
+            if pair(x) in pairs:
+                trips.setdefault(pair(x), x)
+        known = {k: v for k, v in nexts.get(stop["id"], {}).items() if time.monotonic()-v[0] < KNOWN}
+    missing = [k for k in trips if k not in known]
+    found = {}
+    if missing and "station" in stop:
+        jobs = [(k, pool.submit(hvv.following, stop["station"], trips[k])) for k in missing[:COURSES]]
+        for k, job in jobs:
+            try:
+                found[k] = clean(job.result(), 40)
+            except Exception as error:
+                print("Fahrtverlauf:", type(error).__name__, flush=True)
+    elif missing:
+        # Complete trips are large. Busy stations only fit with a shorter time span.
+        for window in (7200, 1200):
+            try:
+                rows = events(stop["id"], n=60 if window == 7200 else 20, window=window, fetchStops="true")
+            except ValueError:
+                continue
+            except Exception as error:
+                print("Fahrtverlauf:", type(error).__name__, flush=True)
+                break
+            for x in rows:
+                after = x.get("nextStops") or [{}]
+                found.setdefault(pair(x), clean(after[0].get("name"), 40))
+            break
+    known.update({k: (time.monotonic(), name) for k, name in found.items()})
+    with lock:
+        nexts.pop(stop["id"], None)
+        while len(nexts) >= 32:
+            del nexts[next(iter(nexts))]
+        nexts[stop["id"]] = known
+    return {k: name for k, (_, name) in known.items() if name}
+
+
 def departures(stop):
     """Next departures, only of the chosen directions if there are any, as (time, delay or None, cancelled, line, destination, style)."""
     with lock:
@@ -268,7 +325,7 @@ def compose(saved, colours, most):
         try:
             found = [r for r in job.result() if timedelta(seconds=-30) <= r[0]-now < timedelta(hours=24)]
             if "target" in stop:
-                found = [r for r in found if r[4] == stop["target"]]
+                found = [r for r in found if wanted(stop, r)]
             state = "ok"
         except Exception:
             found, state = [], "error"

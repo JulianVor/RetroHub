@@ -75,7 +75,7 @@ def rides(dev, token, index, page, fresh, target=None):
             return "E\tBitte Abfahrten neu laden."
         now = datetime.now(timezone.utc)
     if "target" in stop:
-        times = [r for r in times if r[4] == stop["target"]]
+        times = [r for r in times if transit.wanted(stop, r)]
     # Keep the snapshot stable when advancing through busy stations.
     start = page * 16
     if start and start >= len(times):

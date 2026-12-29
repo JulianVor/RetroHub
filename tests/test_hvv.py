@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from server import hvv, transit as t
+from server import device as d, hvv, transit as t
 from tests.test_transit import act, token, ui  # noqa: F401
 
 STATION = dict(name="Pferdeweg (Nord)", city="Hamburg", combinedName="Pferdeweg (Nord)", id="Master:1", type="STATION",
@@ -19,7 +19,7 @@ STATION = dict(name="Pferdeweg (Nord)", city="Hamburg", combinedName="Pferdeweg 
 
 def bus(line, way, to, offset, **more):
     return dict(line=dict(name=line, direction=to, type=dict(simpleType="BUS"), id=f"HHA-B:{line}_HHA-B"),
-                directionId=way, timeOffset=offset, serviceId=1, **more)
+                directionId=way, timeOffset=offset, serviceId=way, **more)
 
 
 @pytest.fixture
@@ -43,6 +43,11 @@ def geofox(ui, monkeypatch):  # noqa: F811
                 assert body["theName"]["type"] == "STATION"
                 hit = body["theName"]["name"].startswith("Pferdeweg")
                 reply = dict(results=[STATION, dict(STATION, type="ADDRESS", id="x")] if hit else [])
+            elif calls[-1][0] == "departureCourse":
+                here, after = dict(STATION), dict(id="Master:2", name="Mariahilf", combinedName="Krankenhaus Mariahilf")
+                if body["lineKey"] == "HHA-B:141_HHA-B" and body["serviceId"] == 6:
+                    after = dict(id="Master:3", name="Berkefeldweg")
+                reply = dict(courseElements=[dict(fromStation=dict(id="Master:0"), toStation=here), dict(fromStation=here, toStation=after)])
             else:
                 assert body["station"] == {k: v for k, v in STATION.items() if k != "serviceTypes"}
                 reply = dict(departures=[bus("141", 1, "Neugraben", 5, delay=120), bus("141", 6, "Meckelfeld", 9),
@@ -105,3 +110,21 @@ def test_offsets_are_real_minutes(geofox):
     assert geofox[1][-1][1]["time"] == dict(date="28.03.2027", time="01:30")
     assert datetime.fromisoformat(found[0]["place"]["scheduledDeparture"]) == start+timedelta(minutes=5)
     assert datetime.fromisoformat(found[0]["place"]["departure"]) == start+timedelta(minutes=7)
+
+
+def test_directions_from_the_course(geofox, monkeypatch):
+    ui, calls, state = geofox
+    monkeypatch.setattr(t, "nexts", {})
+    station = {k: v for k, v in STATION.items() if k != "serviceTypes"}
+    dev = dict(verified=True, near=[dict(id="hvv:Master:1", name="Pferdeweg (Nord)", station=station)])
+    menu = d.operate({}, dev, "dest near 0", None).splitlines()
+    assert menu[1:] == ["über Krankenhaus Mariahilf\t141, 146", "AIRBUS\t146", "Meckelfeld\t141", "Neugraben\t141"]
+    asked = [body for name, body in calls if name == "departureCourse"]
+    assert len(asked) == 3 and all(b["segments"] == "AFTER" and b["station"] == station for b in asked)
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:00\.000\+0[12]00", b["time"]) for b in asked)
+    d.operate({}, dev, "dest near 0", None)
+    assert sum(name == "departureCourse" for name, _ in calls) == 3
+    # Without courses every destination is still there.
+    t.nexts.clear()
+    state["code"] = "ERROR_ROUTE"
+    assert d.operate({}, dev, "dest near 0", None).splitlines()[1:] == menu[2:]

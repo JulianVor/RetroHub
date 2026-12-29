@@ -6,7 +6,11 @@ Busse, Trams, U-Bahnen, S-Bahnen und Fähren an ausgewählten Haltestellen, mit 
 
 Auf einer Abfahrtstafel **5** drücken oder **Richtung** öffnen. Die Liste zeigt die ausgeschilderten Fahrtziele mit den zugehörigen Linien, auch von späteren Seiten. Ziel mit der Mitteltaste bestätigen. Die grüne Leiste zeigt den aktiven Filter. **0** aktualisiert die gefilterte Ansicht. Mit **5 → Alle** kehrt die vollständige Tafel zurück.
 
-Entscheidend ist der Zieltext der Fahrt. Für eine Zwischenhaltestelle wählt man die Endhaltestelle der gewünschten Fahrt. Kurzfahrten mit anderem Ziel stehen separat. Die Auswahl ist vorübergehend. Bei Favoriten bleiben die gespeicherten Einschränkungen auch unter **Alle** gültig. Auf der Karte und bei **In der Nähe** stehen alle gemeldeten Linien zur Wahl.
+Ab Server 0.23.0 stehen oben zusammengefasste Richtungen, zum Beispiel **über Krankenhaus Mariahilf · 141, 146, 241**. Sie enthalten alle Fahrten, deren nächste Haltestelle gleich ist, auch Kurzfahrten und Linien mit verschiedenen Zielen. Danach folgen die einzelnen Ziele. Eine Richtung mit nur einem Ziel wird nicht doppelt aufgeführt. Das JAR bleibt bei 0.22.0.
+
+Die nächste Haltestelle liefert der Fahrplandienst. Beim hvv fragt der Server sie je Linie und Ziel einmal ab, höchstens 15 auf einmal, und merkt sie sich zwölf Stunden. Das erste Öffnen kann deshalb etwas länger dauern. Fehlt die Angabe, bleiben die Ziele einzeln.
+
+Bei einzelnen Zielen entscheidet der Zieltext der Fahrt. Für eine Zwischenhaltestelle wählt man die Endhaltestelle der gewünschten Fahrt. Kurzfahrten mit anderem Ziel stehen separat. Die Auswahl ist vorübergehend. Bei Favoriten bleiben die gespeicherten Einschränkungen auch unter **Alle** gültig. Auf der Karte und bei **In der Nähe** stehen alle gemeldeten Linien zur Wahl.
 
 ## Favoriten am W995 ab 0.21.0
 
