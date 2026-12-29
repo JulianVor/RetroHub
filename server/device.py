@@ -319,7 +319,7 @@ def operate(session,dev,command,config):
     if command=="bus":
         return transit.board()
     if command=="bus 2":
-        return transit.board(True)
+        return transit.preview()
     near=re.fullmatch(r"near (-?[0-9]{1,8}) (-?[0-9]{1,8}) ([0-9]{1,5})",command)
     if near:
         lat,lon,accuracy=(int(n) for n in near.groups())

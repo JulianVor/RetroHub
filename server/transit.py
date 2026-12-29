@@ -24,7 +24,7 @@ from . import hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.27.2"
+VERSION = "0.28.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -39,6 +39,7 @@ cache = {}
 nexts = {}  # Stop id to {(line, destination): (time, next stop)}
 COURSES, KNOWN = 15, 43200  # New hvv trips to look up at once, seconds to remember.
 looks = {}
+unknown = {}  # Stops without a position, not asked again before this moment.
 pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="retrohub-transit")
 
 
@@ -313,12 +314,55 @@ def departures(stop):
     return sorted(rows.values(), key=lambda r: (r[0], r[3], r[4]))
 
 
-def board(colours=False):
+def spot(stop):
+    """(lat, lon) of a saved stop, asked once and kept. None if the provider does not tell."""
+    with closing(database()) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS stop_spot(id TEXT PRIMARY KEY, lat REAL, lon REAL)")
+        row = db.execute("SELECT lat,lon FROM stop_spot WHERE id=?", (stop["id"],)).fetchone()
+    if row or time.monotonic() < unknown.get(stop["id"], 0):
+        return row
+    try:
+        if "station" in stop:
+            row = hvv.spot(stop["station"])
+        else:
+            place = fetch("v6/stoptimes", stopId=stop["id"], n=1)["place"]
+            row = float(place["lat"]), float(place["lon"])
+    except Exception as error:
+        print("Haltestellenlage:", type(error).__name__, flush=True)
+        unknown[stop["id"]] = time.monotonic()+600
+        return None
+    with closing(database()) as db, db:
+        db.execute("INSERT OR REPLACE INTO stop_spot VALUES(?,?,?)", (stop["id"], *row))
+    return row
+
+
+def nearest(saved):
+    """(position in the list, metres) of the saved stop closest to the home address, or None. The address stays here."""
+    from . import home
+    place = home.address()
+    if not place or not saved:
+        return None
+    found = []
+    for i, at in enumerate(pool.map(spot, saved)):
+        if at:
+            metres = 111320*math.hypot(at[0]-place["lat"], (at[1]-place["lon"])*math.cos(math.radians(place["lat"])))
+            found.append((round(metres), i))
+    return min(found)[::-1] if found else None
+
+
+def preview():
+    """For the phone's main menu: only the stop closest to home, or all without an address."""
+    saved = stops()
+    near = nearest(saved)
+    return board(True, [saved[near[0]]] if near else None)
+
+
+def board(colours=False, saved=None):
     """Phone view. B, clock, then per stop H, name, state followed by its departures.
 
     Apps before 0.3.2 reject rows with a sixth field, so colours are opt-in.
     """
-    saved = stops()
+    saved = saved or stops()
     if not saved:
         return "E\tIm Dashboard unter Abfahrten eine Haltestelle einrichten."
     if not contact() and not hvv.account():

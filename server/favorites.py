@@ -77,7 +77,9 @@ def command(dev, text, target=None):
         dev["fav_board"] = token, saved
         if target:
             saved = [dict(s, target=target[1]) if s["id"] == target[0] else s for s in saved]
-        return t.compose(saved, True, t.MAX_ROWS).replace("\n", "\t"+token+"\n", 1)
+        near = t.nearest(saved)
+        # Fourth field: which stop the main menu shows.
+        return t.compose(saved, True, t.MAX_ROWS).replace("\n", "\t"+token+(f"\t{near[0]}" if near else "")+"\n", 1)
     source = resolve(dev, text[4:])
     if source:
         return open_stop(dev, source)

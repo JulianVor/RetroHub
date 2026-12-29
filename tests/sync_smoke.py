@@ -42,7 +42,7 @@ demo.contacts=lambda:[person("%s %02d"%(c,i),"0%d"%i) for c in ("Anna","Bert","C
 d.api_for=lambda *_:demo
 c.settings=lambda *_:None
 original=d.operate
-d.transit.board=lambda colours=False:"B\t16:27\nH\tKöln\tok\n9\t16:31\t4\tL1\tDüsseldorf\te2001a,ffffff,h"
+d.transit.board=lambda colours=False,saved=None:"B\t16:27\nH\tKöln\tok\n9\t16:31\t4\tL1\tDüsseldorf\te2001a,ffffff,h"
 from datetime import datetime, timezone, timedelta
 map_queries=[]
 def map_platforms(lat, lon):

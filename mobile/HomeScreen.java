@@ -150,9 +150,12 @@ final class HomeScreen extends Canvas {
             } else if(head[0].equals("B")) {
                 int best=1440;
                 String[] next=null;
+                // The server names the stop closest to home. Without an address all of them count.
+                int only=head.length>3?Integer.parseInt(head[3]):-1, stop=-1;
                 for(int i=1;i<lines.length;i++) {
                     String[] r=PhonePlanner.split(lines[i],'\t');
-                    if(r.length<5 || r[3].equals("X")) continue;
+                    if(r[0].equals("H")) { stop++; continue; }
+                    if(only>=0 && stop!=only || r.length<5 || r[3].equals("X")) continue;
                     int minutes=Integer.parseInt(r[2]);
                     if(minutes>=0 && minutes<best) { best=minutes; next=r; }
                 }

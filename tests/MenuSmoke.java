@@ -100,6 +100,12 @@ public class MenuSmoke extends RetroHub implements Runnable {
             screen.arrange(HomeScreen.DEFAULT,menu,false);
             screen.select(0,1);
             screen.summary("B\t15:30\nH\tHbf\tok\n9\t15:31\t1\tX\tCity\nS3\t15:36\t6\tP\tStade");
+            // Only the stop closest to home counts, although another one is earlier.
+            screen.summary("B\t15:30\tabc\t1\nH\tHbf\tok\n9\t15:31\t1\tP\tCity\nH\tDorf\tok\n7\t15:40\t10\tP\tMarkt\n7\t15:50\t20\tP\tMarkt");
+            java.lang.reflect.Field infos=HomeScreen.class.getDeclaredField("info");
+            infos.setAccessible(true);
+            if(!"7  15:40  Markt".equals(((String[])infos.get(screen))[3])) throw new Exception("home stop "+((String[])infos.get(screen))[3]);
+            screen.summary("B\t15:30\nH\tHbf\tok\n9\t15:31\t1\tX\tCity\nS3\t15:36\t6\tP\tStade");
             screen.summary("T\t0\t12\tEinkauf");
             screen.summary("M\t202612\t1\t1\n1\tff4433\tff4433\tGanztägig Test");
             String[] hints=(String[])field(screen,HomeScreen.class,"info");

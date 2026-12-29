@@ -139,3 +139,47 @@ def test_hvv(plan, monkeypatch):
     home.address(found[0])
     d.operate({}, dev, "home near 0", None)
     assert calls[-1][1]["dest"]["id"] == "A"
+
+
+def test_preview_uses_the_stop_closest_to_home(plan, monkeypatch):
+    ui, data, asked, send = plan  # noqa: F811
+    monkeypatch.setattr(t, "unknown", {})
+    places = {"far": (50.2, 10.5), "near": (50.124, 10.501), "lost": None}
+    real = t.fetch
+
+    def fetch(path, **q):
+        if path != "v6/stoptimes":
+            return real(path, **q)
+        asked.append((path, q))
+        when = stamp(5 if q["stopId"] == "far" else 30)
+        at = places[q["stopId"]]
+        return dict(place=dict(lat=at[0], lon=at[1]) if at else {}, stopTimes=[dict(agencyName="VB", routeShortName=q["stopId"], directionId="0",
+            headsign="Markt", mode="BUS", realTime=False, place=dict(departure=when, scheduledDeparture=when))])
+    monkeypatch.setattr(t, "fetch", fetch)
+    way = lambda name: dict(id=name, name=name.title(), lines=[dict(key=["VB", name, "0"], to=["Markt"])])
+    t.stops([way("far"), way("lost"), way("near")])
+    # Without an address everything counts, as before.
+    assert send("bus 2").count("\nH\t") == 3 and len(send("bus 3").split("\n")[0].split("\t")) == 3
+    enter(ui)
+    lines = send("bus 2").split("\n")
+    assert [x for x in lines if x[:2] == "H\t"] == ["H\tNear\tok\ttransitous.org"] and lines[2].startswith("near\t") and len(lines) == 3
+    board = send("bus 3").split("\n")
+    assert board[0].split("\t")[3] == "2" and sum(x[:2] == "H\t" for x in board) == 3
+    # Positions are asked once, a failure is not repeated at once, and the address is never sent along.
+    single = [q["stopId"] for path, q in asked if path == "v6/stoptimes" and q.get("n") == 1]
+    assert sorted(single) == ["far", "lost", "near"]
+    assert not any("50.12345" in str(q) for path, q in asked if path == "v6/stoptimes")
+    page = ui.get("/transit").text
+    assert "zeigt <b>Near</b>, 94 m Luftlinie" in page
+    t.stops([way("far"), way("lost")])
+    assert "H\tFar" in send("bus 2") and "8,5 km" in ui.get("/transit").text
+    t.stops([])
+    assert send("bus 2").startswith("E\t") and ui.get("/transit").status_code == 200
+
+
+def test_hvv_position(monkeypatch):
+    asked = []
+    monkeypatch.setattr(hvv, "call", lambda method, **q: asked.append((method, q)) or dict(results=[
+        dict(type="STATION", id="Master:1", name="Dorf", coordinate=dict(x=10.0, y=53.5))]))
+    assert hvv.spot(dict(id="Master:1", name="Dorf", city="Ort", type="STATION")) == (53.5, 10.0)
+    assert asked[0][1]["theName"] == dict(type="STATION", id="Master:1", name="Dorf", city="Ort")

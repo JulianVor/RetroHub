@@ -1,4 +1,4 @@
-# RetroHub 0.27.2
+# RetroHub 0.28.0
 
 ## Hauptmenü auf dem W995
 
@@ -10,7 +10,7 @@ Mit gespeicherter Kopplung und aktivem Startabruf wird das Menü beim App-Start 
 
 **Optionen → Menüvorschau** steuert die persönlichen Hinweise. Standardmäßig sind Termintitel direkt auf dem Hauptbildschirm sichtbar. „Ohne Termintitel“ zeigt die Anzahl der heutigen Termine. „Aus“ lässt Wetter und App-Beschriftungen stehen. Ein Wechsel der Vorschau löscht die bisherigen Hinweise. Die neue Auswahl greift beim nächsten Start oder Aufruf eines Dienstes.
 
-Bei dauerhafter Kopplung und aktivem Startabruf werden für die Vorschau Kalender, Aufgaben und gespeicherte Abfahrten nacheinander verschlüsselt abgerufen. Das kann zusätzliche Daten und Zeit kosten. Öffnest du frühzeitig einen Dienst, haben deine Eingaben Vorrang vor den noch ausstehenden Abrufen. Das Menü zeigt Momentaufnahmen. Die Monatsübersicht liefert höchstens zwei Termintitel pro Tag. Ohne gewählte Aufgabenliste erscheint die Zahl der Listen. Die Abfahrtsvorschau überspringt Ausfälle. Der Fotostatus erscheint erst nach der manuellen Prüfung. Für Podcasts nutzt die App lokal gespeicherte Hörpositionen.
+Bei dauerhafter Kopplung und aktivem Startabruf werden für die Vorschau Kalender, Aufgaben und gespeicherte Abfahrten nacheinander verschlüsselt abgerufen. Das kann zusätzliche Daten und Zeit kosten. Öffnest du frühzeitig einen Dienst, haben deine Eingaben Vorrang vor den noch ausstehenden Abrufen. Das Menü zeigt Momentaufnahmen. Die Monatsübersicht liefert höchstens zwei Termintitel pro Tag. Ohne gewählte Aufgabenliste erscheint die Zahl der Listen. Die Abfahrtsvorschau zeigt die nächste Fahrt der gespeicherten Haltestelle, die am nächsten an der Heimatadresse liegt, ohne Adresse die früheste aller Haltestellen. Ausfälle überspringt sie. Der Fotostatus erscheint erst nach der manuellen Prüfung. Für Podcasts nutzt die App lokal gespeicherte Hörpositionen.
 
 ## Download-Center
 

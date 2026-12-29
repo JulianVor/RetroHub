@@ -625,7 +625,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
 
     private void result(String text) {
         if(home instanceof HomeScreen && ("tasks".equals(service) ||
-                ("calendar".equals(service) && text.startsWith("M\t")) || "bus".equals(service)))
+                ("calendar".equals(service) && text.startsWith("M\t")) ||
+                // Stops nearby and chosen directions are a passing look, not the usual departures.
+                (command.equals("bus") && rideFilter.length()==0)))
             ((HomeScreen)home).summary(text);
         if(command.startsWith("person ")) { contact(text); return; }
         if(board(command)) { departures(text); return; }

@@ -72,6 +72,11 @@ def around(lat, lon, metres):
     return [(x["coordinate"]["y"], x["coordinate"]["x"], place(x)) for x in found if x.get("coordinate")]
 
 
+def spot(station):
+    found = lookup(1, dict(coordinateType="EPSG_4326"), **{k: v for k, v in station.items() if k != "type"})
+    return found[0]["coordinate"]["y"], found[0]["coordinate"]["x"]
+
+
 def search(text):
     found = lookup(name=text)
     city, _, rest = text.partition(" ")

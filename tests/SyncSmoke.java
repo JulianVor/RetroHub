@@ -549,7 +549,10 @@ public class SyncSmoke extends RetroHub {
         javax.microedition.lcdui.List list=(javax.microedition.lcdui.List)field(ui,"list",null);
         list.setSelectedIndex(list.size()-1,true);
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"open",null),list);
-        return (MapView)await(display,MapView.class);
+        // A map closed just before may still be on the screen.
+        for(int n=0;n<250 && (field(ui,"view",null)==null || display.getCurrent()!=field(ui,"view",null));n++) Thread.sleep(20);
+        if(display.getCurrent()!=field(ui,"view",null)) throw new Exception("map does not open");
+        return (MapView)display.getCurrent();
     }
 
     /** The map without download: tiles, cache, shops, search, use without network, clearing. */
@@ -654,6 +657,16 @@ public class SyncSmoke extends RetroHub {
         if(walk==view || !ui.store.live.hike || walk.cx!=view.cx) throw new Exception("type");
         for(int n=0;n<300 && pictures(walk)<2;n++) Thread.sleep(20);
         for(int n=0;n<50 && ui.store.kept(true,13,walk.cx>>11,walk.cy>>11,false)==null;n++) Thread.sleep(20);
+        // Every visible tile has to be on the card before the map closes, also those that have not been started yet.
+        int wide=((Integer)field(walk,"wide",null)).intValue()/2, high=((Integer)field(walk,"high",null)).intValue()/2;
+        for(int n=0;n<250;n++) {
+            boolean stored=true;
+            for(int y=(walk.cy>>3)-high>>8;y<=(walk.cy>>3)+high>>8;y++) for(int x=(walk.cx>>3)-wide>>8;x<=(walk.cx>>3)+wide>>8;x++)
+                if(ui.store.kept(true,13,x,y,false)==null) stored=false;
+            if(stored) break;
+            if(n==249) throw new Exception("not all tiles stored");
+            Thread.sleep(20);
+        }
         if(pictures(walk)<2 || ui.store.kept(true,13,walk.cx>>11,walk.cy>>11,false)==null) throw new Exception("hiking tiles "+walk.note);
         MapStore reread=new MapStore();
         reread.load();
@@ -667,7 +680,7 @@ public class SyncSmoke extends RetroHub {
         offline.begin();
         MapView again=live(display,offline);
         for(int n=0;n<150 && pictures(again)<2;n++) Thread.sleep(20);
-        if(again.online() || pictures(again)<2 || again.cx!=view.cx) throw new Exception("kept tiles");
+        if(again.online() || pictures(again)<2 || again.cx!=view.cx) throw new Exception("kept tiles "+pictures(again));
         call(again,"wake");
         if(again.cx!=view.cx || again.cy!=view.cy) throw new Exception("moved to "+again.cx);
         offline.commandAction((javax.microedition.lcdui.Command)field(offline,"back",null),again);

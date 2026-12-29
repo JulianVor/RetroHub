@@ -86,6 +86,11 @@ def card():
     body = "<p>Am W995 zeigt „Nach Hause“ auf jeder Abfahrtstafel die nächsten Verbindungen von dieser Haltestelle zu dir.</p>"
     if now:
         body += f'<p><b>{escape(now["name"])}</b></p>'
+        saved = t.stops()
+        near = t.nearest(saved)
+        if near:
+            far = f"{near[1]} m" if near[1] < 1000 else f"{near[1]/1000:.1f} km".replace(".", ",")
+            body += f'<p>Die Kurzinfo im Hauptmenü zeigt <b>{escape(saved[near[0]]["name"])}</b>, {far} Luftlinie von zuhause.</p>'
     body += t.form("home-search", f'<label for="home">{"Andere Adresse" if now else "Heimatadresse"}</label><div class="row">'
                    '<input id="home" type="text" name="q" required minlength="5" maxlength="80" autocomplete="off" '
                    'placeholder="Straße, Hausnummer und Ort"><button class="secondary">Suchen</button></div>')

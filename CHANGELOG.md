@@ -1,3 +1,9 @@
+# 0.28.0 · Kurzinfo zeigt die Haltestelle bei dir zuhause
+
+- Die Kurzinfo bei „Abfahrten“ im Hauptmenü zeigt die nächste Fahrt der gespeicherten Haltestelle, die der Heimatadresse am nächsten liegt.
+- Haltestellen aus „In der Nähe“ und gefilterte Richtungen überschreiben die Kurzinfo nicht mehr.
+- Server und JAR aktualisieren, zuerst den Server.
+
 # 0.27.2 · Fotosuche nur noch für neue Fotos
 
 - „Neue hochladen“ und „Speicher freigeben“ öffneten jedes Mal alle Fotos auf dem Handy. Jetzt lesen sie wie die Übersicht nur noch neue ein.

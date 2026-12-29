@@ -13,6 +13,12 @@ Start ist die geöffnete Haltestelle. Die Übersicht zeigt bis zu sechs Verbindu
 
 Bei hvv-Haltestellen sucht der hvv die Verbindung, sonst Transitous. Die Adresse liegt mit `RH_KEY` verschlüsselt auf dem Server. Der Fahrplandienst erhält sie bei der Adresssuche und danach bei jeder Abfrage ihre Koordinaten zusammen mit der Haltestelle. Nach einem Wechsel von `RH_KEY` die Adresse neu eingeben.
 
+### Kurzinfo im Hauptmenü ab 0.28.0
+
+Ist eine Heimatadresse eingetragen, zeigt die Kurzinfo bei „Abfahrten“ die nächste Fahrt der gespeicherten Haltestelle, die in Luftlinie am nächsten an der Adresse liegt, mit den dort gewählten Linien und Richtungen. Welche das ist, steht im Dashboard unter **Nach Hause**. Ohne Adresse gilt die früheste Abfahrt aller gespeicherten Haltestellen. Haltestellen aus **In der Nähe** und gefilterte Richtungen ändern die Kurzinfo nicht.
+
+Die Lage jeder gespeicherten Haltestelle fragt der Server einmal beim Fahrplandienst ab. Die Entfernung rechnet er selbst aus, die Heimatadresse geht dafür nicht hinaus.
+
 ## Richtung wählen ab 0.22.0
 
 Auf einer Abfahrtstafel **5** drücken oder **Richtung** öffnen und die Richtung mit der Mitteltaste bestätigen. Die grüne Leiste zeigt den aktiven Filter. **0** aktualisiert die gefilterte Ansicht. Mit **5 → Alle** kehrt die vollständige Tafel zurück.
