@@ -1,3 +1,9 @@
+# 0.21.0 · Haltestellenfavoriten am W995
+
+- Auf der Abfahrtstafel aus Karte oder Umkreissuche über **Favorit** Linien und Fahrtrichtungen auswählen und speichern.
+- Unter **Abfahrten → Favorit** die Auswahl ändern oder die Haltestelle nach Bestätigung entfernen. Dashboard und W995 teilen dieselben Favoriten.
+- Server und JAR gemeinsam aktualisieren. Die Kopplung bleibt erhalten.
+
 # 0.20.0 · Haltestellen beim Bewegen der Karte
 
 - Nach einmaligem Einschalten lädt die sichtbare Karte Haltestellen beim Verschieben, Zoomen und Folgen des GPS-Standorts nach.

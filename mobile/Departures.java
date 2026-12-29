@@ -9,6 +9,7 @@ public final class Departures extends Canvas {
     Maps map;
     int batch,batches;
     private final String clock;
+    final String reference;
     private final String[] names;
     private final boolean[] failed;
     private final String[] source;
@@ -23,7 +24,9 @@ public final class Departures extends Canvas {
     public Departures(PhonePlanner owner,String text,int page) {
         this.owner=owner;
         String[] lines=PhonePlanner.split(text,'\n');
-        clock=PhonePlanner.split(lines[0],'\t')[1];
+        String[] header=PhonePlanner.split(lines[0],'\t');
+        clock=header[1];
+        reference=header.length>2?header[2]:null;
         int stops=0;
         for(int i=1;i<lines.length;i++) if(lines[i].startsWith("H\t")) stops++;
         if(stops==0) throw new IllegalArgumentException();

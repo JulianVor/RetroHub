@@ -23,6 +23,7 @@ final class Maps implements CommandListener,Runnable {
     private String stopToken,query,reply;
     private int stopIndex;
     private Departures board;
+    private final Command favorite=new Command("Favorit",Command.SCREEN,2);
     private int batch;
     private final Command more=new Command("Optionen",Command.OK,1);
     private final Command find=new Command("Suchen",Command.OK,1);
@@ -180,6 +181,7 @@ final class Maps implements CommandListener,Runnable {
         if(busy) return;
         if(d==board) {
             if(c==back) { board=null; show(view); }
+            else if(c==favorite) new StopFavorite(display,link,board,null).open("fav map "+stopToken+" "+stopIndex);
             else rides(0);
         } else if(d==list) {
             if(c==back) { closed=true; display.setCurrent(home); return; }
@@ -431,7 +433,7 @@ final class Maps implements CommandListener,Runnable {
             if(head[0].equals("B")) {
                 Departures next=new Departures(null,data,0);
                 next.map=this; next.batch=batch; next.batches=Integer.parseInt(head[2]);
-                next.addCommand(update); next.addCommand(back);
+                next.addCommand(update); next.addCommand(back); next.addCommand(favorite);
                 board=next;
                 show(board);
             } else throw new IllegalArgumentException();

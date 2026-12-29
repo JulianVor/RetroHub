@@ -24,7 +24,7 @@ from . import hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.20.0"
+VERSION = "0.21.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -33,6 +33,7 @@ MAX_STOPS, MAX_LINES, MAX_ROWS = 6, 40, 8
 RADIUS, NEAREST, REACH = (50, 1000), 20, 1100
 csrf = secrets.token_hex(24)
 lock = Lock()
+favorites_lock = Lock()
 drafts = {}
 cache = {}
 looks = {}
@@ -307,12 +308,16 @@ def badge(line, style):
     return f'<b class="badge{look}">{escape(line)}</b>'
 
 
+def choices(stop, saved):
+    options = directions(stop)
+    known = [o["key"] for o in options]
+    return [line for line in saved if line["key"] not in known]+options
+
+
 def choose(stop):
     """Checkbox form. Saved directions stay selected even if they do not run at the moment."""
     saved = next((s["lines"] for s in stops() if s["id"] == stop["id"]), [])
-    options = directions(stop)
-    known = [o["key"] for o in options]
-    options = [line for line in saved if line["key"] not in known]+options
+    options = choices(stop, saved)
     if not options:
         return "<p role='alert'>Keine Linien gefunden. Bitte einen anderen Treffer wählen.</p>"
     picked = [line["key"] for line in saved]
@@ -358,26 +363,38 @@ def act(fields):
         lines = [data["options"][int(i)] for i in dict.fromkeys(fields.get("line", []))]
         if not 1 <= len(lines) <= MAX_LINES:
             return f"<p role='alert'>Bitte 1 bis {MAX_LINES} Richtungen auswählen.</p>"+choose(data["stop"])
-        saved, new = stops(), dict(data["stop"], lines=lines)
-        at = next((i for i, s in enumerate(saved) if s["id"] == new["id"]), None)
-        if at is not None:
-            saved[at] = new
-        elif len(saved) >= MAX_STOPS:
-            return f"<p role='alert'>Höchstens {MAX_STOPS} Haltestellen. Bitte zuerst eine entfernen.</p>"
-        else:
-            saved.append(new)
-        stops(saved)
+        with favorites_lock:
+            if not replace_stop(stops(), data["stop"], lines):
+                return f"<p role='alert'>Höchstens {MAX_STOPS} Haltestellen. Bitte zuerst eine entfernen.</p>"
         return None
-    saved = stops()
-    at = next(i for i, s in enumerate(saved) if s["id"] == fields["stop"][0])
-    if action == "edit":
-        return choose({k: v for k, v in saved[at].items() if k != "lines"})
-    if action == "up" and at:
-        saved[at-1:at+1] = saved[at], saved[at-1]
-    elif action == "remove":
-        del saved[at]
+    with favorites_lock:
+        saved = stops()
+        at = next((i for i, s in enumerate(saved) if s["id"] == fields["stop"][0]), None)
+        if at is None:
+            return "<p role='alert'>Auswahl nicht mehr gültig.</p>"
+        if action == "up" and at:
+            saved[at-1:at+1] = saved[at], saved[at-1]
+        elif action == "remove":
+            del saved[at]
+        if action != "edit":
+            stops(saved)
+            return None
+    return choose({k: v for k, v in saved[at].items() if k != "lines"})
+
+
+def replace_stop(saved, stop, lines):
+    """Caller holds favorites_lock across read, validation and write."""
+    new = dict(stop, lines=lines)
+    for i, old in enumerate(saved):
+        if old["id"] == new["id"]:
+            saved[i] = new
+            break
+    else:
+        if len(saved) >= MAX_STOPS:
+            return False
+        saved.append(new)
     stops(saved)
-    return None
+    return True
 
 
 def render(content=""):

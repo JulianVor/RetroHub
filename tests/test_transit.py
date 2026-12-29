@@ -172,3 +172,63 @@ def test_automatic_stop_windows(ui, monkeypatch):
     assert run(f"ridepage {tokens[2]} 0 0").startswith("E")
     assert run(f"ridepage {tokens[1]} 0 0").startswith("B\t")
     assert d.operate({}, {"verified": True}, f"rides {tokens[1]} 0 0", None).startswith("E")
+
+
+def test_phone_favorites(ui):
+    stop = dict(id=STOP, name="Platz", modes="Bus")
+    dev = dict(verified=False, near=[stop], stop_windows={"abcdef01": [stop]})
+
+    def send(text):
+        return d.operate({}, dev, text, None)
+
+    assert "freigeben" in send("fav near 0")
+    dev["verified"] = True
+    assert "Keine Favoriten" in send("bus 3")
+    assert send("fav map abcdef01 1").startswith("E\t")
+    data = send("fav map abcdef01 0").splitlines()
+    token = data[0].split("\t")[1]
+    assert data[1:] == ["0\t9 > Nord", "0\t9 > Süd <B> / Depot", "0\t10 > Nord"]
+    for cmd in (f"fav del {token}", f"fav save {token} 0", f"fav save {token} 8", "fav save random 1"):
+        assert send(cmd).startswith("E\t")
+    assert send(f"fav save {token} 2") == "OK"
+    assert send(f"fav save {token} 2").startswith("E\t")
+    assert "Süd &lt;B&gt;" in t.render().body.decode()
+    board = send("bus 3")
+    ref = board.splitlines()[0].split("\t")[2]
+    assert "Süd" in board and "Nord" not in board and "Nord" in send("stop 0")
+    data = send("fav saved "+ref+" 0").splitlines()
+    assert data[2].startswith("1\t")
+    token = data[0].split("\t")[1]
+    assert send(f"fav save {token} 5") == "OK"
+    assert len(t.stops()[0]["lines"]) == 2
+    token = send("fav near 0").split("\t")[1]
+    t.stops([dict(t.stops()[0], name="Neu")])
+    assert "geändert" in send(f"fav del {token}")
+    assert t.stops()[0]["name"] == "Neu"
+    token = send("fav near 0").split("\t")[1]
+    assert send(f"fav del {token}") == "OK"
+    assert t.stops() == []
+
+
+def test_phone_favorite_limits(ui, monkeypatch):
+    dev = dict(verified=True, near=[dict(id=STOP, name="Platz")])
+    def send(text):
+        return d.operate({}, dev, text, None)
+    options = [dict(key=["VB", str(i), "0"], to=["Ä"*80]) for i in range(256)]
+    monkeypatch.setattr(t, "directions", lambda stop: options)
+    first = send("fav near 0")
+    token = first.split("\t")[1]
+    assert len(first.encode()) < 4500
+    count = len(first.splitlines())-1
+    assert 0 < count < 256
+    assert send(f"fav page {token} {count}").splitlines()[1].startswith(f"0\t{count} >")
+    assert send(f"fav save {token} fffffffffff").startswith("E\t")
+    cmd = f"fav save {token} 8"+"0"*63
+    assert len(cmd)<100 and send(cmd)=="OK"
+    assert t.stops()[0]["lines"] == [options[-1]]
+    monkeypatch.setattr(t, "directions", lambda stop: 1/0)
+    text = send("fav near 0")
+    assert "Nur gespeicherte Linien" in text
+    dev["fav_edit"]["expires"] = 0
+    assert send("fav del "+text.split("\t")[1]).startswith("E\t")
+    assert send("fav del "+send("fav near 0").split("\t")[1])=="OK"

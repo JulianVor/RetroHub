@@ -2,6 +2,16 @@
 
 Busse, Trams, U-Bahnen, S-Bahnen und Fähren an ausgewählten Haltestellen, mit Echtzeitdaten, soweit der Verkehrsbetrieb sie liefert. Google ist nicht erforderlich, das W995 muss gekoppelt sein.
 
+## Favoriten am W995 ab 0.21.0
+
+Server und JAR gemeinsam aktualisieren. Das gekoppelte Handy und das Dashboard bearbeiten dieselbe Liste. Wer das entsperrte W995 nutzt, kann die Favoriten ändern.
+
+1. Auf der **Karte** eine Haltestelle mit der Mitteltaste öffnen oder unter **Abfahrten → In der Nähe** auswählen.
+2. Auf der Abfahrtstafel **Favorit** wählen. Mit der Mitteltaste einzelne Linien und Richtungen ankreuzen und **Speichern** wählen. Die Suche und die Karte zeigen weiterhin alle Abfahrten.
+3. Unter **Abfahrten** mit links oder rechts den Favoriten aufrufen. **Favorit** öffnet die vorausgewählten Richtungen. Häkchen ändern und speichern oder **Entfernen → Ja, entfernen** wählen. Zurück bricht die Bestätigung ab.
+
+Bis zu sechs Haltestellen mit je 1 bis 40 Richtungen sind möglich. Das Handy bietet maximal 256 Richtungen zur Auswahl an, gespeicherte haben Vorrang. Bei Ausfall der Fahrplanauskunft bleiben gespeicherte Richtungen bearbeitbar. Die Auswahl läuft nach zehn Minuten ab.
+
 ## Einrichten
 
 1. In der .env `RH_CONTACT` mit einer E-Mail-Adresse oder Webseite des Betreibers setzen, ohne Leerzeichen. Der Fahrplandienst Transitous verlangt diese Angabe. Sie wird bei jeder Fahrplanabfrage übertragen, zusammen mit Suchtext oder Haltestelle. Ohne Angabe sendet RetroHub keine Abfragen. Im PC-Betrieb vor dem Start `$env:RH_CONTACT="..."` setzen.
@@ -40,6 +50,8 @@ Farben am Handy brauchen App und Server ab 0.3.2. Zuerst den Server aktualisiere
 **Abfahrten** zeigt pro Haltestelle bis zu acht Fahrten der nächsten 24 Stunden. Links und rechts wechseln die Haltestelle, hoch und runter blättern, 0 lädt neu. Die Minuten laufen ohne Netzverkehr weiter, abgefahrene Fahrten verschwinden. Nach drei Minuten erinnert die Fußzeile ans Neuladen. „Plan“ bedeutet keine Echtzeitdaten.
 
 ## Technik und Datenquelle
+
+Der Befehl „bus 3“ ergänzt den Kopf der farbigen Tafel um eine Referenz zur gespeicherten Liste. Die verschlüsselten Anfragen mit „fav“ beziehen sich auf Treffer der Karte, der Umkreissuche oder dieser Liste. Der Server prüft die Auswahl vor jeder Handyänderung gegen den gespeicherten Stand.
 
 server/transit.py ruft /api/v1/geocode und /api/v6/stoptimes von [Transitous](https://transitous.org/) ab. Abfahrten bleiben 30 Sekunden im Arbeitsspeicher, die Auswahl liegt in der SQLite-Tabelle transit. Das Handy sendet den Befehl bus über den verschlüsselten Endpunkt POST /v1/sync. Antwort ist höchstens 4500 Byte groß: `B`, Uhrzeit, dann je Haltestelle `H`, Name, ok oder error, Datenquelle und Zeilen mit Linie, erwarteter Zeit, Minuten, Status (`P` Plan, `L` mit Verspätung in Minuten, `X` Ausfall) und Ziel.
 

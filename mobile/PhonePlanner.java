@@ -41,6 +41,8 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private Agenda list;
     private MonthView grid;
     private Departures board;
+    private boolean favoritesDirty;
+    private final Command favorite=new Command("Favorit",Command.SCREEN,2);
     private int boardPage;
     private int focus;
     private final Command calendarMonth=new Command("Monat",Command.SCREEN,1);
@@ -60,7 +62,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     private void message(String text) {
-        Form f=new Form("contacts".equals(service)?"Kontakte":"chat".equals(service)?"ChatGPT":"Privater Planer");
+        Form f=new Form("bus".equals(service)?"Abfahrten":"contacts".equals(service)?"Kontakte":"chat".equals(service)?"ChatGPT":"Privater Planer");
         f.append(text);
         if(link!=null && service==null) f.addCommand(close);
         if(("near".equals(service) || "chat".equals(service) || "bus".equals(service)) && link!=null) f.addCommand(reload);
@@ -107,11 +109,30 @@ public final class PhonePlanner implements CommandListener,Runnable {
         display.setCurrent("near".equals(service) && list!=null?(Displayable)list:home);
     }
 
-    /** From nearby stops back to the saved ones, where the search started. */
+    void favoriteChanged() {
+        if("near".equals(service)) {
+            favoritesDirty=true;
+            display.setCurrent(board);
+            board.note("Favoriten aktualisiert");
+        } else {
+            boardPage=board.page();
+            board=null;
+            fetch("bus");
+        }
+    }
+
+    /** Return to the saved stops, refreshing after changes in the nearby list. */
     private void saved() {
         service="bus";
         list=null;
         rows=null;
+        if(favoritesDirty) {
+            favoritesDirty=false;
+            board=kept=null;
+            boardPage=0;
+            fetch("bus");
+            return;
+        }
         board=kept;
         kept=null;
         boardPage=0;
@@ -448,6 +469,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(c==send) submit();
         else if(c==ask) question();
         else if(c==fresh) fetch("chat new");
+        else if(c==favorite && d==board) {
+            String request="near".equals(service)?"fav near "+command.substring(5):"fav saved "+board.reference+" "+board.page();
+            new StopFavorite(display,link,board,this).open(request);
+        }
         else if(c==nearby) { kept=board; service="near"; locate(); }
         else if(c==finish) fetch("done "+rows[selected][0]);
         else if(c==calendarMonth) month(0,0);
@@ -536,10 +561,11 @@ public final class PhonePlanner implements CommandListener,Runnable {
             return;
         }
         Departures fresh;
-        try { fresh=new Departures(this,text,board==null?0:board.page()); }
+        try { fresh=new Departures(this,text,board==null?boardPage:board.page()); }
         catch(RuntimeException bad) { message("Antwort unvollständig. Neu laden."); return; }
         board=fresh;
         board.addCommand(reload);
+        board.addCommand(favorite);
         if("bus".equals(service)) board.addCommand(nearby);
         show(board);
     }
@@ -656,7 +682,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
             } else {
                 if(command.startsWith("ask ")) for(int i=0;i<outgoing.length;i++)
                     if(!link.send("say "+i+" "+outgoing[i]).equals("OK")) throw new Exception();
-                reply=link.send(command.equals("bus")?"bus 2":command);
+                reply=link.send(command.equals("bus")?"bus 3":command);
             }
         }
         catch(Exception ex) {

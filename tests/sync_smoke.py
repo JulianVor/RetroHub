@@ -48,13 +48,22 @@ def map_platforms(lat, lon):
     map_queries.append((lat,lon))
     return [(lat+i*.0007,lon,dict(id=str(i),name="Bus "+str(i))) for i in range(2)]
 d.transit.platforms=map_platforms
+def choices_for_test(stop):
+    return [dict(key=["VB", str(i), "0"], to=["Nord"], mode="Bus") for i in range(12)]
+fav_rows = [dict(id="k", name="Köln", lines=choices_for_test(None)[:1])]
+def favorites_for_test(new=None):
+    if new is not None:
+        fav_rows[:] = new
+    return fav_rows[:]
+d.transit.stops=favorites_for_test
+d.transit.directions=choices_for_test
 d.transit.departures=lambda stop: [(datetime.now(timezone.utc)+timedelta(minutes=i+2), 0, False, "142", "Nord", None) for i in range(20)]
 asked=[]
 
 
 def nearby_list(*args):
     asked.append(args)
-    return "N\t0\t2\tUmkreis 100 m\n0\t12 m · Bus\tAnger\n1\t80 m · Bus\tKöln",[dict(name="Anger"),dict(name="Köln")]
+    return "N\t0\t2\tUmkreis 100 m\n0\t12 m · Bus\tAnger\n1\t80 m · Bus\tKöln",[dict(id="a",name="Anger"),dict(id="k",name="Köln")]
 
 
 d.transit.nearby_list=nearby_list

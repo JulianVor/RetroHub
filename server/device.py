@@ -296,6 +296,9 @@ def operate(session,dev,command,config):
     if command.startswith(("stops ", "stops2 ", "rides ", "ridepage ")):
         from . import map_stops
         return map_stops.command(dev, command)
+    if command=="bus 3" or command.startswith("fav "):
+        from . import favorites
+        return favorites.command(dev, command)
     if command=="bus":
         return transit.board()
     if command=="bus 2":
