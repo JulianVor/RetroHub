@@ -9,7 +9,7 @@ final class PhotoSync implements Runnable,CommandListener {
     static final int CHUNK=16384, BATCH=400;
     private static final String[] USUAL={"192.168.178.1","192.168.2.1","192.168.0.1","192.168.1.1"};
     private final Display display;
-    private final Displayable home;
+    private final Displayable home,from;
     private final DeviceLink link;
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Command start=new Command("Hochladen",Command.OK,1);
@@ -29,9 +29,17 @@ final class PhotoSync implements Runnable,CommandListener {
     private String details="";
     private Camera camera;
     private Vector fresh;
+    private final Command erase=new Command("Löschen",Command.OK,1);
+    private final Command retain=new Command("Behalten",Command.BACK,1);
+    /** URL and line of photos sent since opening. They may be offered for deletion. */
+    private final Vector sent=new Vector();
+    private Vector safe;
+    private boolean erasing;
 
-    PhotoSync(Display display,Displayable home,DeviceLink link) {
+    /** Goes back to "from". Only the start screen shows the state. */
+    PhotoSync(Display display,Displayable home,Displayable from,DeviceLink link) {
         this.display=display;
+        this.from=from;
         this.home=home;
         this.link=link;
         try { gateway=saved(null); } catch(Exception ignored) {}
@@ -68,14 +76,15 @@ final class PhotoSync implements Runnable,CommandListener {
         });
     }
 
+    private void state(String note) {
+        if(home instanceof HomeScreen && ((HomeScreen)home).preview!=0) ((HomeScreen)home).update(6,note,note);
+    }
+
     private void finish(final String text,final boolean offer) {
         display.callSerially(new Runnable() {
             public void run() {
                 if(stop) return;
-                if(home instanceof HomeScreen && ((HomeScreen)home).preview!=0) {
-                    String note=offer?fresh.size()+" neu":text.startsWith("Fertig.") || text.startsWith("Alles aktuell")?"Abgeglichen":null;
-                    ((HomeScreen)home).update(6,note,note);
-                }
+                state(offer?fresh.size()+" neu":text.startsWith("Fertig.") || text.startsWith("Alles aktuell")?"Abgeglichen":null);
                 screen(text,false);
                 ready=offer;
                 form.addCommand(offer?start:again);
@@ -95,7 +104,13 @@ final class PhotoSync implements Runnable,CommandListener {
             } else display.setCurrent(form);
             return;
         }
-        if(c==back) { stop=true; display.setCurrent(home); }
+        if(c==retain) { safe=null; sent.removeAllElements(); }
+        if(c==back || c==retain) { stop=true; display.setCurrent(from); }
+        else if(c==erase && safe!=null) {
+            erasing=true;
+            screen("Lösche …",true);
+            new Thread(this).start();
+        }
         else if(c==again) begin();
         else if(c==router) {
             edit=new TextBox("Router-Adresse",gateway,15,TextField.ANY);
@@ -231,10 +246,11 @@ final class PhotoSync implements Runnable,CommandListener {
 
     public void run() {
         try {
-            if(ready) { ready=false; upload(); }
+            if(erasing) { erasing=false; erase(); }
+            else if(ready) { ready=false; upload(); }
             else check();
         } catch(SecurityException ex) {
-            finish("Zugriff auf die Fotos wurde nicht erlaubt. In den Berechtigungen der App das Lesen von Benutzerdaten erlauben.",false);
+            finish("Zugriff auf die Fotos wurde nicht erlaubt. In den Berechtigungen der App das Lesen und Schreiben von Benutzerdaten erlauben.",false);
         } catch(OutOfMemoryError ex) { finish("Zu wenig Speicher. App neu starten.",false); }
         catch(Problem ex) { finish(ex.getMessage(),false); }
         catch(Throwable ex) { finish("Abgebrochen ("+ex.getClass().getName()+"). Schon übertragene Fotos bleiben gespeichert.",false); }
@@ -272,7 +288,7 @@ final class PhotoSync implements Runnable,CommandListener {
                 bytes+=size(i);
             }
         }
-        if(fresh.size()==0) finish("Alles aktuell. "+all+" Fotos sind schon hochgeladen.",false);
+        if(fresh.size()==0) offer("Alles aktuell. "+all+" Fotos sind schon hochgeladen.");
         else finish(fresh.size()+(fresh.size()==1?" neues Foto":" neue Fotos")+" von "+all+", zusammen "+amount(bytes)
             +".\n\nBeim Hochladen die App geöffnet lassen. Zurück bricht ab, der Rest folgt beim nächsten Mal.",true);
     }
@@ -303,7 +319,7 @@ final class PhotoSync implements Runnable,CommandListener {
     }
 
     private void upload() throws Exception {
-        int total=fresh.size(), sent=0, known=0;
+        int total=fresh.size(), done=0, known=0;
         for(int n=0;n<total && !stop;n++) {
             int i=((Integer)fresh.elementAt(n)).intValue();
             String line=(String)camera.lines.elementAt(i);
@@ -311,10 +327,58 @@ final class PhotoSync implements Runnable,CommandListener {
             if(size(i)>15000000L) { known++; continue; }
             String result=photo((String)camera.urls.elementAt(i),line,size(i),title);
             if(result==null) return;
-            if(result.equals("KNOWN")) known++; else sent++;
+            if(result.equals("KNOWN")) known++; else done++;
+            sent.addElement(new String[]{(String)camera.urls.elementAt(i),line});
         }
-        if(!stop) finish("Fertig. "+sent+(sent==1?" Foto":" Fotos")+" hochgeladen."
-            +(known>0?" "+known+" übersprungen, weil schon vorhanden oder über 15 MB.":"")+"\n\nIn Google Fotos im Album Sony Ericsson W995.",false);
+        if(!stop) offer("Fertig. "+done+(done==1?" Foto":" Fotos")+" hochgeladen."
+            +(known>0?" "+known+" übersprungen, weil schon vorhanden oder über 15 MB.":"")+"\n\nIn Google Fotos im Album Sony Ericsson W995.");
+    }
+
+    /** Asks about deleting, but only for photos that Google confirms at this moment. */
+    private void offer(String text) throws Exception {
+        final Vector there=new Vector();
+        String trouble=null;
+        if(sent.size()>0) progress("Prüfe die Fotos bei Google …",100);
+        for(int from=0;from<sent.size() && trouble==null && !stop;from+=50) {
+            StringBuffer list=new StringBuffer("V");
+            int to=Math.min(sent.size(),from+50);
+            for(int i=from;i<to;i++) { if(i>from) list.append('\n'); list.append(((String[])sent.elementAt(i))[1]); }
+            try {
+                String mask=ask(list.toString().getBytes("UTF-8"),null);
+                if(!mask.startsWith("V\t") || mask.length()!=2+to-from) throw new Problem("Server aktualisieren.");
+                for(int i=from;i<to;i++) if(mask.charAt(2+i-from)=='1') there.addElement(sent.elementAt(i));
+            } catch(Problem no) { trouble=no.getMessage(); }
+        }
+        if(trouble!=null) text+="\n\nLöschen vom Handy ist gerade nicht möglich: "+trouble;
+        if(there.size()==0) { finish(text,false); return; }
+        final String question=text+"\n\n"+there.size()+(there.size()==1?" Foto liegt":" Fotos liegen")+" nachweislich bei Google. Jetzt endgültig vom Handy löschen?";
+        display.callSerially(new Runnable() {
+            public void run() {
+                if(stop) return;
+                state("Abgeglichen");
+                screen(question,false);
+                form.setTitle("Vom Handy löschen?");
+                form.removeCommand(back);
+                form.addCommand(retain);
+                form.addCommand(erase);
+                safe=there;
+            }
+        });
+    }
+
+    private void erase() {
+        Vector all=safe;
+        safe=null;
+        int gone=0, left=0;
+        for(int i=0;i<all.size() && !stop;i++) {
+            String[] photo=(String[])all.elementAt(i);
+            progress("Lösche Foto "+(i+1)+" von "+all.size(),(i+1)*100/all.size());
+            try { if(Camera.delete(photo[0],photo[1])) gone++; else left++; }
+            catch(IOException no) { left++; }
+            sent.removeElement(photo);
+        }
+        finish(gone+(gone==1?" Foto":" Fotos")+" vom Handy gelöscht. In Google Fotos bleiben sie erhalten."
+            +(left>0?"\n\n"+left+" nicht gelöscht, weil verändert oder nicht löschbar.":""),false);
     }
 
     private String photo(String url,String line,long size,String title) throws Exception {

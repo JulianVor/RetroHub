@@ -1,0 +1,168 @@
+from io import BytesIO
+from urllib.error import HTTPError
+
+import pytest
+from PIL import Image
+
+from server import connections as c, device as d, gallery as g, photos as p
+from tests.test_photos import JPEG, Reply, phone, transfer, ui  # noqa: F401
+from tests.test_phone_server import act
+
+
+def picture(w, h, wide=True):
+    im = Image.new("RGB", (w, h), (0, 0, 255))
+    im.paste((255, 0, 0), (0, 0, w//2, h) if wide else (0, 0, w, h//2))  # Left half red.
+    out = BytesIO()
+    im.save(out, "JPEG", quality=95)
+    return out.getvalue()
+
+
+@pytest.fixture
+def cloud(phone, monkeypatch):  # noqa: F811
+    media = {f"m{i}": dict(id=f"m{i}", baseUrl=f"https://lh3.googleusercontent.com/m{i}", mimeType="image/jpeg",
+             mediaMetadata=dict(creationTime=f"2026-12-{i+1:02d}T23:30:00Z", width="3200", height="2400")) for i in range(11)}
+    media["v"] = dict(media["m1"], id="v", mimeType="video/mp4")
+    calls, urls = [], []
+
+    def get(url, params, timeout):
+        calls.append((url.rsplit("/", 1)[1], dict(params)))
+        google = phone.google
+        if google.error:
+            return Reply(google.body, google.error)
+        if url.endswith(":batchGet"):
+            assert len(params["mediaItemIds"]) <= 50
+            return Reply(dict(mediaItemResults=[dict(mediaItem=media[i]) if i in media else dict(status=dict(code=5)) for i in params["mediaItemIds"]]))
+        rows = list(media.values())
+        at = int(params.get("pageToken", 0))
+        return Reply(dict(mediaItems=rows[at:at+8], **(dict(nextPageToken=str(at+8)) if at+8 < len(rows) else {})))
+
+    def download(url):
+        urls.append(url)
+        name, _, size = url.rsplit("/", 1)[1].partition("=")
+        if name not in media:
+            raise HTTPError(url, 404, "", {}, None)
+        w, h = (int(n) for n in size.removesuffix("-c").replace("w", "").replace("h", "").split("-"))
+        if size.endswith("-c"):
+            return picture(w, h)
+        scale = min(w/3200, h/2400, 1)
+        return picture(round(3200*scale), round(2400*scale))
+    monkeypatch.setattr(type(phone.google), "get", staticmethod(get), raising=False)
+    monkeypatch.setattr(g, "download", download)
+    phone.media, phone.calls, phone.urls = media, calls, urls
+
+    def ask(text):
+        """Binary answers too."""
+        phone.counter += 1
+        nonce = b"RHQ1"+phone.counter.to_bytes(8, "big")
+        r = phone.bulk.__globals__["post"](nonce+phone.cipher.encrypt(nonce, text.encode(), d.AAD))
+        assert len(r.content) <= 32803
+        return phone.cipher.decrypt(r.content[:12], r.content[12:], d.AAD)
+    phone.ask = ask
+    return phone
+
+
+def opened(cloud, text="gallery"):
+    import time
+    for _ in range(200):
+        reply = cloud.send(text)
+        if reply != "WAIT":
+            return reply
+        text = "gallery"
+        time.sleep(.01)
+    raise AssertionError()
+
+
+def test_sheet(cloud):
+    head = opened(cloud).split("\t")
+    assert head[0] == "G" and head[2] == "11"  # Without the video.
+    assert opened(cloud).split("\t") == head and len(cloud.calls) == 2
+    text, _, data = cloud.ask(f"gallery sheet {head[1]} 0 72 3").partition(b"\n")
+    rows = text.decode().split("\t")
+    # Newest first, in local time: 23:30 UTC is the next day.
+    assert rows[:2] == ["S", "12.12.2026,3200,2400"] and len(rows) == 10
+    im = Image.open(BytesIO(data))
+    assert im.size == (216, 216) and not im.info.get("progressive") and cloud.urls[0].endswith("m10=w70-h70-c")
+    # A photo deleted at Google leaves a gap.
+    del cloud.media["m1"]
+    text, _, data = cloud.ask(f"gallery sheet {head[1]} 9 72 3").partition(b"\n")
+    im = Image.open(BytesIO(data))
+    assert text.count(b"\t") == 2 and im.size == (216, 72) and im.getpixel((20, 30))[2] < 120
+
+
+def test_view(cloud):
+    token = opened(cloud).split("\t")[1]
+
+    def view(*numbers):
+        kind, _, data = cloud.ask(f"gallery view {token} "+" ".join(map(str, numbers))).partition(b"\n")
+        assert kind == b"I", kind
+        return Image.open(BytesIO(data))
+    red = lambda im, x, y: im.getpixel((x, y))[0] > 180
+    im = view(0, 240, 320, 0, 1, 0, 0)
+    assert im.size == (240, 180) and red(im, 10, 90) and not red(im, 230, 90)
+    im = view(0, 240, 320, 1, 1, 0, 0)  # Clockwise: left becomes top.
+    assert im.size == (240, 320) and red(im, 120, 10) and not red(im, 120, 310)
+    im = view(0, 240, 320, 0, 2, 0, 20)
+    assert im.size == (240, 320) and red(im, 230, 100)
+    before = len(cloud.urls)
+    im = view(0, 240, 320, 0, 2, 9999, 9999)  # Clamped, and without asking Google again.
+    assert im.size == (240, 320) and not red(im, 10, 100) and len(cloud.urls) == before
+    for bad in ("11 240 320 0 1 0 0", "0 24 320 0 1 0 0", "0 240 320 2 1 0 0", "0 240 320 0 3 0 0", "0 240 320", "x"):
+        assert cloud.send(f"gallery view {token} {bad}") == g.STALE
+    assert cloud.send("gallery view 00000000 0 240 320 0 1 0 0") == g.STALE
+    del cloud.media["m9"]
+    assert "nicht mehr vorhanden" in cloud.send(f"gallery view {token} 1 240 320 0 1 0 0")
+
+
+def test_addresses_are_renewed(cloud, monkeypatch):
+    token = opened(cloud).split("\t")[1]
+    monkeypatch.setattr(g, "URLS", -1)
+    cloud.media["m10"]["baseUrl"] += "0"
+    cloud.media["m100"] = {}
+    cloud.ask(f"gallery view {token} 0 240 320 0 1 0 0")
+    assert cloud.calls[-1] == ("mediaItems:batchGet", dict(mediaItemIds=["m10"])) and "m100=" in cloud.urls[-1]
+
+
+def test_list_is_read_again(cloud):
+    first = opened(cloud)
+    assert opened(cloud, "gallery new") != first
+    first = opened(cloud)
+    transfer(cloud, f"a/A.JPG\t{len(JPEG)}\t0")
+    assert opened(cloud) != first
+    act(cloud.ui, "toggle", "photos", value="photos")
+    assert cloud.send("gallery").startswith("E\tAm PC") and "gallery" not in c._phone["device"]
+
+
+def test_old_grant_needs_a_new_sign_in(cloud):
+    cloud.google.error, cloud.google.body = 403, dict(error=dict(message="Request had insufficient authentication scopes.", status="PERMISSION_DENIED"))
+    assert "Erlaubnis zum Ansehen fehlt" in opened(cloud)
+    cloud.google.error = None
+    assert opened(cloud).startswith("G\t")  # Failures are not kept.
+
+
+def test_only_google_addresses():
+    for url in ("http://lh3.googleusercontent.com/x", "https://example.org/x", "https://googleusercontent.com.example.org/x"):
+        with pytest.raises(ValueError):
+            g.download(url)
+
+
+def test_deleting_needs_proof(cloud):
+    line = f"a/A.JPG\t{len(JPEG)}\t0"
+    copy = line.replace("A.JPG", "B.JPG")
+    cloud.google.result = dict(mediaItem=dict(id="m3"))
+    assert transfer(cloud, line) == "DONE" and transfer(cloud, copy) == "KNOWN"
+    ask = b"V"+"\n".join([line, copy, line.replace("A.JPG", "C.JPG")]).encode()
+    assert cloud.bulk(ask) == "V\t110"
+    del cloud.media["m3"]
+    assert cloud.bulk(ask) == "V\t000"
+    cloud.google.error, cloud.google.body = 500, {}
+    assert cloud.bulk(ask).startswith("E\t")
+
+
+def test_photos_from_before(cloud):
+    """Entries of older versions have no id, so nothing proves them."""
+    who = p.account(dict(email="demo@example.org"))
+    with p.closing(p.database()) as db, db:
+        db.execute("DROP TABLE photos")
+        db.execute("CREATE TABLE photos(account TEXT, key TEXT, content TEXT, stamp TEXT, PRIMARY KEY(account, key))")
+        db.execute("INSERT INTO photos VALUES(?,?,'x','')", (who, p.fingerprint("a/A.JPG\t9\t0")))
+    assert cloud.bulk(b"La/A.JPG\t9\t0") == "L\t1" and cloud.bulk(b"Va/A.JPG\t9\t0") == "V\t0"

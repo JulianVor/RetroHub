@@ -750,6 +750,56 @@ public class SyncSmoke extends RetroHub {
         return m.invoke(o,new Object[0]);
     }
 
+    private static void shows(Gallery g,String text) throws Exception {
+        for(int i=0;i<250;i++) {
+            if(g.shown.indexOf(text)>=0) return;
+            if(g.problem!=null) throw new Exception(g.problem);
+            Thread.sleep(20);
+        }
+        throw new Exception("gallery "+text+" but "+g.shown);
+    }
+
+    private void gallery(javax.microedition.lcdui.Display display,javax.microedition.lcdui.Displayable home,DeviceLink link) throws Exception {
+        Gallery g=new Gallery(display,home,link);
+        g.begin();
+        shows(g,"gallery sheet");
+        if(g.total!=11) throw new Exception("photos "+g.total);
+        int right=g.getKeyCode(javax.microedition.lcdui.Canvas.RIGHT), down=g.getKeyCode(javax.microedition.lcdui.Canvas.DOWN);
+        for(int i=0;i<3;i++) g.keyPressed(down);
+        shows(g," 9 ");
+        if(g.index!=9) throw new Exception("page "+g.index);
+        g.keyPressed(right); g.keyPressed(right);
+        if(g.index!=10) throw new Exception("end");
+        g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
+        String size=" "+Math.max(100,Math.min(480,g.getWidth()))+" "+Math.max(100,Math.min(480,g.getHeight()));
+        shows(g," 10"+size+" 0 1 0 0");
+        g.keyPressed(g.getKeyCode(javax.microedition.lcdui.Canvas.LEFT));
+        shows(g," 9"+size+" 0 1 0 0");
+        Thread.sleep(300);
+        g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
+        shows(g,size+" 0 2 ");
+        String before=g.shown;
+        g.keyPressed(right);
+        for(int i=0;i<100 && g.shown.equals(before);i++) Thread.sleep(20);
+        if(g.shown.equals(before) || g.index!=9) throw new Exception("pan");
+        g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM0);
+        shows(g,size+" 1 1 0 0");
+        // The server has forgotten the list.
+        Object token=field(g,"token",null);
+        field(g,"token","00000000");
+        g.keyPressed(right);
+        shows(g," 10"+size+" 1 1 0 0");
+        if("00000000".equals(field(g,"token",null)) || token==null) throw new Exception("renewed list");
+        g.draw(javax.microedition.lcdui.Image.createImage(240,320).getGraphics(),240,320);
+        javax.microedition.lcdui.Command leave=(javax.microedition.lcdui.Command)field(g,"back",null);
+        g.commandAction(leave,g);
+        if(g.full) throw new Exception("back to grid");
+        shows(g," 9 ");
+        g.commandAction(leave,g);
+        for(int i=0;i<100 && display.getCurrent()!=home;i++) Thread.sleep(20);
+        if(display.getCurrent()!=home) throw new Exception("gallery home");
+    }
+
     private void photos(DeviceLink link) throws Exception {
         String[] good={"192.168.178.1","10.0.0.138","172.31.0.1"}, bad={"8.8.8.8","172.32.0.1","192.168.1","192.168.1.256","fritz.box",""};
         for(int i=0;i<good.length;i++) if(!PhotoSync.local(good[i])) throw new Exception(good[i]);
@@ -758,7 +808,7 @@ public class SyncSmoke extends RetroHub {
         javax.microedition.lcdui.Displayable home=new javax.microedition.lcdui.Form("Menü");
         System.setProperty("microedition.io.file.FileConnection.version","1.0");
         System.setProperty("fileconn.dir.photos","file:///c:/pictures/");
-        PhotoSync p=new PhotoSync(display,home,link);
+        PhotoSync p=new PhotoSync(display,home,home,link);
         javax.microedition.lcdui.Command start=(javax.microedition.lcdui.Command)field(p,"start",null);
         field(p,"askOwn",Boolean.FALSE);
         field(p,"gateway","127.0.0.1:18772");
@@ -780,20 +830,29 @@ public class SyncSmoke extends RetroHub {
         p.begin();
         wait("3 neue Fotos von 4, zusammen 0,2 MB");
         p.commandAction(start,display.getCurrent());
-        wait("Fertig. 2 Fotos hochgeladen. 1 übersprungen");
+        // Google confirms two of the three, the third one must survive.
+        String asks=wait("Fertig. 2 Fotos hochgeladen. 1 übersprungen");
+        if(asks.indexOf("2 Fotos liegen nachweislich bei Google. Jetzt endgültig vom Handy löschen?")<0) throw new Exception("offer "+asks);
+        java.io.File[] card=new java.io.File[4];
+        String[] names={"e/DCIM/100MSDCF/DSC00001.JPG","e/DCIM/101MSDCF/COPY.JPG","e/DCIM/100MSDCF/ö 2.jpg","c/pictures/camera_semc/OLD.JPG"};
+        for(int i=0;i<4;i++) { card[i]=new java.io.File("build/card/"+names[i]); if(!card[i].isFile()) throw new Exception("deleted without asking "+i); }
+        p.commandAction((javax.microedition.lcdui.Command)field(p,"erase",null),display.getCurrent());
+        wait("2 Fotos vom Handy gelöscht");
+        for(int i=0;i<4;i++) if(card[i].isFile()!=(i>1)) throw new Exception("deleted "+i);
         p.begin();
-        wait("Alles aktuell. 4 Fotos");
+        wait("Alles aktuell. 2 Fotos");
         // The network disappears between check and upload.
         new java.io.File("build/card/e/DCIM/101MSDCF/NEU.JPG").delete();
         java.nio.file.Files.write(java.nio.file.Paths.get("build/card/e/DCIM/101MSDCF/NEU.JPG"),new byte[]{-1,-40,3,4,5});
         p.begin();
-        wait("1 neues Foto von 5");
+        wait("1 neues Foto von 3");
         field(p,"wifi","127.0.0.1:18772");
         p.commandAction(start,display.getCurrent());
         wait("WLAN verloren");
         p.commandAction((javax.microedition.lcdui.Command)field(p,"back",null),display.getCurrent());
         Thread.sleep(80);
         if(display.getCurrent()!=home) throw new Exception("photos home");
+        gallery(display,home,link);
     }
 
     public void startApp() {

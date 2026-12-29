@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from planner.google import Planner
 
 LABELS = {"calendar": ("Kalender", "Termine lesen"), "tasks": ("Tasks", "Aufgaben lesen und abhaken"),
-          "contacts": ("Kontakte", "Kontakte lesen"), "photos": ("Fotos", "Fotos hochladen")}
+          "contacts": ("Kontakte", "Kontakte lesen"), "photos": ("Fotos", "Fotos hochladen und wieder ansehen")}
 AAD = b"RetroHub W995 /v1/sync 1"
 PAGE = 6
 BULK = photos.CHUNK+64  # Photo parts. Everything else fits into 128 bytes.
@@ -94,6 +94,7 @@ def drop(session, service):
         dev.pop("people", None)
     if service=="photos":
         dev.pop("photo", None)
+        dev.pop("gallery", None)
 
 
 def panel(session):
@@ -342,6 +343,10 @@ def operate(session,dev,command,config):
         return chatgpt.command(dev,command)
     if command in ("photos","photo"):
         return locked(session,dev,"photos") or photos.command(dev,command,session["links"]["photos"])
+    if command=="gallery" or command.startswith("gallery "):
+        from . import gallery
+        link=session.get("links",{}).get("photos")
+        return locked(session,dev,"photos") or gallery.command(dev,command,link,lambda:api_for(config,link).session)
     quick=command in ("quick month 0","quick open tasks")
     if quick:
         command=command[6:]

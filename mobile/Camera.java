@@ -70,6 +70,16 @@ final class Camera {
         }
     }
 
+    /** Deletes a photo if it is still the one that was uploaded. */
+    static boolean delete(String url,String line) throws IOException {
+        FileConnection file=(FileConnection)Connector.open(url,Connector.READ_WRITE);
+        try {
+            if(!file.exists() || !line.endsWith("\t"+file.fileSize()+"\t"+Math.max(0,file.lastModified()/1000))) return false;
+            file.delete();
+            return true;
+        } finally { file.close(); }
+    }
+
     private FileConnection photo;
 
     InputStream read(String url) throws IOException {

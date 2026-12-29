@@ -149,7 +149,6 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private Podcasts podcasts;
     private Maps maps;
     void pausePodcast() { if(podcasts!=null) podcasts.pause(); }
-    private PhotoSync photos;
     private Chat chat;
     private TextBox input;
     private String draft="";
@@ -309,8 +308,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(choice==PAIR) {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else if(choice==PHOTOS) {
-            photos=new PhotoSync(display,home,link);
-            photos.begin();
+            Gallery.menu(display,home,link);
         } else {
             service=choice==1 ? "calendar" : choice==BUS ? "bus" : choice==CONTACTS ? "contacts" : choice==CHAT ? "chat" : "tasks";
             if(choice==1 && quickCalendar) {

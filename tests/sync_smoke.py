@@ -1,5 +1,6 @@
 """Run with python -m tests.sync_smoke. No Google credentials or external network."""
 import os
+import re
 import segno
 segno.make_qr("0000100002000030000400005000060000700008",error="m").save("build/sample.png",scale=6)
 import struct
@@ -140,7 +141,20 @@ map_trails.collect=lambda *_,**k:[]
 map_build.run(kart.rows()[0]["id"])
 demo.session=None
 uploaded=[]
-ph.upload=lambda session,who,name,data:uploaded.append((name,data))
+def upload_for_test(session,who,name,data):
+    uploaded.append((name,data))
+    return name
+ph.upload=upload_for_test
+ph.present=lambda session,items:set(items)-{"ö 2.jpg"}
+from server import gallery
+from PIL import Image as Pic
+gallery.read=lambda session:[dict(id=str(i),url="https://x.googleusercontent.com/%d"%i,stamp=time.monotonic(),taken="",day="%02d.12.2026"%(i+1),width=3264,height=2448) for i in range(11)]
+def picture_for_test(url):
+    from io import BytesIO
+    w,h=map(int,re.search("=w([0-9]+)-h([0-9]+)",url).groups())
+    im=Pic.new("RGB",(w,h if url.endswith("-c") else w*3//4),(200,60,30))
+    out=BytesIO(); im.save(out,"JPEG"); return out.getvalue()
+gallery.download=picture_for_test
 
 
 class Router(http.server.BaseHTTPRequestHandler):

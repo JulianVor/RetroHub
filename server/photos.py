@@ -16,6 +16,7 @@ from planner.google import BERLIN
 API = "https://photoslibrary.googleapis.com/v1/"
 ALBUM = "Sony Ericsson W995"
 SIZE, CHUNK, BATCH = 15_000_000, 49152, 4000
+uploads = {}  # New photos per account since the start, so that an open gallery notices them.
 workers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="retrohub-photo")
 
 
@@ -26,6 +27,11 @@ class Trouble(Exception):
 def database():
     db = sqlite3.connect(os.getenv("RH_DB", "retrohub.sqlite"))
     db.execute("CREATE TABLE IF NOT EXISTS photos(account TEXT, key TEXT, content TEXT, stamp TEXT, PRIMARY KEY(account, key))")
+    if "item" not in [c[1] for c in db.execute("PRAGMA table_info(photos)")]:  # Until 0.24 without Google's id.
+        try:
+            db.execute("ALTER TABLE photos ADD COLUMN item TEXT")
+        except sqlite3.OperationalError:
+            pass  # Another request was quicker.
     db.execute("CREATE TABLE IF NOT EXISTS photo_album(account TEXT PRIMARY KEY, id TEXT)")
     return db
 
@@ -41,9 +47,9 @@ def fingerprint(line):
     return hashlib.sha256(f"{name}\t{int(size)}\t{int(seconds) % 900}".encode()).hexdigest()
 
 
-def remember(who, key, content):
+def remember(who, key, content, item=None):
     with closing(database()) as db, db:
-        db.execute("INSERT OR REPLACE INTO photos VALUES(?,?,?,?)", (who, key, content, f"{datetime.now(BERLIN):%d.%m.%Y %H:%M}"))
+        db.execute("INSERT OR REPLACE INTO photos VALUES(?,?,?,?,?)", (who, key, content, f"{datetime.now(BERLIN):%d.%m.%Y %H:%M}", item))
 
 
 def summary(link):
@@ -89,6 +95,8 @@ def check(reply, step):
     if reason == "SERVICE_DISABLED":
         raise Trouble("In der Google Cloud Console die Photos Library API aktivieren.")
     if reply.status_code == 401 or "SCOPE" in reason or "authentication scopes" in text:
+        if step == "Ansehen":
+            raise Trouble("Die Erlaubnis zum Ansehen fehlt noch. Fotos im Dashboard trennen, neu verbinden, dabei alle Häkchen setzen und das W995 wieder freigeben.")
         raise Trouble("Die Erlaubnis zum Hochladen fehlt oder ist abgelaufen. Fotos im Dashboard trennen, neu verbinden und dabei alle Häkchen setzen.")
     if reply.status_code == 403:
         raise Trouble(f"Google lehnt ab ({step}, 403 {reason}): {text}")
@@ -114,7 +122,34 @@ def upload(session, who, name, data):
         if not result.get("mediaItem", {}).get("id"):
             text = " ".join(str(result.get("status", {}).get("message", "")).split())[:80]
             raise Trouble("Google hat das Foto nicht angenommen"+(f": {text}" if text else "."))
-        return
+        return result["mediaItem"]["id"]
+
+
+def present(session, items):
+    """Which of these are at Google right now? Asked before the phone offers to delete anything."""
+    found = set()
+    for at in range(0, len(items), 50):
+        with session.get(API+"mediaItems:batchGet", params=dict(mediaItemIds=items[at:at+50]), timeout=(5, 20)) as reply:
+            check(reply, "Ansehen")
+            for row in reply.json().get("mediaItemResults", []):
+                if row.get("mediaItem", {}).get("id") and not row.get("status", {}).get("code"):
+                    found.add(row["mediaItem"]["id"])
+    return found
+
+
+def confirm(who, keys, connect):
+    with closing(database()) as db:
+        items = dict(db.execute("SELECT key,item FROM photos WHERE account=? AND item IS NOT NULL", (who,)))
+    try:
+        ids = list(dict.fromkeys(items[k] for k in keys if k in items))
+        there = present(connect(), ids) if ids else set()
+    except Trouble as error:
+        return "E\t"+str(error)
+    except RefreshError:
+        return "E\tGoogle-Anmeldung abgelaufen."
+    except (OSError, TransportError):
+        return "E\tGoogle Fotos ist gerade nicht erreichbar."
+    return "V\t"+"".join("1" if items.get(k) in there else "0" for k in keys)
 
 
 def work(job, connect, who):
@@ -123,10 +158,11 @@ def work(job, connect, who):
         data = bytes(job.pop("data"))
         content = hashlib.sha256(data).hexdigest()
         with closing(database()) as db:
-            known = db.execute("SELECT 1 FROM photos WHERE account=? AND content=?", (who, content)).fetchone()
+            known = db.execute("SELECT item FROM photos WHERE account=? AND content=? ORDER BY item IS NULL", (who, content)).fetchone()
         if not known:
-            upload(connect(), who, job["name"], data)
-        remember(who, job["key"], content)
+            item = upload(connect(), who, job["name"], data)
+            uploads[who] = uploads.get(who, 0)+1
+        remember(who, job["key"], content, known[0] if known else item)
         job["result"] = "KNOWN" if known else "DONE"
     except Trouble as error:
         job["result"] = "E\t"+str(error)
@@ -148,13 +184,15 @@ def command(dev, text, link):
 
 
 def packet(dev, raw, link, connect):
-    """L lists photos, S starts one, D adds bytes, E ends it. Repeated parts are harmless."""
+    """L lists photos, V verifies them at Google, S starts one, D adds bytes, E ends it. Repeated parts are harmless."""
     kind, body = raw[:1], raw[1:]
     who = account(link)
-    if kind == b"L":
+    if kind in (b"L", b"V"):
         keys = [fingerprint(line) for line in body.decode("utf8").split("\n")]
         if len(keys) > BATCH:
             raise ValueError()
+        if kind == b"V":
+            return confirm(who, keys, connect)
         with closing(database()) as db:
             known = {row[0] for row in db.execute("SELECT key FROM photos WHERE account=?", (who,))}
         return "L\t"+"".join("1" if key in known else "0" for key in keys)

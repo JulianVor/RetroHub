@@ -1,3 +1,10 @@
+# 0.25.0 · Fotos ansehen und vom Handy löschen
+
+- **Fotos → Hochgeladene ansehen**: Übersicht, Vollbild, Zoom und Drehen für alle von RetroHub hochgeladenen Fotos, auch über Mobilfunk.
+- Nach dem Hochladen bietet die App an, die Fotos vom Handy zu löschen. Vorher prüft der Server bei Google, dass jedes davon wirklich dort liegt.
+- Einmalig nötig: neuer Berechtigungsbereich bei Google und Google Fotos im Dashboard neu verbinden, siehe [Fotos](docs/Fotos.md).
+- Server und JAR aktualisieren.
+
 # 0.24.1 · Kurze Richtungsliste
 
 - Unter **5 → Richtung** ersetzen die zusammengefassten Richtungen jetzt die Einzelziele, statt nur darüber zu stehen.

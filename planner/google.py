@@ -19,6 +19,7 @@ SCOPES = ["https://www.googleapis.com/auth/" + suffix for suffix in (
 PEOPLE = "https://people.googleapis.com/v1/people/me/connections"
 CONTACTS = "https://www.googleapis.com/auth/contacts.readonly"
 PHOTOS = "https://www.googleapis.com/auth/photoslibrary.appendonly"
+OWN_PHOTOS = "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata"
 
 
 @dataclass(frozen=True)

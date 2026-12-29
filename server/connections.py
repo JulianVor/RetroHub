@@ -20,19 +20,19 @@ from google.auth.transport.requests import AuthorizedSession
 from google_auth_oauthlib.flow import Flow
 from starlette.concurrency import run_in_threadpool
 
-from planner.google import CONTACTS, PHOTOS, Planner, SCOPES
+from planner.google import CONTACTS, OWN_PHOTOS, PHOTOS, Planner, SCOPES
 from . import contacts, device, photos, remember
 from .layout import page, pill
 
 LOCAL = "http://127.0.0.1:18767"
 CALLBACK = "/google/callback"
 SERVICES = {"calendar": ("Kalender", SCOPES[:2]), "tasks": ("Tasks", SCOPES[2:]),
-            "contacts": ("Kontakte", [CONTACTS]), "photos": ("Fotos", [PHOTOS])}
+            "contacts": ("Kontakte", [CONTACTS]), "photos": ("Fotos", [PHOTOS, OWN_PHOTOS])}
 BACK = ' <a href="/integrations">Abbrechen</a>'
 CARDS = {"calendar": ("Termine für sieben Tage lesen. Deine Kalender bleiben unverändert.", "Kalender öffnen"),
          "tasks": ("Listen und offene Aufgaben ansehen. Abhaken erst nach Bestätigung. Google erteilt dafür Schreibzugriff auf Tasks.", "Listen öffnen"),
          "contacts": ("Kontakte lesen und auf Wunsch einzeln im Telefonbuch des W995 anlegen. Bei Google bleibt alles unverändert.", "Kontakte öffnen"),
-         "photos": ("Fotos vom W995 zu Google Fotos hochladen, ins Album „Sony Ericsson W995“. RetroHub kann deine Fotos bei Google weder sehen noch löschen.", "Stand ansehen")}
+         "photos": ("Fotos vom W995 zu Google Fotos hochladen, ins Album „Sony Ericsson W995“. Am W995 lassen sich genau diese hochgeladenen Fotos wieder ansehen. Andere Fotos bei Google sieht RetroHub nicht, löschen kann es keine.", "Stand ansehen")}
 sessions = {}
 lock = RLock()
 

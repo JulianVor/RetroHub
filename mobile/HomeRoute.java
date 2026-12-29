@@ -166,7 +166,7 @@ final class HomeRoute extends Canvas implements CommandListener,Runnable {
         Departures.label(g,normal,open?trip[1]+" - "+trip[3]+"  ·  "+span(trip[4]):stop.length()>0?"ab "+stop:"",7,top+3,w-14,0xffffff);
         top+=line+6;
         int gone=(int)Math.max(0,(System.currentTimeMillis()-loaded)/60000);
-        if(trips.length==0) wrap(g,problem!=null && !busy?problem:"Suche Verbindungen …",10,top+18,w-20,line);
+        if(trips.length==0) wrap(g,normal,problem!=null && !busy?problem:"Suche Verbindungen …",10,top+18,w-20,line);
         else if(open) legs(g,w,top,bottom,line);
         else overview(g,w,top,bottom,line,gone);
         g.setColor(0x101c30);
@@ -265,7 +265,7 @@ final class HomeRoute extends Canvas implements CommandListener,Runnable {
         return n<60?n+" min":n/60+" h "+(n%60<10?"0":"")+n%60;
     }
 
-    private void wrap(Graphics g,String text,int x,int y,int width,int line) {
+    static void wrap(Graphics g,Font normal,String text,int x,int y,int width,int line) {
         String[] words=PhonePlanner.split(text,' ');
         String row="";
         for(int i=0;i<words.length;i++) {
