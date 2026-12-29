@@ -154,3 +154,21 @@ def test_map_stops_and_unfiltered_pages(ui, monkeypatch):
     assert [int(r.split("\t")[0]) for p in pages for r in p.splitlines()[2:]] == list(range(1, 53))
     run(query)
     assert run(command+"0").startswith("E")
+
+
+def test_automatic_stop_windows(ui, monkeypatch):
+    from server.map_draw import position
+    x, y = map(int, position(53.45878, 9.95654, 16))
+    dev = {"verified": True}
+    run = lambda text: d.operate({}, dev, text, None)
+    query = f"stops2 {x} {y} 240 226"
+    monkeypatch.setattr(t, "platforms", lambda *_: [])
+    assert run(query).startswith("S\t")  # Empty areas must keep automatic updates enabled.
+    monkeypatch.setattr(t, "platforms", lambda *_: [(53.45878, 9.95654, dict(id=STOP, name="Nord"))])
+    tokens = [run(query).split("\t")[1] for _ in range(11)]
+    assert len(dev["stop_windows"]) == 10
+    assert run(f"rides {tokens[0]} 0 0").startswith("E")
+    assert run(f"rides {tokens[1]} 0 0").startswith("B\t")
+    assert run(f"ridepage {tokens[2]} 0 0").startswith("E")
+    assert run(f"ridepage {tokens[1]} 0 0").startswith("B\t")
+    assert d.operate({}, {"verified": True}, f"rides {tokens[1]} 0 0", None).startswith("E")

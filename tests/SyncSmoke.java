@@ -452,6 +452,33 @@ public class SyncSmoke extends RetroHub {
         MapStore.Area b=again.find(a.id);
         if(!b.version.equals(a.version) || b.have.size()!=a.have.size() || b.x!=a.x) throw new Exception("stored map");
         // An offline start needs no pairing.
+        // Offline tiles stay offline while the stop overlay uses the paired server.
+        Maps linked=new Maps(display,home,link);
+        linked.begin();
+        javax.microedition.lcdui.List saved=(javax.microedition.lcdui.List)field(linked,"list",null);
+        linked.commandAction((javax.microedition.lcdui.Command)field(linked,"open",null),saved);
+        MapView overlay=(MapView)await(display,MapView.class);
+        if(overlay.online()) throw new Exception("expected offline tiles");
+        overlay.show("Test",a.x,a.y+700);
+        overlay.enableStops();
+        for(int i=0;i<200 && overlay.selected<0;i++) Thread.sleep(20);
+        if(overlay.selected<0) throw new Exception("offline markers "+overlay.note);
+        String originalToken=overlay.stopToken;
+        for(int i=0;i<6;i++) overlay.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM6);
+        for(int i=0;i<220 && originalToken.equals(overlay.stopToken);i++) Thread.sleep(20);
+        if(originalToken.equals(overlay.stopToken) || overlay.selected<0) throw new Exception("automatic stops "+overlay.note);
+        for(int i=0;i<6;i++) overlay.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM4);
+        if(!originalToken.equals(overlay.stopToken) || overlay.selected<0) throw new Exception("cached window");
+        if(!link.send("rides "+originalToken+" 0 0").startsWith("B\t")) throw new Exception("cached board");
+        System.setProperty("microedition.location.version","1.0");
+        overlay.gps(true);
+        for(int i=0;i<220 && originalToken.equals(overlay.stopToken);i++) Thread.sleep(20);
+        if(!overlay.follow || originalToken.equals(overlay.stopToken) || overlay.selected<0) throw new Exception("GPS stops");
+        overlay.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM9);
+        Thread.sleep(380);
+        if(overlay.selected!=1) throw new Exception("GPS reset selection");
+        overlay.hideStops();
+        linked.shutdown();
         Maps offline=new Maps(display,home,null);
         offline.begin();
         list=(javax.microedition.lcdui.List)field(offline,"list",null);
@@ -542,7 +569,9 @@ public class SyncSmoke extends RetroHub {
         while(!choices.getString(at).equals("Haltestellen")) at++;
         choices.setSelectedIndex(at,true);
         ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choices);
-        if(await(display,MapView.class)!=view || view.selected!=0) throw new Exception("stop markers");
+        if(await(display,MapView.class)!=view) throw new Exception("stop layer");
+        for(int i=0;i<200 && view.selected<0;i++) Thread.sleep(20);
+        if(view.selected!=0) throw new Exception("stop markers "+view.note);
         view.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM9);
         if(view.selected!=1) throw new Exception("next stop");
         view.middle();

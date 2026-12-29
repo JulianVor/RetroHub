@@ -1,6 +1,6 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.18.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.20.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
@@ -18,14 +18,14 @@ Ein abgebrochener Download geht beim nächsten Laden dort weiter, wo er aufgehö
 - **Optionen → Straße oder Ort suchen** findet Straßen, Orte, Bahnhöfe und wichtige Ziele der Karte ohne Netz. Die Zahl dahinter ist die Luftlinie ab Standort oder Kartenmitte. Hausnummern findet die Suche nicht.
 - Die zuletzt gezeigte Stelle bleibt je Karte gespeichert.
 
-## Haltestellen und Abfahrten ab 0.18.0
+## Haltestellen und Abfahrten ab 0.20.0
 
-1. Einen Ausschnitt auf der Standard-, Wander- oder Online-Karte wählen und **Optionen → Haltestellen** öffnen. Dabei bleibt die Kartenmitte stehen, auch wenn GPS läuft. Die Haltestellen erscheinen mit gelb-grünem H, die ausgewählte Haltestelle in Blau und Weiß mit Namen.
-2. **7 / 9** wechselt zwischen sichtbaren Treffern. Beim Verschieben und Zoomen wird die nächste geladene Haltestelle zur Kartenmitte ausgewählt. Für einen neuen Ausschnitt **Optionen → Haltestellen neu laden** wählen. Es erfolgt keine automatische Haltestellensuche.
+1. Einen Ausschnitt auf der Standard-, Wander- oder Online-Karte wählen und **Optionen → Haltestellen** öffnen. Die GPS-Nachführung bleibt dabei aktiv, sofern sie eingeschaltet ist. Die Haltestellen erscheinen mit gelb-grünem H, die ausgewählte Haltestelle in Blau und Weiß mit Namen.
+2. **7 / 9** wechselt zwischen sichtbaren Treffern. Beim Verschieben und Zoomen wird die nächste geladene Haltestelle zur Kartenmitte ausgewählt. Bei sichtbarer Karte lädt RetroHub nach einer kurzen Pause automatisch nach, sobald der bisherige Bereich beim Verschieben, Herauszoomen oder per GPS verlassen wird. **Optionen → Haltestellen neu laden** erzwingt eine Aktualisierung, etwa nach einem Netzausfall.
 3. **Mitte** öffnet die Abfahrten ohne die Filter der Favoriten. **Hoch / runter** scrollt, **links / rechts** wechselt bei mehr als 16 Fahrten die Seite. **0** lädt die erste Seite erneut. **Zurück** kehrt zur Karte zurück.
-4. **5** bleibt für GPS verfügbar. **Optionen → Haltestellen ausblenden** legt den Standort wieder auf die Mitteltaste.
+4. **5** bleibt für GPS verfügbar. **Optionen → Haltestellen ausblenden** stoppt das Nachladen, leert den Zwischenspeicher auf dem Handy und legt den Standort wieder auf die Mitteltaste.
 
-Auch bei Offline-Karten brauchen diese Abfragen eine Kopplung und Netz. Vorhandene Kartenpakete bleiben verwendbar. RetroHub überträgt den Ausschnitt verschlüsselt zum Server. Dieser fragt mit der auf drei Nachkommastellen gerundeten Kartenmitte beim konfigurierten Anbieter (hvv, alternativ Transitous) an. Die Suche liefert bis zu 50 Treffer im Ausschnitt nahe der Mitte (rund 1,1 km Suchradius, unabhängig vom eingestellten Umkreis). Bei sehr großen Ausschnitten näher heranzoomen und neu laden. Die Treffer bleiben nur vorübergehend im Speicher.
+Das W995 merkt sich die letzten sechs abgerufenen Bereiche mit einem Rand um den Bildschirm, solange die Karte offen und die Anzeige aktiv bleibt. Bereits geladene Marker sind auch ohne Netz nutzbar. Neue Bereiche und Abfahrten erfordern eine Kopplung und Netz, auch bei Offline-Karten. Es können Mobilfunkkosten entstehen. Vorhandene Kartenpakete bleiben verwendbar. RetroHub überträgt den Ausschnitt verschlüsselt zum Server. Dieser fragt mit der auf drei Nachkommastellen gerundeten Kartenmitte beim konfigurierten Anbieter (hvv, alternativ Transitous) an. Die Suche liefert bis zu 50 Treffer im Ausschnitt nahe der Mitte (rund 1,1 km Suchradius, unabhängig vom eingestellten Umkreis). Bei großen Ausschnitten die gewünschte Stelle in die Mitte schieben und näher heranzoomen. Die Treffer bleiben nur vorübergehend im Speicher.
 
 Die Tafel zeigt die vom Anbieter gelieferten kommenden Abfahrten innerhalb der nächsten 24 Stunden. Der tatsächliche Zeitraum hängt von der Haltestelle und den Antwortgrenzen des Anbieters ab. Ergebnisse können bis zu 30 Sekunden zwischengespeichert sein.
 

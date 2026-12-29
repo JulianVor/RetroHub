@@ -32,30 +32,149 @@ final class MapView extends Canvas implements Runnable {
     private String source;
     int selected=-1;
 
-    String stopRequest() {
-        follow=false;
-        return "stops "+cx+" "+cy+" "+back(getWidth()/2,zoom)+" "+back(getHeight()/2,zoom);
+    // A window includes a margin around the display. Never persist the GPS trail.
+    private final Vector windows=new Vector();
+    private Timer stopTimer;
+    private Window current;
+    private volatile Window pending;
+    private Window failedWindow;
+    private volatile long nextLookup;
+    private boolean visible,manualStop;
+    String stopToken;
+
+    private final class Window extends TimerTask {
+        final int x=cx,y=cy;
+        final int w=Math.min(65536,back(getWidth(),zoom));
+        final int h=Math.min(65536,back(getHeight(),zoom));
+        // At low zoom the provider's 1.1 km search is smaller than the screen.
+        final int radius=Math.max(1,450000000/micro());
+        int[] xs,ys;
+        String[] names;
+        String provider,token;
+        volatile boolean started;
+
+        boolean covers() {
+            int dx=Math.abs(cx-x),dy=Math.abs(cy-y);
+            return dx<=radius && dy<=radius &&
+                dx+Math.min(radius,back(getWidth()/2,zoom))<=w &&
+                dy+Math.min(radius,back(getHeight()/2,zoom))<=h;
+        }
+
+        public void run() {
+            if(pending!=this) return;
+            String error=null;
+            try {
+                String data;
+                synchronized(owner.link) {
+                    if(pending!=this) return;
+                    started=true;
+                    nextLookup=System.currentTimeMillis()+1800;
+                    data=owner.link.send("stops2 "+x+" "+y+" "+w+" "+h);
+                }
+                String[] rows=PhonePlanner.split(data,'\n');
+                String[] head=PhonePlanner.split(rows[0],'\t');
+                if(head.length!=3 || !head[0].equals("S") || rows.length>51)
+                    error=data.startsWith("E\t")?data.substring(2):"Bitte Server aktualisieren.";
+                else {
+                    token=head[1]; provider=head[2];
+                    xs=new int[rows.length-1]; ys=new int[xs.length]; names=new String[xs.length];
+                    for(int i=0;i<xs.length;i++) {
+                        String[] fields=PhonePlanner.split(rows[i+1],'\t');
+                        xs[i]=Integer.parseInt(fields[0]); ys[i]=Integer.parseInt(fields[1]); names[i]=fields[2];
+                    }
+                }
+            } catch(Exception offline) { error="Haltestellen nicht erreichbar."; }
+            catch(OutOfMemoryError full) { error="Zu wenig Speicher."; }
+            final String message=error;
+            final Window result=this;
+            owner.later(new Runnable() {
+                public void run() {
+                    if(pending!=result || closed) return;
+                    pending=null;
+                    if(message!=null) {
+                        failedWindow=result;
+                        say(message);
+                    } else {
+                        failedWindow=null;
+                        windows.insertElementAt(result,0);
+                        if(windows.size()>6) windows.removeElementAt(6);
+                        if(result.covers()) apply(result);
+                        else lookup(false);
+                    }
+                }
+            });
+        }
     }
 
-    boolean hasStops() { return stops!=null; }
-
-    void stops(String[] rows,String provider) {
-        int count=rows.length-1;
-        if(count<1 || count>50) throw new IllegalArgumentException();
-        int[] x=new int[count], y=new int[count];
-        String[] names=new String[count];
-        for(int i=0;i<count;i++) {
-            String[] fields=PhonePlanner.split(rows[i+1],'\t');
-            x[i]=Integer.parseInt(fields[0]); y[i]=Integer.parseInt(fields[1]); names[i]=fields[2];
-        }
-        sx=x; sy=y; stops=names; source=provider;
-        note=null;
+    private void apply(Window window) {
+        current=window;
+        sx=window.xs; sy=window.ys; stops=window.names;
+        source=window.provider; stopToken=window.token;
         nearestStop();
         repaint();
     }
 
+    private void cancelLookup() {
+        Window old=pending;
+        pending=null;
+        if(old!=null) old.cancel();
+    }
+
+    private void lookup(boolean force) {
+        if(stopTimer==null || !visible || closed) return;
+        if(!force) {
+            if(current!=null && current.covers()) { cancelLookup(); return; }
+            for(int i=0;i<windows.size();i++) {
+                Window window=(Window)windows.elementAt(i);
+                if(window.covers()) { cancelLookup(); apply(window); return; }
+            }
+            if(pending!=null && pending.covers()) return;
+            if(failedWindow!=null && failedWindow.covers()) return;
+        }
+        cancelLookup();
+        failedWindow=null;
+        long now=System.currentTimeMillis();
+        long delay=force?0:Math.min(1800L,Math.max(650L,nextLookup-now));
+        pending=new Window();
+        stopTimer.schedule(pending,delay);
+        repaint();
+    }
+
+    boolean hasStops() { return stopTimer!=null; }
+
+    void enableStops() {
+        if(stopTimer==null) {
+            stopTimer=new Timer();
+            stops=new String[0];
+        }
+        failedWindow=null;
+        note=null;
+        refreshStops=true;
+        if(visible) { lookup(true); refreshStops=false; }
+    }
+
+    private boolean refreshStops;
+
+    protected void showNotify() {
+        visible=true;
+        lookup(refreshStops);
+        refreshStops=false;
+    }
+
+    protected void hideNotify() {
+        visible=false;
+        // A native network permission dialog may briefly obscure the map.
+        if(pending!=null && !pending.started) cancelLookup();
+    }
+
     void hideStops() {
-        sx=sy=null; stops=null; selected=-1;
+        cancelLookup();
+        if(stopTimer!=null) stopTimer.cancel();
+        stopTimer=null;
+        windows.removeAllElements();
+        failedWindow=current=null;
+        refreshStops=false;
+        sx=sy=null; stops=null; selected=-1; manualStop=false;
         repaint();
     }
 
@@ -64,6 +183,7 @@ final class MapView extends Canvas implements Runnable {
     }
 
     private void nearestStop() {
+        manualStop=false;
         selected=-1;
         long best=Long.MAX_VALUE;
         if(stops!=null) for(int i=0;i<stops.length;i++) if(visibleStop(i)) {
@@ -76,14 +196,14 @@ final class MapView extends Canvas implements Runnable {
         int i=selected;
         for(int n=0;n<stops.length;n++) {
             i=(i+step+stops.length)%stops.length;
-            if(visibleStop(i)) { selected=i; note=null; repaint(); return; }
+            if(visibleStop(i)) { selected=i; manualStop=true; note=null; repaint(); return; }
         }
     }
 
     void middle() {
         if(stops==null) locate();
         else if(selected>=0) owner.rides(0);
-        else say("Optionen > Haltestellen neu laden");
+        else say(pending!=null?"Lade Haltestellen …":"Optionen > Haltestellen neu laden");
     }
 
     private void drawStops(Graphics g,int x,int y,int w,int h) {
@@ -102,7 +222,7 @@ final class MapView extends Canvas implements Runnable {
         int base=selected>=0 && sy[selected]>cy?0:h-small.getHeight()-4;
         g.setColor(0x0d1528); g.fillRect(0,base,w,small.getHeight()+4);
         g.setFont(small); g.setColor(0xffe251);
-        g.drawString(selected<0?"Haltestellen neu laden":"7 / 9  Wechseln",4,base+2,Graphics.LEFT|Graphics.TOP);
+        g.drawString(pending!=null?"Lade …":selected>=0?"7 / 9  Wechseln":failedWindow!=null?"Neu laden über Optionen":"Keine Haltestelle im Bild",4,base+2,Graphics.LEFT|Graphics.TOP);
         g.setColor(0xffffff);
         if(selected>=0) g.drawString(source,w-4,base+2,Graphics.RIGHT|Graphics.TOP);
     }
@@ -186,6 +306,7 @@ final class MapView extends Canvas implements Runnable {
 
     synchronized void close() {
         closed=true;
+        hideStops();
         gps(false);
         tiles.clear();
         order.removeAllElements();
@@ -210,7 +331,9 @@ final class MapView extends Canvas implements Runnable {
         wake();
     }
 
-    private void wake() {
+    private void wake() { wake(false); }
+
+    private void wake(boolean gpsFix) {
         int reach=area.reach()*5/4;
         if(endless()) {
             cx=Math.max(0,Math.min((1<<24)-1,cx));
@@ -219,7 +342,9 @@ final class MapView extends Canvas implements Runnable {
             cx=Math.max(area.x-reach,Math.min(area.x+reach,cx));
             cy=Math.max(area.y-reach,Math.min(area.y+reach,cy));
         }
-        nearestStop();
+        // A new GPS fix must not undo the user's 7/9 selection.
+        if(!gpsFix || !manualStop || selected<0 || !visibleStop(selected)) nearestStop();
+        lookup(false);
         synchronized(this) { notifyAll(); }
         repaint();
     }
@@ -328,7 +453,7 @@ final class MapView extends Canvas implements Runnable {
                     if(!arrived && zoom<15) zoom=Math.min(15,top());
                     arrived=true;
                 }
-                wake();
+                wake(true);
             }
         });
     }

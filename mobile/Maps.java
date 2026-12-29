@@ -21,6 +21,7 @@ final class Maps implements CommandListener,Runnable {
     private final Command locate=new Command("Standort",Command.SCREEN,1);
     private final Command times=new Command("Abfahrten",Command.SCREEN,1);
     private String stopToken,query,reply;
+    private int stopIndex;
     private Departures board;
     private int batch;
     private final Command more=new Command("Optionen",Command.OK,1);
@@ -255,8 +256,9 @@ final class Maps implements CommandListener,Runnable {
                 show(view);
             } else if(picked.startsWith("Haltestellen")) {
                 if(link==null) { alert("Für Haltestellen zuerst W995 koppeln.",options); return; }
-                query=view.stopRequest();
-                task("stops");
+                view.enableStops();
+                view.removeCommand(locate); view.addCommand(times);
+                show(view);
             } else if(i==-1) {
                 if(!area.shops() && !view.online()) {
                     alert("Diese Karte enthält noch keine Läden. Im Dashboard „Kartendaten erneuern“ wählen, dann hier in der Kartenliste „Aktualisieren“.",options);
@@ -292,7 +294,7 @@ final class Maps implements CommandListener,Runnable {
                 show(input);
             } else if(i==3) {
                 Form f=new Form("Karten");
-                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: eigener Standort\n0: ganze Karte\n\nHaltestellen (online)\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
+                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: eigener Standort\n0: ganze Karte\n\nHaltestellen (online)\nAutomatisch nachladen bei Bewegung. Ausblenden stoppt den Abruf.\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
                     +(link==null?"":"Online geladen seit dem Öffnen: "+view.received()+"\n\n")
                     +(area.hike?"Wanderwege\nRot: Fernweg\nOrange: regional\nViolett: örtlich\nSchild: Nummer oder Wegzeichen\nGestrichelt: Pfad oder Feldweg\n\n"
                         +"Zeichen\nDreieck: Gipfel mit Höhe\nHaus: Hütte oder Campingplatz\nStern: Aussicht\nTropfen: Trinkwasser\nBlaues Viereck: Parkplatz\nPfeil: Wegweiser\n\n":"")
@@ -405,9 +407,14 @@ final class Maps implements CommandListener,Runnable {
     void rides(int page) { rides(page,true); }
 
     void rides(int page,boolean fresh) {
-        if(busy || view==null || view.selected<0 || closed) return;
+        if(busy || view==null || closed) return;
+        if(board==null) {
+            if(view.selected<0) return;
+            stopToken=view.stopToken;
+            stopIndex=view.selected;
+        }
         batch=page;
-        query=(fresh?"rides ":"ridepage ")+stopToken+" "+view.selected+" "+batch;
+        query=(fresh?"rides ":"ridepage ")+stopToken+" "+stopIndex+" "+batch;
         task("rides");
     }
 
@@ -421,12 +428,7 @@ final class Maps implements CommandListener,Runnable {
         try {
             String[] lines=PhonePlanner.split(data,'\n');
             String[] head=PhonePlanner.split(lines[0],'\t');
-            if(action.equals("stops") && head[0].equals("S")) {
-                view.stops(lines,head[2]);
-                stopToken=head[1];
-                view.removeCommand(locate); view.addCommand(times);
-                show(view);
-            } else if(action.equals("rides") && head[0].equals("B")) {
+            if(head[0].equals("B")) {
                 Departures next=new Departures(null,data,0);
                 next.map=this; next.batch=batch; next.batches=Integer.parseInt(head[2]);
                 next.addCommand(update); next.addCommand(back);
@@ -453,7 +455,7 @@ final class Maps implements CommandListener,Runnable {
         gauge=null;
         if(what.equals("drop") || what.equals("clear")) { gauge=new Gauge(null,false,100,0); working.append(gauge); }
         working.append(state);
-        if(what.equals("stops") || what.equals("rides") || what.equals("find") || what.equals("places")) working.addCommand(cancel);
+        if(what.equals("rides") || what.equals("find") || what.equals("places")) working.addCommand(cancel);
         show(working);
         new Thread(this).start();
     }
@@ -472,7 +474,7 @@ final class Maps implements CommandListener,Runnable {
     public void run() {
         String problem=null;
         try {
-            if(action.equals("stops") || action.equals("rides")) reply=link.send(query);
+            if(action.equals("rides")) reply=link.send(query);
             else if(action.equals("list")) store.merge(link.send("map"));
             else if(action.equals("drop")) store.remove(area,this);
             else if(action.equals("clear")) store.clear(this);
@@ -500,7 +502,7 @@ final class Maps implements CommandListener,Runnable {
     private void finished(String error) {
         busy=false;
         if(closed) return;
-        if(action.equals("stops") || action.equals("rides")) { transitResult(error); return; }
+        if(action.equals("rides")) { transitResult(error); return; }
         if(action.equals("places")) {
             if(error!=null) alert(error,groups);
             else if(cancelled) show(groups);

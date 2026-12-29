@@ -1,3 +1,9 @@
+# 0.20.0 · Haltestellen beim Bewegen der Karte
+
+- Nach einmaligem Einschalten lädt die sichtbare Karte Haltestellen beim Verschieben, Zoomen und Folgen des GPS-Standorts nach.
+- Das W995 merkt sich bis zu sechs Bereiche während der Anzeige. Die gerundete Kartenmitte geht über RetroHub an den Fahrplananbieter. Ausblenden beendet den automatischen Abruf.
+- Server und JAR gemeinsam aktualisieren. Vorhandene Kartenpakete bleiben verwendbar.
+
 # 0.19.0 · Download-Center
 
 - Unter Optionen Fortschritt und Ergebnisse für Podcasts und Karten ansehen, einzelne Aufträge abbrechen oder die App minimieren.

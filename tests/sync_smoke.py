@@ -207,7 +207,7 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
     Path("build/sync.log").write_bytes(log)
     print(log.decode(errors="replace")[-1400:],"SYNC_OK" if b"SYNC_OK" in log else "SYNC_FAILED")
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
-    assert len(map_queries)==1,map_queries
+    assert len(map_queries)==4,map_queries
     assert asked==[(53.45877,-9.95655,12)]
     assert sorted(uploaded)==sorted([("COPY.JPG",one),("ö 2.jpg",two)]),[(n,len(x)) for n,x in uploaded]
     assert len(dropped)==3,dropped

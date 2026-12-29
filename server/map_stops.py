@@ -1,4 +1,4 @@
-"""Explicit map queries. Only the paired device's last stop selection lives in memory."""
+"""Map stop references, bounded per paired device. No coordinates saved to disk."""
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -7,7 +7,7 @@ from planner.google import BERLIN
 from . import map_draw, map_live, transit
 
 
-def search(dev, x, y, width, height):
+def search(dev, x, y, width, height, cached=False):
     if max(x, y) >= 2**24 or not 1 <= min(width, height) <= max(width, height) <= 65536:
         return "E\tKartenausschnitt ungültig."
     lat, lon = map_live.coordinates(x, y)
@@ -36,17 +36,26 @@ def search(dev, x, y, width, height):
             break
         lines.append(line)
         stops.append(stop)
-    if not stops:
+    if not stops and not cached:
         return "E\tKeine Haltestellen im Ausschnitt gefunden. Karte verschieben oder Zoom ändern."
-    source = "hvv.de" if "station" in stops[0] else "transitous.org"
-    dev["map_stops"] = token, stops
-    dev.pop("map_times", None)
+    source = ("hvv.de" if "station" in stops[0] else "transitous.org") if stops else "-"
+    if cached:
+        # Keep older references valid for cached screens and in-flight requests.
+        windows = dev.setdefault("stop_windows", {})
+        windows[token] = stops
+        while len(windows) > 10:
+            del windows[next(iter(windows))]
+    else:
+        dev["map_stops"] = token, stops
+        dev.pop("map_times", None)
     return "\n".join([f"S\t{token}\t{source}", *lines])
 
 
 def rides(dev, token, index, page, fresh):
     current, stops = dev.get("map_stops", (None, []))
-    if token != current or index >= len(stops):
+    if token != current:
+        stops = dev.get("stop_windows", {}).get(token, [])
+    if index >= len(stops):
         return "E\tBitte Haltestellen neu laden."
     stop = stops[index]
     if fresh:
@@ -57,10 +66,10 @@ def rides(dev, token, index, page, fresh):
             return "E\tAbfahrten gerade nicht erreichbar."
         now = datetime.now(timezone.utc)
         times = [r for r in times if timedelta(seconds=-30) <= r[0]-now < timedelta(hours=24)]
-        dev["map_times"] = index, times
+        dev["map_times"] = (token, index), times
     else:
         selected, times = dev.get("map_times", (None, []))
-        if index != selected:
+        if (token, index) != selected:
             return "E\tBitte Abfahrten neu laden."
         now = datetime.now(timezone.utc)
     # Keep the snapshot stable when advancing through busy stations.
@@ -74,9 +83,9 @@ def rides(dev, token, index, page, fresh):
 
 
 def command(dev, text):
-    area = re.fullmatch(r"stops ([0-9]{1,8}) ([0-9]{1,8}) ([0-9]{1,5}) ([0-9]{1,5})", text)
+    area = re.fullmatch(r"stops2? ([0-9]{1,8}) ([0-9]{1,8}) ([0-9]{1,5}) ([0-9]{1,5})", text)
     if area:
-        return search(dev, *map(int, area.groups()))
+        return search(dev, *map(int, area.groups()), cached=text.startswith("stops2 "))
     board = re.fullmatch(r"(?:rides|ridepage) ([a-f0-9]{8}) ([0-9]{1,2}) ([0-9]{1,4})", text)
     if board:
         fresh = text.startswith("rides ")
