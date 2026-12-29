@@ -1,3 +1,11 @@
+# 0.26.0 · Eine Übersicht für alle Fotos
+
+- „Fotos“ öffnet direkt die Übersicht. Sie zeigt Handy- und Cloud-Fotos zusammen, jedes nur einmal.
+- Fotos, die nur auf dem Handy liegen, tragen einen orangefarbenen Punkt mit Pfeil.
+- „Neue hochladen“ liegt auf der linken Taste unter Optionen.
+- Ohne Verbindung bleiben die Handyfotos sichtbar.
+- Server und JAR aktualisieren, zuerst den Server.
+
 # 0.25.0 · Fotos ansehen und vom Handy löschen
 
 - **Fotos → Hochgeladene ansehen**: Übersicht, Vollbild, Zoom und Drehen für alle von RetroHub hochgeladenen Fotos, auch über Mobilfunk.

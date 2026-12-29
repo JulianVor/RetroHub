@@ -184,7 +184,7 @@ def command(dev, text, link):
 
 
 def packet(dev, raw, link, connect):
-    """L lists photos, V verifies them at Google, S starts one, D adds bytes, E ends it. Repeated parts are harmless."""
+    """L lists photos, G does so for the gallery, V verifies them at Google, S starts one, D adds bytes, E ends it. Repeated parts are harmless."""
     kind, body = raw[:1], raw[1:]
     who = account(link)
     if kind in (b"L", b"V"):
@@ -196,6 +196,9 @@ def packet(dev, raw, link, connect):
         with closing(database()) as db:
             known = {row[0] for row in db.execute("SELECT key FROM photos WHERE account=?", (who,))}
         return "L\t"+"".join("1" if key in known else "0" for key in keys)
+    if kind == b"G":
+        from . import gallery
+        return gallery.local(dev, body.decode("utf8"))
     if kind == b"S":
         line = body.decode("utf8")
         name, size, _ = line.split("\t")

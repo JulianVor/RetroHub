@@ -5,7 +5,7 @@ import javax.microedition.lcdui.*;
 import javax.microedition.rms.RecordStore;
 
 /** Sends new camera photos to the server. Started by hand, and only while the router at home answers. */
-final class PhotoSync implements Runnable,CommandListener {
+final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
     static final int CHUNK=16384, BATCH=400;
     private static final String[] USUAL={"192.168.178.1","192.168.2.1","192.168.0.1","192.168.1.1"};
     private final Display display;
@@ -45,7 +45,7 @@ final class PhotoSync implements Runnable,CommandListener {
         try { gateway=saved(null); } catch(Exception ignored) {}
     }
 
-    boolean stopped() { return stop; }
+    public boolean stopped() { return stop; }
 
     void begin() {
         stop=false;
@@ -66,7 +66,7 @@ final class PhotoSync implements Runnable,CommandListener {
     }
 
     /** Percent, or -1 without a bar. */
-    void progress(final String text,final int percent) {
+    public void progress(final String text,final int percent) {
         display.callSerially(new Runnable() {
             public void run() {
                 if(stop) return;
@@ -271,7 +271,7 @@ final class PhotoSync implements Runnable,CommandListener {
         if(System.getProperty("microedition.io.file.FileConnection.version")==null) throw new Problem("Dieses Gerät gibt Apps keine Dateien frei.");
         progress("Suche Fotos …",-1);
         camera=new Camera(this);
-        camera.find();
+        camera.find(false);
         int all=camera.lines.size();
         if(all==0) throw new Problem("Keine Kamerafotos gefunden."+(camera.places.length()==0?" Kein Ordner DCIM vorhanden.":" Durchsucht:"+camera.places));
         fresh=new Vector();

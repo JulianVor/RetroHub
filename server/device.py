@@ -95,6 +95,7 @@ def drop(session, service):
     if service=="photos":
         dev.pop("photo", None)
         dev.pop("gallery", None)
+        dev.pop("local", None)
 
 
 def panel(session):

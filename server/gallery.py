@@ -1,4 +1,4 @@
-"""Look at the photos RetroHub itself has uploaded. The server shrinks them, so mobile data is enough.
+"""One overview of the photos on the phone and those RetroHub itself has uploaded. The server shrinks them, so mobile data is enough.
 
 Google shows an app only its own uploads. Nothing is written to disk.
 """
@@ -23,19 +23,23 @@ from .weather import NoRedirect
 STALE = "E\tBitte Fotos neu laden."
 FRESH, URLS = 600, 3000  # Seconds until the list is read again. Google's picture addresses work for an hour.
 PAGES, COLUMNS, LARGEST, KEPT = 50, 3, 26000, 8
+MOST, REPLY = 5000, 30000  # Photos on the phone, bytes per part of the merged list.
 BACK, EMPTY = (13, 21, 40), (40, 52, 80)
 lister = ThreadPoolExecutor(max_workers=1, thread_name_prefix="retrohub-gallery")
 pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="retrohub-picture")
 
 
+def date(seconds):
+    return f"{datetime.fromtimestamp(seconds, BERLIN):%d.%m.%Y}" if seconds else ""
+
+
 def entry(x):
     data = x.get("mediaMetadata", {})
-    taken = str(data.get("creationTime") or "")
     try:
-        day = f"{datetime.fromisoformat(taken).astimezone(BERLIN):%d.%m.%Y}"
+        when = datetime.fromisoformat(str(data.get("creationTime") or "")).timestamp()
     except ValueError:
-        day = ""
-    return dict(id=x["id"], url=x["baseUrl"], stamp=time.monotonic(), taken=taken, day=day,
+        when = 0
+    return dict(id=x["id"], url=x["baseUrl"], stamp=time.monotonic(), taken=when, day=date(when), name=str(x.get("filename") or ""),
                 width=int(data.get("width") or 0), height=int(data.get("height") or 0))
 
 
@@ -114,9 +118,8 @@ def pack(im):
     return out.getvalue()
 
 
-def sheet(view, session, offset, tile, rows):
-    """One picture with a page of previews. In front of it date and size of each photo."""
-    part = view["items"][offset:offset+COLUMNS*rows]
+def sheet(part, session, tile):
+    """One picture with several previews. In front of it date and size of each photo."""
     renew(part, session)
     side = tile-2
     jobs = [pool.submit(download, f'{x["url"]}=w{side}-h{side}-c') for x in part]
@@ -154,7 +157,83 @@ def single(view, session, index, width, height, turn, zoom, left, top):
     if zoom > 1 and im.width < box[0] and im.height < box[1]:
         im = ImageOps.contain(im, box)  # Small originals. Google never enlarges.
     left, top = max(0, min(left, im.width-width)), max(0, min(top, im.height-height))
-    return b"I\n"+pack(im.crop((left, top, min(im.width, left+width), min(im.height, top+height))))
+    return f'I\t{item["width"]}\t{item["height"]}\n'.encode()+pack(im.crop((left, top, min(im.width, left+width), min(im.height, top+height))))
+
+
+def local(dev, text):
+    """Photos on the phone, in parts: position of the first line, then the lines. Repeated parts are harmless."""
+    start, *lines = text.split("\n")
+    start = int(start)
+    known = dev.get("local", []) if start else []
+    if start > len(known) or start+len(lines) > MOST:
+        return "E\tZu viele Fotos."
+    for line in lines:
+        name, size, seconds = line.split("\t")
+        int(size), int(seconds)
+    dev["local"] = known[:start]+lines
+    return "OK"
+
+
+def merge(items, lines, known):
+    """Pairs of cloud and phone positions, newest first, None where a photo is missing. No photo appears twice.
+
+    known: fingerprint to Google's id, or None for uploads of versions before 0.25.
+    """
+    # Sent twice, for example after the list of uploads was deleted.
+    same, first, names = {}, {}, {}
+    for c, x in enumerate(items):
+        look = (x["name"].lower(), x["taken"], x["width"], x["height"]) if x["name"] and x["taken"] else c
+        same[x["id"]] = first.setdefault(look, c)
+        if same[x["id"]] == c:
+            names.setdefault(x["name"].lower(), []).append(c)
+    files = []
+    for line in lines:
+        name, size, seconds = line.split("\t")
+        files.append((name.rsplit("/", 1)[-1].lower()[:200], int(size), int(seconds), photos.fingerprint(line)))
+    mates, done, guesses = {}, set(), []
+    for n, (name, size, seconds, key) in enumerate(files):
+        c = same.get(known.get(key))
+        if c is not None:
+            mates.setdefault(c, n)  # A second file is a copy of the same photo.
+            done.add(n)
+            continue
+        found = names.get(name, [])
+        for c in found:
+            gap = abs(items[c]["taken"]-seconds)
+            # Cameras know no time zone, so whole quarters may differ, but never more than half a day or so.
+            near = gap <= 14*3600 and min(gap % 900, 900-gap % 900) <= 5
+            if near or key in known and known[key] is None and len(found) == 1:
+                guesses.append((not near, gap, n, c))
+    for _, _, n, c in sorted(guesses):
+        if n not in done and (c not in mates or files[mates[c]][1] == files[n][1]):
+            mates.setdefault(c, n)
+            done.add(n)
+    rows = [(items[c]["taken"], c, mates.get(c)) for c in first.values()]
+    copies = set()
+    for n, (name, size, seconds, _) in enumerate(files):
+        if n not in done and (name, size) not in copies:
+            copies.add((name, size))
+            rows.append((seconds, None, n))
+    return sorted(rows, key=lambda r: -r[0])
+
+
+def mixed(view, who, lines, count, offset):
+    if len(lines) != count:
+        return STALE
+    if not offset:
+        with photos.closing(photos.database()) as db:
+            known = dict(db.execute("SELECT key,item FROM photos WHERE account=?", (who,)))
+        view["mixed"] = merge(view["items"], lines, known)
+    rows = view.get("mixed", [])
+    out = [f"M\t{len(rows)}"]
+    size = 20
+    for seconds, c, n in rows[offset:]:
+        row = f'{"-" if c is None else c} {"-" if n is None else n} {date(seconds)}'
+        size += len(row)+1
+        if size > REPLY:
+            break
+        out.append(row)
+    return "\n".join(out)
 
 
 def command(dev, text, link, connect):
@@ -173,15 +252,21 @@ def command(dev, text, link, connect):
             dev.pop("gallery")
             return view["error"]
         return f'G\t{view["token"]}\t{len(view["items"])}'
-    match = re.fullmatch(r"gallery (sheet|view) ([0-9a-f]{8})((?: [0-9]{1,5}){3,8})", text)
+    match = re.fullmatch(r"gallery (sheet|view|tiles|mix) ([0-9a-f]{8})((?: [0-9]{1,5}){2,16})", text)
     if not match or not view or view["who"] != who or view["token"] != match[2] or "items" not in view:
         return STALE
     numbers = [int(n) for n in match[3].split()]
     try:
-        if match[1] == "sheet" and len(numbers) == 3:
+        if match[1] == "mix" and len(numbers) == 2:
+            return mixed(view, who, dev.get("local", []), *numbers)
+        if match[1] == "tiles" and len(numbers) > 1:
+            tile, *wanted = numbers
+            if len(wanted) <= 5*COLUMNS and max(wanted) < len(view["items"]) and 40 <= tile <= 160:
+                return sheet([view["items"][i] for i in wanted], connect(), tile)
+        elif match[1] == "sheet" and len(numbers) == 3:
             offset, tile, rows = numbers
             if offset < len(view["items"]) and 40 <= tile <= 160 and 1 <= rows <= 5:
-                return sheet(view, connect(), offset, tile, rows)
+                return sheet(view["items"][offset:offset+COLUMNS*rows], connect(), tile)
         elif match[1] == "view" and len(numbers) == 7:
             index, width, height, turn, zoom, left, top = numbers
             if (index < len(view["items"]) and 100 <= width <= 480 and 100 <= height <= 480

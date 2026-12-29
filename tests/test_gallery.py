@@ -19,7 +19,7 @@ def picture(w, h, wide=True):
 
 @pytest.fixture
 def cloud(phone, monkeypatch):  # noqa: F811
-    media = {f"m{i}": dict(id=f"m{i}", baseUrl=f"https://lh3.googleusercontent.com/m{i}", mimeType="image/jpeg",
+    media = {f"m{i}": dict(id=f"m{i}", baseUrl=f"https://lh3.googleusercontent.com/m{i}", mimeType="image/jpeg", filename=f"DSC{i}.JPG",
              mediaMetadata=dict(creationTime=f"2026-12-{i+1:02d}T23:30:00Z", width="3200", height="2400")) for i in range(11)}
     media["v"] = dict(media["m1"], id="v", mimeType="video/mp4")
     calls, urls = [], []
@@ -94,7 +94,7 @@ def test_view(cloud):
 
     def view(*numbers):
         kind, _, data = cloud.ask(f"gallery view {token} "+" ".join(map(str, numbers))).partition(b"\n")
-        assert kind == b"I", kind
+        assert kind == b"I\t3200\t2400", kind
         return Image.open(BytesIO(data))
     red = lambda im, x, y: im.getpixel((x, y))[0] > 180
     im = view(0, 240, 320, 0, 1, 0, 0)
@@ -166,3 +166,89 @@ def test_photos_from_before(cloud):
         db.execute("CREATE TABLE photos(account TEXT, key TEXT, content TEXT, stamp TEXT, PRIMARY KEY(account, key))")
         db.execute("INSERT INTO photos VALUES(?,?,'x','')", (who, p.fingerprint("a/A.JPG\t9\t0")))
     assert cloud.bulk(b"La/A.JPG\t9\t0") == "L\t1" and cloud.bulk(b"Va/A.JPG\t9\t0") == "V\t0"
+
+
+NOW = 1_800_000_000
+
+
+def cloud_photo(name, seconds, ident=None, size=(3200, 2400)):
+    return dict(id=ident or name, name=name, taken=seconds, width=size[0], height=size[1])
+
+
+def merged(items, lines, known=None):
+    return [(items[c]["id"] if c is not None else None, lines[n].split("\t")[0] if n is not None else None)
+            for _, c, n in g.merge(items, lines, known or {})]
+
+
+def test_every_photo_once():
+    a, b, new = f"1/A.JPG\t10\t{NOW}", f"1/B.JPG\t20\t{NOW+100}", f"1/N.JPG\t30\t{NOW+200}"
+    items = [cloud_photo("X.JPG", NOW+150), cloud_photo("B.JPG", NOW+99, "b"), cloud_photo("A.JPG", NOW, "a")]
+    known = {p.fingerprint(a): "a", p.fingerprint(b): "b"}
+    # Newest first, both sides mixed, uploaded ones only once.
+    assert merged(items, [a, b, new], known) == [(None, "1/N.JPG"), ("X.JPG", None), ("b", "1/B.JPG"), ("a", "1/A.JPG")]
+    # A renamed copy with the same content belongs to the same photo.
+    copy = f"2/COPY.JPG\t10\t{NOW+5000}"
+    assert merged(items, [a, copy], dict(known, **{p.fingerprint(copy): "a"}))[-1] == ("a", "1/A.JPG")
+    assert len(merged(items, [a, copy], dict(known, **{p.fingerprint(copy): "a"}))) == 3
+    # The same file in two folders, sent by neither.
+    assert merged([], [new, new.replace("1/", "9/")]) == [(None, "1/N.JPG")]
+    # Deleted at Google: only on the phone again.
+    assert merged([], [a], known) == [(None, "1/A.JPG")]
+
+
+def test_uploads_from_before_have_no_id():
+    one, two = f"100/DSC1.JPG\t10\t{NOW}", f"101/DSC1.JPG\t11\t{NOW+90000}"
+    known = {p.fingerprint(one): None, p.fingerprint(two): None}
+    # The camera clock is one hour off, writing took two seconds.
+    items = [cloud_photo("DSC1.JPG", NOW+90000+3598, "2"), cloud_photo("DSC1.JPG", NOW+3598, "1")]
+    assert merged(items, [one, two], known) == [("2", "101/DSC1.JPG"), ("1", "100/DSC1.JPG")]
+    # One of them was deleted at Google. It must not hide behind the other.
+    assert merged(items[:1], [one, two], known) == [("2", "101/DSC1.JPG"), (None, "100/DSC1.JPG")]
+    # A changed clock is no obstacle if the name is unique.
+    assert merged([cloud_photo("dsc1.jpg", 5, "1")], [one], known) == [("1", "100/DSC1.JPG")]
+    # Without any record the time has to fit.
+    assert merged([cloud_photo("DSC1.JPG", NOW+3600, "1")], [one]) == [("1", "100/DSC1.JPG")]
+    assert len(merged([cloud_photo("DSC1.JPG", NOW+400, "1")], [one])) == 2
+    assert len(merged([cloud_photo("DSC1.JPG", NOW+90000, "1")], [one])) == 2
+
+
+def test_sent_twice():
+    items = [cloud_photo("A.JPG", NOW, "1"), cloud_photo("A.JPG", NOW, "2"), cloud_photo("", 0, "3"), cloud_photo("", 0, "4")]
+    line = f"1/A.JPG\t10\t{NOW}"
+    assert merged(items, [line], {p.fingerprint(line): "2"}) == [("1", "1/A.JPG"), ("3", None), ("4", None)]
+
+
+def test_mixed_list(cloud, monkeypatch):
+    token = opened(cloud).split("\t")[1]
+    assert cloud.bulk(b"G0\n"+f"1/A.JPG\t9\t{NOW}\n1/B.JPG\t9\t{NOW-1}".encode()) == "OK"
+    part = b"G2\n"+f"1/C.JPG\t9\t{NOW-2}".encode()
+    assert cloud.bulk(part) == "OK" == cloud.bulk(part)
+    assert cloud.bulk(b"G9\nx\t1\t1").startswith("E\t") and cloud.bulk(b"G0\nbroken").startswith("E\t")
+    rows = cloud.send(f"gallery mix {token} 3 0").split("\n")
+    assert rows[:4] == ["M\t14", "- 0 15.01.2027", "- 1 15.01.2027", "- 2 15.01.2027"] and rows[4] == "0 - 12.12.2026" and len(rows) == 15
+    assert cloud.send(f"gallery mix {token} 4 0") == g.STALE
+    monkeypatch.setattr(g, "REPLY", 60)
+    text, at = [], 0
+    while at < 14:
+        part = cloud.send(f"gallery mix {token} 3 {at}").split("\n")[1:]
+        text += part
+        at += len(part)
+    assert text == rows[1:]
+    head, _, data = cloud.ask(f"gallery tiles {token} 72 3 0 10 5").partition(b"\n")
+    assert head.count(b"\t") == 4 and Image.open(BytesIO(data)).size == (216, 144)
+    assert cloud.send(f"gallery tiles {token} 72 11") == g.STALE == cloud.send(f"gallery tiles {token} 7 1")
+    assert len(f"gallery tiles {token} 160"+" 12345"*9) < 99
+
+
+def test_many_photos(cloud):
+    """Full parts pass both ways."""
+    token = opened(cloud).split("\t")[1]
+    lines = [f"100MSDCF/DSC{i:05d}.JPG\t{3000000+i}\t{NOW+i*60}" for i in range(2000)]
+    for at in range(0, 2000, 400):
+        assert cloud.bulk(f"G{at}\n".encode()+"\n".join(lines[at:at+400]).encode()) == "OK"
+    at = 0
+    while at < 2011:
+        head, *rows = cloud.ask(f"gallery mix {token} 2000 {at}").decode().split("\n")
+        assert head == "M\t2011" and rows
+        at += len(rows)
+    assert at == 2011

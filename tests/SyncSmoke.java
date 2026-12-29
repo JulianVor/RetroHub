@@ -760,18 +760,41 @@ public class SyncSmoke extends RetroHub {
     }
 
     private void gallery(javax.microedition.lcdui.Display display,javax.microedition.lcdui.Displayable home,DeviceLink link) throws Exception {
+        String[] add={"NEW.JPG","C3.JPG"};
+        for(int i=0;i<2;i++) java.nio.file.Files.copy(java.nio.file.Paths.get("build/gallery/"+add[i]),java.nio.file.Paths.get("build/card/e/DCIM/100MSDCF/"+add[i]),java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
         Gallery g=new Gallery(display,home,link);
         g.begin();
-        shows(g,"gallery sheet");
-        if(g.total!=11) throw new Exception("photos "+g.total);
+        shows(g,"page ");
+        // Four only on the phone, eleven at Google. C3 is in both places and appears once.
+        if(g.total!=15 || g.alone!=null) throw new Exception("photos "+g.total+" "+g.alone);
+        for(int i=0;i<15;i++) if((g.cloud[i]<0)!=(i<4) || (g.local[i]>=0)!=(i<4 || i==7)) throw new Exception("row "+i+" "+g.cloud[i]+" "+g.local[i]);
+        g.draw(javax.microedition.lcdui.Image.createImage(240,266).getGraphics(),240,266);
         int right=g.getKeyCode(javax.microedition.lcdui.Canvas.RIGHT), down=g.getKeyCode(javax.microedition.lcdui.Canvas.DOWN);
-        for(int i=0;i<3;i++) g.keyPressed(down);
-        shows(g," 9 ");
-        if(g.index!=9) throw new Exception("page "+g.index);
-        g.keyPressed(right); g.keyPressed(right);
-        if(g.index!=10) throw new Exception("end");
+        // The new photo comes from the memory card.
         g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
+        shows(g,"photo ");
         String size=" "+Math.max(100,Math.min(480,g.getWidth()))+" "+Math.max(100,Math.min(480,g.getHeight()));
+        shows(g,size+" 0 1 0 0");
+        int[] shape=((int[][])field(g,"sizes",null))[0];
+        if(shape[0]!=1200 || shape[1]!=1600) throw new Exception("upright");
+        Thread.sleep(300);
+        g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
+        shows(g,size+" 0 2 ");
+        g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM0);
+        shows(g,size+" 1 1 0 0");
+        g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM0);
+        // A broken file says so and does not block the next photo.
+        g.keyPressed(right);
+        for(int i=0;i<200 && g.problem==null;i++) Thread.sleep(20);
+        if(!"Foto nicht lesbar.".equals(g.problem)) throw new Exception("broken "+g.problem);
+        javax.microedition.lcdui.Command leave=(javax.microedition.lcdui.Command)field(g,"back",null);
+        g.commandAction(leave,g);
+        shows(g," 0 ");
+        for(int i=0;i<4;i++) g.keyPressed(down);
+        shows(g," 9 ");
+        g.keyPressed(right); g.keyPressed(right);
+        if(g.index!=14) throw new Exception("end "+g.index);
+        g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
         shows(g," 10"+size+" 0 1 0 0");
         g.keyPressed(g.getKeyCode(javax.microedition.lcdui.Canvas.LEFT));
         shows(g," 9"+size+" 0 1 0 0");
@@ -781,23 +804,50 @@ public class SyncSmoke extends RetroHub {
         String before=g.shown;
         g.keyPressed(right);
         for(int i=0;i<100 && g.shown.equals(before);i++) Thread.sleep(20);
-        if(g.shown.equals(before) || g.index!=9) throw new Exception("pan");
+        if(g.shown.equals(before) || g.index!=13) throw new Exception("pan");
         g.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM0);
         shows(g,size+" 1 1 0 0");
         // The server has forgotten the list.
-        Object token=field(g,"token",null);
         field(g,"token","00000000");
         g.keyPressed(right);
         shows(g," 10"+size+" 1 1 0 0");
-        if("00000000".equals(field(g,"token",null)) || token==null) throw new Exception("renewed list");
+        if("00000000".equals(field(g,"token",null))) throw new Exception("renewed list");
         g.draw(javax.microedition.lcdui.Image.createImage(240,320).getGraphics(),240,320);
-        javax.microedition.lcdui.Command leave=(javax.microedition.lcdui.Command)field(g,"back",null);
         g.commandAction(leave,g);
         if(g.full) throw new Exception("back to grid");
         shows(g," 9 ");
+        // Left key: options with uploading first. Afterwards the list is read again.
+        g.commandAction((javax.microedition.lcdui.Command)field(g,"options",null),g);
+        javax.microedition.lcdui.List list=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        if(!list.getString(0).startsWith("Neue hochladen") || list.size()!=2) throw new Exception("options");
+        new java.io.File("build/card/e/DCIM/100MSDCF/NEW.JPG").delete();
+        java.lang.reflect.Field heard=javax.microedition.lcdui.Displayable.class.getDeclaredField("listener");
+        heard.setAccessible(true);
+        ((javax.microedition.lcdui.CommandListener)heard.get(list)).commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,list);
+        javax.microedition.lcdui.Form form=(javax.microedition.lcdui.Form)await(display,javax.microedition.lcdui.Form.class);
+        PhotoSync sync=(PhotoSync)heard.get(form);
+        sync.commandAction((javax.microedition.lcdui.Command)field(sync,"back",null),form);
+        await(display,Gallery.class);
+        for(int i=0;i<250 && g.total!=14;i++) Thread.sleep(20);
+        if(g.total!=14) throw new Exception("after uploading "+g.total);
+        shows(g,"page ");
         g.commandAction(leave,g);
         for(int i=0;i<100 && display.getCurrent()!=home;i++) Thread.sleep(20);
         if(display.getCurrent()!=home) throw new Exception("gallery home");
+        DeviceLink dead=new DeviceLink("http://127.0.0.1:1","0000100002000030000400005000060000700008");
+        // Without the server the photos on the phone stay visible. Without permission those at Google.
+        g=new Gallery(display,home,dead);
+        g.begin();
+        shows(g,"page ");
+        if(g.total!=4 || g.alone==null) throw new Exception("alone "+g.total);
+        g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
+        System.setProperty("test.denied","1");
+        g=new Gallery(display,home,link);
+        g.begin();
+        shows(g,"page ");
+        System.clearProperty("test.denied");
+        if(g.total!=11 || String.valueOf(field(g,"place",null)).indexOf("nicht erlaubt")<0) throw new Exception("denied "+g.total);
+        g.commandAction((javax.microedition.lcdui.Command)field(g,"back",null),g);
     }
 
     private void photos(DeviceLink link) throws Exception {

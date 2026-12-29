@@ -308,7 +308,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(choice==PAIR) {
             message(expiry==Long.MAX_VALUE ? "Automatische Kopplung gespeichert. Trennen löscht die Freigabe." : "Temporär verbunden.");
         } else if(choice==PHOTOS) {
-            Gallery.menu(display,home,link);
+            new Gallery(display,home,link).begin();
         } else {
             service=choice==1 ? "calendar" : choice==BUS ? "bus" : choice==CONTACTS ? "contacts" : choice==CHAT ? "chat" : "tasks";
             if(choice==1 && quickCalendar) {

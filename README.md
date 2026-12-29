@@ -1,4 +1,4 @@
-# RetroHub 0.25.0
+# RetroHub 0.26.0
 
 ## Hauptmenü auf dem W995
 
@@ -39,7 +39,7 @@ Haltestellen, Linien und Richtungen im Dashboard oder direkt am gekoppelten W995
 
 Fragen an ChatGPT über den eigenen Tarif, ohne API-Schlüssel: [ChatGPT](docs/ChatGPT.md).
 
-Kamerafotos im WLAN zu Google Fotos hochladen, danach auf Wunsch vom Handy löschen und auch über EDGE wieder ansehen: [Fotos](docs/Fotos.md).
+Kamerafotos im WLAN zu Google Fotos hochladen, danach auf Wunsch vom Handy löschen. Eine Übersicht zeigt Handy- und Cloud-Fotos zusammen, auch über EDGE: [Fotos](docs/Fotos.md).
 
 ## Kalender, Google Tasks und Kontakte
 

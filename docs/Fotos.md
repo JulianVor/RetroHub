@@ -13,19 +13,23 @@ Das W995 schickt neue Kamerafotos über den eigenen Server zu Google Fotos, ins 
 
 Server und JAR aktualisieren. Den zweiten Bereich wie oben eintragen, im Dashboard Google Fotos **trennen**, neu verbinden, dabei alle Häkchen setzen und das W995 wieder freigeben. Ohne diesen Schritt klappt das Hochladen weiter, Ansehen und Löschen nicht. Die Merkliste bleibt erhalten.
 
-## Ansehen ab 0.25.0
+## Übersicht ab 0.26.0
 
-„Fotos → Hochgeladene ansehen“ zeigt alle Fotos, die RetroHub zu Google geladen hat, neueste zuerst. Das geht auch über Mobilfunk, weil der Server jedes Bild auf Bildschirmgröße verkleinert.
+„Fotos“ öffnet direkt die Übersicht mit allen Fotos, neueste zuerst: Kamerafotos vom Handy und alles, was RetroHub zu Google geladen hat. Jedes Foto erscheint nur einmal. Ein **orangefarbener Punkt mit Pfeil** heißt: liegt nur auf dem Handy.
 
-- Übersicht: Pfeiltasten wählen, Mitteltaste öffnet, 0 lädt neu.
+- Übersicht: Pfeiltasten wählen, Mitteltaste öffnet, 0 lädt neu und durchsucht das Handy gründlich.
 - Einzelbild: links und rechts blättern, Mitteltaste oder 5 vergrößert in zwei Stufen, dann verschieben die Pfeiltasten den Ausschnitt. 0 dreht das Bild, sodass Querformat den Bildschirm füllt.
-- Die App lädt die nächste Seite oder das nächste Foto im Voraus. Eine Antwort ist höchstens etwa 26 KB groß. Zuletzt gezeigte Bilder bleiben nur im Arbeitsspeicher, bis die Ansicht geschlossen wird.
+- Linke Taste „Optionen“: neue Fotos hochladen, neu laden, drehen.
 
-Fotos vom Smartphone oder aus anderen Quellen sieht RetroHub nicht. Google erlaubt Apps nur die eigenen Uploads.
+Vorschaubilder von Handyfotos liest die App direkt von der Speicherkarte. Cloud-Fotos verkleinert der Server auf Bildschirmgröße, eine Antwort ist höchstens etwa 26 KB groß. Große Handyfotos erscheinen erst grob und werden dann scharf. Beim ersten Öffnen liest die App alle Fotos einmal ein, danach nur noch neue.
+
+Ohne Verbindung oder Freigabe zeigt die App nur die Handyfotos, dann ohne Markierung. Fotos vom Smartphone oder aus anderen Quellen sieht RetroHub nicht, denn Google erlaubt Apps nur die eigenen Uploads.
+
+So erkennt der Server, was zusammengehört: Seit 0.25.0 merkt er sich zu jedem Upload die Kennung bei Google. Bei älteren Uploads vergleicht er Dateiname und Aufnahmezeit. Wurde die Datei auf dem Handy umbenannt oder verändert, kann ein solches Foto doppelt erscheinen. Ein bei Google gelöschtes Foto gilt wieder als nur auf dem Handy, wird aber nicht erneut hochgeladen.
 
 ## Hochladen
 
-Am W995 „Fotos → Neue hochladen“ öffnen. Die App prüft das WLAN, sucht Fotos und zeigt, wie viele neu sind. „Hochladen“ startet die Übertragung. Die App dabei geöffnet lassen. Zurück bricht ab, bereits übertragene Fotos bleiben erhalten und der Rest folgt beim nächsten Mal.
+Am W995 „Fotos → Optionen → Neue hochladen“ wählen. Die App prüft das WLAN, sucht Fotos und zeigt, wie viele neu sind. „Hochladen“ startet die Übertragung. Die App dabei geöffnet lassen. Zurück bricht ab, bereits übertragene Fotos bleiben erhalten und der Rest folgt beim nächsten Mal.
 
 Das Telefon fragt nach dem Zugriff auf Dateien, je nach Einstellung für jedes Foto. In den Berechtigungen der App das Lesen von Benutzerdaten möglichst dauerhaft oder einmal je Start erlauben.
 
@@ -52,4 +56,4 @@ Google zeigt einer App nur Fotos, die sie selbst hochgeladen hat. RetroHub führ
 
 ## Daten
 
-Zum Server gehen Fotos mit dem Geräteschlüssel verschlüsselt. Er hält immer nur ein Foto im Arbeitsspeicher und schreibt keines auf die Festplatte. Beim Ansehen lädt er das verkleinerte Bild von Google und hält wenige davon im Arbeitsspeicher. Gespeichert werden Prüfsummen, Zeitpunkte und die Kennungen der Fotos bei Google. Die Fotos belegen bei Google Speicherplatz in Originalqualität.
+Für die Übersicht erhält der Server Ordner, Name, Größe und Uhrzeit der Handyfotos und hält sie im Arbeitsspeicher. Zum Server gehen Fotos mit dem Geräteschlüssel verschlüsselt. Er hält immer nur ein Foto im Arbeitsspeicher und schreibt keines auf die Festplatte. Beim Ansehen lädt er das verkleinerte Bild von Google und hält wenige davon im Arbeitsspeicher. Gespeichert werden Prüfsummen, Zeitpunkte und die Kennungen der Fotos bei Google. Die Fotos belegen bei Google Speicherplatz in Originalqualität.

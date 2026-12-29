@@ -2,21 +2,65 @@ import java.io.*;
 import java.util.*;
 import javax.microedition.io.Connector;
 import javax.microedition.io.file.*;
+import javax.microedition.rms.RecordStore;
 
 /** Finds camera photos. Only this class touches the file API, so phones without it can still run the app. */
 final class Camera {
+    interface Owner extends Jpeg.Watch { void progress(String text,int percent); }
+
     /** URL without folder, and the line for the server: folder/name, bytes, seconds. */
     final Vector urls=new Vector(), lines=new Vector();
     final StringBuffer places=new StringBuffer();
-    private final PhotoSync owner;
+    private final Owner owner;
 
-    Camera(PhotoSync owner) { this.owner=owner; }
+    Camera(Owner owner) { this.owner=owner; }
 
     private static FileConnection open(String url) throws IOException {
         return (FileConnection)Connector.open(url,Connector.READ);
     }
 
-    void find() throws IOException {
+    private static final String STORE="rh-camera";
+    private boolean quick,changed;
+    /** Lines of the last search by URL. Opening every photo takes long on a full card. */
+    private Hashtable old=new Hashtable();
+
+    static boolean possible() { return System.getProperty("microedition.io.file.FileConnection.version")!=null; }
+
+    /** Quick trusts size and time of the last search for names that are still there. */
+    void find(boolean quick) throws IOException {
+        this.quick=quick;
+        if(quick) remembered();
+        search();
+        if(!owner.stopped() && (changed || !quick || old.size()!=urls.size())) remember();
+        old=null;
+    }
+
+    private void remembered() {
+        try {
+            RecordStore db=RecordStore.openRecordStore(STORE,true);
+            try {
+                if(db.getNumRecords()==0) return;
+                DataInputStream in=new DataInputStream(new ByteArrayInputStream(db.getRecord(1)));
+                for(int n=in.readInt();n>0;n--) { String url=in.readUTF(); old.put(url,in.readUTF()); }
+            } finally { db.closeRecordStore(); }
+        } catch(Exception unreadable) { old.clear(); }
+    }
+
+    private void remember() {
+        try {
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            DataOutputStream out=new DataOutputStream(bytes);
+            out.writeInt(urls.size());
+            for(int i=0;i<urls.size();i++) { out.writeUTF((String)urls.elementAt(i)); out.writeUTF((String)lines.elementAt(i)); }
+            RecordStore db=RecordStore.openRecordStore(STORE,true);
+            try {
+                if(db.getNumRecords()==0) db.addRecord(bytes.toByteArray(),0,bytes.size());
+                else db.setRecord(1,bytes.toByteArray(),0,bytes.size());
+            } finally { db.closeRecordStore(); }
+        } catch(Exception full) {}
+    }
+
+    private void search() throws IOException {
         Vector roots=new Vector();
         for(Enumeration e=FileSystemRegistry.listRoots();e.hasMoreElements();) roots.addElement(e.nextElement());
         // The memory card usually comes last and holds most photos.
@@ -56,6 +100,9 @@ final class Camera {
             if(name.endsWith("/")) { if(depth<2) folder(url+name,name,depth+1); continue; }
             String lower=name.toLowerCase();
             if(!lower.endsWith(".jpg") && !lower.endsWith(".jpeg")) continue;
+            String before=quick?(String)old.get(url+name):null;
+            if(before!=null) { urls.addElement(url+name); lines.addElement(before); continue; }
+            changed=true;
             FileConnection file=null;
             try {
                 file=open(url+name);

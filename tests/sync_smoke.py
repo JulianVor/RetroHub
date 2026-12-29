@@ -148,7 +148,20 @@ ph.upload=upload_for_test
 ph.present=lambda session,items:set(items)-{"ö 2.jpg"}
 from server import gallery
 from PIL import Image as Pic
-gallery.read=lambda session:[dict(id=str(i),url="https://x.googleusercontent.com/%d"%i,stamp=time.monotonic(),taken="",day="%02d.12.2026"%(i+1),width=3264,height=2448) for i in range(11)]
+newest=int(time.time())-100000
+gallery.read=lambda session:[dict(id=str(i),url="https://x.googleusercontent.com/%d"%i,stamp=time.monotonic(),taken=newest-i*86400,day="",name="C%d.JPG"%i,width=3264,height=2448) for i in range(11)]
+# Copied to the card before the gallery opens: one new photo held upright, one that Google has too.
+shutil.rmtree("build/gallery",ignore_errors=True)
+Path("build/gallery").mkdir()
+for name,stamp in (("NEW.JPG",int(time.time())+1000),("C3.JPG",newest-3*86400+3602)):
+    from io import BytesIO
+    shot=Pic.effect_noise((1600,1200),60).convert("RGB")
+    little=BytesIO(); shot.resize((160,120)).save(little,"JPEG")
+    little=little.getvalue()
+    # Orientation, then a second directory with the preview.
+    exif=b"Exif\0\0MM\0*\0\0\0\x08"+struct.pack(">HHHIHHI",1,0x112,3,1,6,0,26)+struct.pack(">HHHIIHHIII",2,0x201,4,1,56,0x202,4,1,len(little),0)+little
+    shot.save("build/gallery/"+name,"JPEG",quality=85,exif=exif)
+    os.utime("build/gallery/"+name,(stamp,stamp))
 def picture_for_test(url):
     from io import BytesIO
     w,h=map(int,re.search("=w([0-9]+)-h([0-9]+)",url).groups())
