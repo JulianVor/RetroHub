@@ -23,7 +23,19 @@ Server und JAR aktualisieren. Den zweiten Bereich wie oben eintragen, im Dashboa
 
 Vorschaubilder von Handyfotos liest die App direkt von der Speicherkarte. Cloud-Fotos verkleinert der Server auf Bildschirmgröße, eine Antwort ist höchstens etwa 26 KB groß. Große Handyfotos erscheinen erst grob und werden dann scharf. Beim ersten Öffnen liest die App alle Fotos einmal ein, danach nur noch neue. Ab 0.27.2 gilt das auch für „Neue hochladen“ und „Speicher freigeben“, und eine abgebrochene Suche macht beim nächsten Mal weiter. Nachträglich veränderte Fotos bemerkt die App nach „Neu laden“.
 
-Ohne Verbindung oder Freigabe zeigt die App nur die Handyfotos, dann ohne Markierung. Fotos vom Smartphone oder aus anderen Quellen sieht RetroHub nicht, denn Google erlaubt Apps nur die eigenen Uploads.
+### Wann die Übersicht aktualisiert wird, ab 0.29.0
+
+Die App speichert die letzte Übersicht (Dateinamen, Datum und Zuordnung, keine Bilder) und zeigt sie sofort. Im Hintergrund vergleicht sie die Dateinamen auf dem Handy. Den Server fragt sie nur:
+
+- wenn Fotos auf dem Handy dazugekommen oder verschwunden sind, neue erscheinen dabei sofort oben,
+- nach dem Hochladen und nach „Speicher freigeben“,
+- wenn die letzte Abfrage älter als 24 Stunden ist,
+- wenn der Server neu gestartet wurde,
+- bei **Neu laden** oder **0**.
+
+Ein direkt bei Google gelöschtes Foto kann deshalb bis zu einem Tag stehen bleiben und lässt sich dann nicht öffnen. Vor dem Löschen vom Handy fragt die App weiterhin jedes Mal bei Google nach. **Trennen** löscht die gespeicherte Übersicht.
+
+Ohne gespeicherte Übersicht und ohne Verbindung oder Freigabe zeigt die App nur die Handyfotos, dann ohne Markierung. Fotos vom Smartphone oder aus anderen Quellen sieht RetroHub nicht, denn Google erlaubt Apps nur die eigenen Uploads.
 
 So erkennt der Server, was zusammengehört: Seit 0.25.0 merkt er sich zu jedem Upload die Kennung bei Google. Bei älteren Uploads vergleicht er Dateiname und Aufnahmezeit. Wurde die Datei auf dem Handy umbenannt oder verändert, kann ein solches Foto doppelt erscheinen. Ein bei Google gelöschtes Foto gilt wieder als nur auf dem Handy.
 

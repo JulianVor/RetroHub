@@ -772,6 +772,15 @@ public class SyncSmoke extends RetroHub {
         throw new Exception("gallery "+text+" but "+g.shown);
     }
 
+    /** Until the background check is over and its result is on the screen. */
+    private static void quiet(Gallery g) throws Exception {
+        for(int i=0;i<300;i++) {
+            synchronized(g) { if(!((Boolean)field(g,"refreshing",null)).booleanValue() && field(g,"pending",null)==null && g.total>=0) return; }
+            Thread.sleep(20);
+        }
+        throw new Exception("check does not end");
+    }
+
     private static Camera search() throws Exception {
         Camera c=new Camera(new Camera.Owner() {
             public boolean stopped() { return false; }
@@ -898,11 +907,51 @@ public class SyncSmoke extends RetroHub {
         wait("Nichts zu löschen. Keines der 2 Fotos");
         free.commandAction((javax.microedition.lcdui.Command)field(free,"back",null),display.getCurrent());
         // Without the server the photos on the phone stay visible. Without permission those at Google.
+        // The stored overview opens at once and leaves the server alone as long as nothing has changed.
+        g=new Gallery(display,home,link);
+        g.begin();
+        shows(g,"page ");
+        quiet(g);
+        int all=g.total;
+        g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
+        g=new Gallery(display,home,dead);
+        g.begin();
+        for(int i=0;i<250 && g.total<0;i++) Thread.sleep(20);
+        quiet(g);
+        if(g.total!=all || g.alone!=null || !"".equals(field(g,"place",null))) throw new Exception("stored "+g.total+" "+field(g,"place",null));
+        // A new photo comes to the top even if the server does not answer. Vanished ones go.
+        java.nio.file.Files.write(late.toPath(),new byte[]{-1,-40,3});
+        late.setLastModified(System.currentTimeMillis()+5000);
+        new java.io.File("build/card/e/DCIM/101MSDCF/NEU.JPG").renameTo(new java.io.File("build/card/away"));
+        java.lang.reflect.Method check=Gallery.class.getDeclaredMethod("refresh",new Class[]{boolean.class});
+        check.setAccessible(true);
+        check.invoke(g,new Object[]{Boolean.FALSE});
+        for(int i=0;i<250 && String.valueOf(field(g,"place",null)).length()==0;i++) Thread.sleep(20);
+        quiet(g);
+        if(g.total!=all || g.cloud[0]>=0 || !((String)((Camera)field(g,"camera",null)).urls.elementAt(g.local[0])).endsWith("LATE.JPG")
+            || !String.valueOf(field(g,"place",null)).startsWith("Nicht aktualisiert")) throw new Exception("patched "+g.total+" "+field(g,"place",null));
+        g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
+        late.delete();
+        new java.io.File("build/card/away").renameTo(new java.io.File("build/card/e/DCIM/101MSDCF/NEU.JPG"));
+        // Uploading marks the stored overview as old.
+        java.lang.reflect.Method old=Gallery.class.getDeclaredMethod("old",new Class[0]);
+        old.setAccessible(true);
+        if(((Boolean)old.invoke(null,new Object[0])).booleanValue()) throw new Exception("old too early");
+        Gallery.outdated();
+        if(!((Boolean)old.invoke(null,new Object[0])).booleanValue()) throw new Exception("not outdated");
+        g=new Gallery(display,home,link);
+        g.begin();
+        for(int i=0;i<250 && ((Boolean)old.invoke(null,new Object[0])).booleanValue();i++) Thread.sleep(20);
+        quiet(g);
+        if(((Boolean)old.invoke(null,new Object[0])).booleanValue() || g.total!=all) throw new Exception("not refreshed");
+        g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
+        Gallery.forget();
         g=new Gallery(display,home,dead);
         g.begin();
         shows(g,"page ");
         if(g.total!=2 || g.alone==null) throw new Exception("alone "+g.total);
         g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
+        Gallery.forget();
         System.setProperty("test.denied","1");
         g=new Gallery(display,home,link);
         g.begin();

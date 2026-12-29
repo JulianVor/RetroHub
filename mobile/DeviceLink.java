@@ -54,6 +54,7 @@ public final class DeviceLink {
     }
 
     public static void forget() throws Exception {
+        Gallery.forget();
         RecordStore.deleteRecordStore("rh-device");
     }
 

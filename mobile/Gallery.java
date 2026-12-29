@@ -1,13 +1,15 @@
-import java.io.IOException;
+import java.io.*;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Vector;
 import javax.microedition.lcdui.*;
+import javax.microedition.rms.RecordStore;
 
 /**
  * All photos in one overview, each only once: those on the phone and those RetroHub has uploaded.
- * The server knows which belong together. It shrinks cloud photos to the screen, so mobile data is enough.
+ * The server knows which belong together. The last overview is stored and shows at once. The server is only asked
+ * again after changes on the phone, after uploading and once a day. It shrinks cloud photos to the screen, so mobile data is enough.
  */
 final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Owner {
     private static final int COLUMNS=3, ROWS=3, KEEP=300000;
@@ -37,6 +39,12 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
     String alone;
     private String place="",note;
     private Camera camera;
+    /** Newest known state, maybe not on the screen yet. Only the loading thread puts it there. */
+    private Listing latest,pending;
+    /** Background check: running, has to ask the server, is asking it, result needed even in full screen. */
+    private boolean refreshing,must,asking,urgent;
+    /** Counts manual reloads. Older background results are dropped. */
+    private int epoch;
     /** Decoded photo of the phone. */
     private Jpeg big;
     private int bigIndex=-1, decoding=-1;
@@ -90,7 +98,7 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
         if(!visit) return;
         visit=false;
         if(full) full(false);
-        again();
+        refresh(false);
     }
 
     public boolean stopped() { return closed || decoding>=0 && (!full || decoding!=index); }
@@ -150,8 +158,9 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
             synchronized(this) {
                 while(true) {
                     if(closed) return;
-                    if(renew) { renew=false; total=-1; failed=""; cache.clear(); order.removeAllElements(); cached=0; picture=null; shown=""; big=null; bigIndex=-1; tried=""; want=null; break; }
+                    if(renew) { renew=false; epoch++; pending=null; urgent=false; total=-1; failed=""; cache.clear(); order.removeAllElements(); cached=0; picture=null; shown=""; big=null; bigIndex=-1; tried=""; want=null; break; }
                     if(total<0 && problem==null) { want=null; break; }
+                    if(pending!=null && (!full || urgent)) { adopt(pending); pending=null; urgent=false; }
                     if(total>0) {
                         want=need();
                         if(!want.equals(shown) && !want.equals(failed)) break;
@@ -179,8 +188,8 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
                 loading=false;
                 if(error!=null) {
                     if(want!=null) failed=want;
-                    // The server forgets its list after a restart. Ask once more on our own.
-                    if(want!=null && !again && error.equals(OLD)) again=renew=true;
+                    // The server forgets its list after a restart. It makes a new one while this one stays on the screen.
+                    if(want!=null && !again && error.equals(OLD)) { again=urgent=true; refresh(true); }
                     else if(!early) problem=error;
                 }
             }
@@ -194,58 +203,285 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
         Refusal(String text) { super(text); }
     }
 
-    /** Searches the phone while the server asks Google, then lets the server put both together. */
+    /** One state of the overview. */
+    private static final class Listing {
+        String token,alone,place="";
+        int[] cloud,local;
+        String[] days;
+        /** Its URLs belong to "local". */
+        Camera camera;
+        /** Changes with every photo that comes, goes or gets another size or time. */
+        long print;
+    }
+
+    private static final String DENIED="Zugriff auf Handyfotos nicht erlaubt.";
+    private static final String NOLINE="Keine Verbindung zum Server.";
+
+    /** Without a stored overview or on request: searches the phone while the server asks Google, and waits for both. */
     private String list() throws Exception {
+        if(token==null && !deep) {
+            Listing old=stored();
+            if(old!=null) {
+                synchronized(this) { adopt(old); latest=old; }
+                refresh(false);
+                return null;
+            }
+        }
         note="Suche Fotos …";
         String reply=null, trouble=null, denied=null;
         try { reply=link.send(token==null?"gallery":"gallery new"); }
-        catch(Exception ex) { trouble="Keine Verbindung zum Server."; }
+        catch(Exception ex) { trouble=NOLINE; }
         Camera found=null;
         if(Camera.possible()) try {
             found=new Camera(this);
             found.find(!deep);
             deep=false;
-        } catch(SecurityException ex) { found=null; denied="Zugriff auf Handyfotos nicht erlaubt."; }
+        } catch(SecurityException ex) { found=null; denied=DENIED; }
         if(closed) return null;
-        camera=found;
         note="Lade Fotoliste …";
         repaint();
-        int count=found==null?0:found.lines.size();
-        String[][] rows=null;
-        if(trouble==null) try { rows=both(reply,found,count); }
+        Listing now=null;
+        if(trouble==null) try { now=both(reply,found); }
         catch(Refusal ex) { trouble=ex.getMessage(); }
-        catch(Exception ex) { trouble="Keine Verbindung zum Server."; }
+        catch(Exception ex) { trouble=NOLINE; }
         if(closed) return null;
-        if(rows==null && count==0) return trouble;
-        final int all=rows==null?count:rows.length;
-        int[] c=new int[all], l=new int[all];
-        String[] d=new String[all];
-        if(rows==null) phone(found,l,d);
-        for(int i=0;i<all;i++) {
-            if(rows==null) { c[i]=-1; continue; }
-            c[i]=number(rows[i][0]);
-            l[i]=number(rows[i][1]);
-            d[i]=rows[i][2];
-        }
-        synchronized(this) {
-            if(token==null) token="-";
-            cloud=c; local=l; days=d;
-            sizes=new int[all][];
-            index=Math.max(0,Math.min(index,all-1));
-            alone=rows==null?trouble:null;
-            place=denied!=null?denied:"";
-            problem=null;
-            total=all;
-        }
-        display.callSerially(new Runnable() {
-            public void run() { commands(); }
-        });
+        if(now==null) {
+            if(found==null || found.lines.size()==0) return trouble;
+            now=new Listing();
+            now.token="-";
+            now.alone=trouble;
+            int all=found.lines.size();
+            now.cloud=new int[all];
+            for(int i=0;i<all;i++) now.cloud[i]=-1;
+            phone(found,now.local=new int[all],now.days=new String[all]);
+            now.camera=found;
+            now.print=print(found);
+        } else if(denied==null) store(now);
+        if(denied!=null) now.place=denied;
+        synchronized(this) { adopt(now); latest=now; }
         return null;
+    }
+
+    /** Puts a state on the screen. The selected photo stays selected. Caller holds the lock. */
+    private void adopt(Listing now) {
+        int all=now.cloud.length;
+        boolean same=all==total && now.token.equals(token);
+        for(int i=0;i<all && same;i++)
+            same=now.cloud[i]==cloud[i] && now.days[i].equals(days[i]) && file(now.camera,now.local[i]).equals(file(camera,local[i]));
+        if(!same) {
+            // At the top people want to see what is new.
+            String here=index>0 && index<total?file(camera,local[index]):"";
+            int at=index;
+            if(here.length()>0) { for(int i=0;i<all;i++) if(file(now.camera,now.local[i]).equals(here)) at=i; }
+            else if(index>0 && index<total && now.token.equals(token)) { for(int i=0;i<all;i++) if(now.cloud[i]==cloud[index]) at=i; }
+            index=Math.max(0,Math.min(at,all-1));
+            sizes=new int[all][];
+            shown="";
+            picture=null;
+            rough=false;
+            tried="";
+        }
+        big=null;
+        bigIndex=-1;
+        token=now.token; cloud=now.cloud; local=now.local; days=now.days;
+        camera=now.camera; alone=now.alone; place=now.place;
+        failed="";
+        problem=null;
+        total=all;
+        final boolean leave=all==0 && full;
+        if(leave) full=false;
+        display.callSerially(new Runnable() {
+            public void run() { commands(); if(leave) setFullScreenMode(false); }
+        });
+        repaint();
+    }
+
+    private static String file(Camera camera,int i) { return camera==null || i<0?"":(String)camera.urls.elementAt(i); }
+
+    private static long print(Camera found) {
+        long sum=0;
+        for(int i=0;found!=null && i<found.lines.size();i++) sum+=(found.urls.elementAt(i)+"\t"+found.lines.elementAt(i)).hashCode()*31L+1;
+        return sum;
+    }
+
+    /** Looks for changes in the background. The server is only asked if there are any, or if told to. */
+    private synchronized void refresh(boolean ask) {
+        must|=ask;
+        if(refreshing || closed) return;
+        refreshing=true;
+        new Thread(new Runnable() {
+            public void run() {
+                while(true) {
+                    try { compare(); }
+                    catch(Throwable any) { trouble(NOLINE); }
+                    synchronized(Gallery.this) {
+                        asking=false;
+                        if(closed || !must) { refreshing=false; Gallery.this.notifyAll(); break; }
+                    }
+                }
+                repaint();
+            }
+        }).start();
+    }
+
+    private void compare() throws Exception {
+        boolean ask, denied=false, hurry;
+        int round;
+        Listing base;
+        synchronized(this) { ask=must; must=false; hurry=urgent; round=epoch; base=latest; }
+        Camera found=null;
+        if(Camera.possible()) try {
+            found=new Camera(new Camera.Owner() {
+                public boolean stopped() { return closed; }
+                public void progress(String text,int percent) {}
+            });
+            found.find(true);
+        } catch(SecurityException ex) {
+            synchronized(this) { place=DENIED; }
+            if(!ask) return;
+            found=null;
+            denied=true;
+        }
+        if(closed || base==null) return;
+        if(!denied && print(found)!=base.print) {
+            ask=true;
+            // New photos show at once, even without the server.
+            if(found!=null && base.camera!=null && !hurry) offer(patch(base,found),round);
+        }
+        if(!ask && !old()) return;
+        asking=true;
+        repaint();
+        try {
+            Listing now=both(link.send("gallery"),found);
+            if(now==null) return;
+            if(denied) now.place=DENIED;
+            else store(now);
+            offer(now,round);
+        } catch(Refusal ex) { trouble(ex.getMessage()); }
+        catch(IOException ex) { trouble(NOLINE); }
+    }
+
+    /** The stored overview stays, but says that it may be out of date. */
+    private synchronized void trouble(String text) {
+        if(urgent) { urgent=false; problem=text; }
+        else place="Nicht aktualisiert: "+text;
+        repaint();
+    }
+
+    private synchronized void offer(Listing now,int round) {
+        if(round!=epoch) return;
+        latest=pending=now;
+        notifyAll();
+    }
+
+    /** The old state without vanished files and with the new ones on top. */
+    private static Listing patch(Listing base,Camera found) {
+        Hashtable places=new Hashtable(), before=new Hashtable();
+        int count=found.urls.size(), n=0;
+        for(int i=0;i<count;i++) places.put(found.urls.elementAt(i),new Integer(i));
+        for(int i=0;base.camera!=null && i<base.camera.urls.size();i++) before.put(base.camera.urls.elementAt(i),"");
+        int[] order=new int[count];
+        String[] times=new String[count];
+        phone(found,order,times);
+        int most=count+base.cloud.length;
+        int[] c=new int[most], l=new int[most];
+        String[] d=new String[most];
+        for(int i=0;i<count;i++) if(!before.containsKey(found.urls.elementAt(order[i]))) { c[n]=-1; l[n]=order[i]; d[n++]=times[i]; }
+        for(int i=0;i<base.cloud.length;i++) {
+            Integer at=(Integer)places.get(file(base.camera,base.local[i]));
+            if(at==null && base.cloud[i]<0) continue;
+            c[n]=base.cloud[i]; l[n]=at==null?-1:at.intValue(); d[n++]=base.days[i];
+        }
+        Listing now=new Listing();
+        now.token=base.token; now.alone=base.alone;
+        now.cloud=new int[n]; now.local=new int[n]; now.days=new String[n];
+        System.arraycopy(c,0,now.cloud,0,n);
+        System.arraycopy(l,0,now.local,0,n);
+        System.arraycopy(d,0,now.days,0,n);
+        now.camera=found;
+        now.print=print(found);
+        return now;
+    }
+
+    private static final String STORE="rh-gallery";
+    private static final long DAY=86400000L;
+
+    /** Uploading changes the overview without changing the phone. The next look asks the server. */
+    static void outdated() { stamp(0); }
+
+    private static synchronized void stamp(long time) {
+        try {
+            RecordStore db=RecordStore.openRecordStore(STORE,false);
+            try {
+                byte[] b=new byte[8];
+                for(int i=0;i<8;i++) b[i]=(byte)(time>>>8*i);
+                db.setRecord(2,b,0,8);
+            } finally { db.closeRecordStore(); }
+        } catch(Exception nothing) {}
+    }
+
+    /** Has the server not been asked for a day, or never since uploading? */
+    private static synchronized boolean old() {
+        long time=0;
+        try {
+            RecordStore db=RecordStore.openRecordStore(STORE,false);
+            try {
+                byte[] b=db.getRecord(2);
+                for(int i=0;i<8;i++) time|=(b[i]&255L)<<8*i;
+            } finally { db.closeRecordStore(); }
+        } catch(Exception nothing) { return true; }
+        long now=System.currentTimeMillis();
+        return now<time || now-time>DAY;
+    }
+
+    private static synchronized void store(Listing now) {
+        try {
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            DataOutputStream out=new DataOutputStream(bytes);
+            out.writeUTF(now.token);
+            out.writeLong(now.print);
+            int files=now.camera==null?0:now.camera.urls.size();
+            out.writeInt(files);
+            for(int i=0;i<files;i++) out.writeUTF((String)now.camera.urls.elementAt(i));
+            out.writeInt(now.cloud.length);
+            for(int i=0;i<now.cloud.length;i++) { out.writeInt(now.cloud[i]); out.writeInt(now.local[i]); out.writeUTF(now.days[i]); }
+            RecordStore db=RecordStore.openRecordStore(STORE,true);
+            try {
+                byte[] b=bytes.toByteArray();
+                if(db.getNumRecords()==0) { db.addRecord(b,0,b.length); db.addRecord(new byte[8],0,8); }
+                else db.setRecord(1,b,0,b.length);
+            } finally { db.closeRecordStore(); }
+        } catch(Exception full) { forget(); return; }
+        stamp(System.currentTimeMillis());
+    }
+
+    static void forget() { try { RecordStore.deleteRecordStore(STORE); } catch(Exception nothing) {} }
+
+    private static synchronized Listing stored() {
+        try {
+            RecordStore db=RecordStore.openRecordStore(STORE,false);
+            try {
+                DataInputStream in=new DataInputStream(new ByteArrayInputStream(db.getRecord(1)));
+                Listing old=new Listing();
+                old.token=in.readUTF();
+                old.print=in.readLong();
+                old.camera=new Camera(null);
+                for(int n=in.readInt();n>0;n--) old.camera.urls.addElement(in.readUTF());
+                int all=in.readInt();
+                old.cloud=new int[all]; old.local=new int[all]; old.days=new String[all];
+                for(int i=0;i<all;i++) {
+                    old.cloud[i]=in.readInt(); old.local[i]=in.readInt(); old.days[i]=in.readUTF();
+                    if(old.local[i]>=old.camera.urls.size()) return null;
+                }
+                return old;
+            } finally { db.closeRecordStore(); }
+        } catch(Exception none) { return null; }
     }
 
     private static int number(String text) { return text.equals("-")?-1:Integer.parseInt(text); }
 
-    private String[][] both(String reply,Camera found,int count) throws Exception {
+    private Listing both(String reply,Camera found) throws Exception {
+        int count=found==null?0:found.lines.size();
         for(int n=0;reply.equals("WAIT");n++) {
             if(n==60) throw new Refusal("Google Fotos antwortet nicht.");
             if(closed) return null;
@@ -277,8 +513,13 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
                 if(rows[at++].length!=3) throw new Refusal("Server aktualisieren.");
             }
         }
-        token=head[1];
-        return rows;
+        Listing now=new Listing();
+        now.token=head[1];
+        now.camera=found;
+        now.print=print(found);
+        now.cloud=new int[rows.length]; now.local=new int[rows.length]; now.days=new String[rows.length];
+        for(int i=0;i<rows.length;i++) { now.cloud[i]=number(rows[i][0]); now.local[i]=number(rows[i][1]); now.days[i]=rows[i][2]; }
+        return now;
     }
 
     private static final int PART=400;
@@ -384,7 +625,7 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
 
     /** The small picture the camera has put into the photo. First byte: orientation. Empty if there is none. */
     private byte[] preview(int row) {
-        String key="t"+local[row];
+        String key="t"+file(camera,local[row]);
         synchronized(this) {
             byte[] old=(byte[])cache.get(key);
             if(old!=null) return old;
@@ -619,13 +860,9 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
 
     protected void paint(Graphics g) { draw(g,getWidth(),getHeight()); }
 
-    void draw(Graphics g,int w,int h) {
-        Image image;
-        boolean current;
-        synchronized(this) {
-            image=picture;
-            current=total>0 && shown.equals(need());
-        }
+    synchronized void draw(Graphics g,int w,int h) {
+        Image image=picture;
+        boolean current=total>0 && shown.equals(need());
         int line=line();
         String day=index<days.length && days[index]!=null?days[index]:"";
         if(full) {
@@ -648,7 +885,7 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
         }
         g.setColor(BACK);
         g.fillRect(0,0,w,h);
-        Departures.label(g,bold,"Fotos",6,3,w-70,0xffffff);
+        Departures.label(g,bold,asking?"Fotos  aktualisiere …":"Fotos",6,3,w-70,0xffffff);
         if(total>0) {
             String count=(index+1)+"/"+total;
             int cw=normal.stringWidth(count);

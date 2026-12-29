@@ -345,6 +345,11 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
     }
 
     private void upload() throws Exception {
+        Gallery.outdated();
+        try { transfer(); } finally { Gallery.outdated(); }
+    }
+
+    private void transfer() throws Exception {
         int total=fresh.size(), done=0, known=0;
         for(int n=0;n<total && !stop;n++) {
             int i=((Integer)fresh.elementAt(n)).intValue();

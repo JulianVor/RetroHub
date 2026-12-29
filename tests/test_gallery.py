@@ -1,3 +1,4 @@
+import threading
 from io import BytesIO
 from urllib.error import HTTPError
 
@@ -124,10 +125,28 @@ def test_addresses_are_renewed(cloud, monkeypatch):
 
 def test_list_is_read_again(cloud):
     first = opened(cloud)
-    assert opened(cloud, "gallery new") != first
-    first = opened(cloud)
+    token = first.split("\t")[1]
+    asked = len(cloud.calls)
+    # Nothing has changed: read again, but the phone may keep its stored list. The same after a restart of the server.
+    assert opened(cloud, "gallery new") == first and len(cloud.calls) > asked
+    c._phone["device"].pop("gallery")
+    assert cloud.send(f"gallery tiles {token} 72 0") == g.STALE
+    assert opened(cloud) == first and cloud.ask(f"gallery tiles {token} 72 0")[:1] == b"S"
+    cloud.media["m99"] = dict(cloud.media["m1"], id="m99")
+    assert opened(cloud) == first
     transfer(cloud, f"a/A.JPG\t{len(JPEG)}\t0")
-    assert opened(cloud) != first
+    # The old list answers while the new one is on its way.
+    hold = threading.Event()
+    g.lister.submit(hold.wait, 5)
+    assert cloud.send("gallery") == "WAIT" and cloud.ask(f"gallery tiles {token} 72 0")[:1] == b"S"
+    hold.set()
+    second = opened(cloud)
+    assert second != first and second.endswith("\t12") and cloud.send(f"gallery tiles {token} 72 0") == g.STALE
+    # A failure keeps the list and is not remembered.
+    cloud.google.error, cloud.google.body = 500, {}
+    assert opened(cloud, "gallery new").startswith("E\t")
+    cloud.google.error = None
+    assert cloud.ask(f"gallery tiles {second.split(chr(9))[1]} 72 0")[:1] == b"S" and opened(cloud) == second
     act(cloud.ui, "toggle", "photos", value="photos")
     assert cloud.send("gallery").startswith("E\tAm PC") and "gallery" not in c._phone["device"]
 

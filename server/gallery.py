@@ -2,8 +2,8 @@
 
 Google shows an app only its own uploads. Nothing is written to disk.
 """
+import hashlib
 import re
-import secrets
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -72,7 +72,11 @@ def trouble(error):
 def fill(view, connect):
     """Runs beside the phone requests, because a long list takes a while."""
     try:
-        view["items"] = read(connect())
+        items = read(connect())
+        # The same photos keep their token, so the phone can go on with a list it has stored.
+        name = hashlib.sha256("\n".join([view["who"], *(x["id"] for x in items)]).encode()).hexdigest()[:8]
+        view.update(items=items, token=name)
+        view.pop("mixed", None)
     except Exception as error:
         view["error"] = trouble(error)
     view["stamp"] = time.monotonic()
@@ -270,13 +274,17 @@ def command(dev, text, link, connect):
         old = view and (view["who"] != who or view["mark"] != mark or
                         "stamp" in view and (text == "gallery new" or time.monotonic()-view["stamp"] > FRESH))
         if not view or old:
-            view = dev["gallery"] = dict(token=secrets.token_hex(4), who=who, mark=mark, kept=OrderedDict())
+            # The old list answers until the new one is complete.
+            before = {k: view[k] for k in ("items", "token", "kept") if k in view} if view and view["who"] == who else {}
+            view = dev["gallery"] = dict(dict(token="", kept=OrderedDict()) | before, who=who, mark=mark)
             lister.submit(fill, view, connect)
         if "stamp" not in view:
             return "WAIT"
         if "error" in view:
-            dev.pop("gallery")
-            return view["error"]
+            view["stamp"] = float("-inf")  # Failures are not kept.
+            if "items" not in view:
+                dev.pop("gallery")
+            return view.pop("error")
         return f'G\t{view["token"]}\t{len(view["items"])}'
     match = re.fullmatch(r"gallery (sheet|view|tiles|mix) ([0-9a-f]{8})((?: [0-9]{1,5}){2,16})", text)
     if not match or not view or view["who"] != who or view["token"] != match[2] or "items" not in view:

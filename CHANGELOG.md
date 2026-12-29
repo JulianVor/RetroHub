@@ -1,3 +1,10 @@
+# 0.29.0 · Fotoübersicht öffnet sofort
+
+- Die App speichert die letzte Übersicht und zeigt sie beim Öffnen direkt an.
+- Den Server fragt sie nur noch nach Änderungen auf dem Handy, nach dem Hochladen, einmal am Tag oder über „Neu laden“, und zwar im Hintergrund.
+- Neue Fotos erscheinen sofort oben, auch ohne Verbindung.
+- Server und JAR aktualisieren, zuerst den Server.
+
 # 0.28.0 · Kurzinfo zeigt die Haltestelle bei dir zuhause
 
 - Die Kurzinfo bei „Abfahrten“ im Hauptmenü zeigt die nächste Fahrt der gespeicherten Haltestelle, die der Heimatadresse am nächsten liegt.
