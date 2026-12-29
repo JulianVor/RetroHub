@@ -80,7 +80,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         board=null;
         proof=null;
         if(scan!=null) { scan.stop(); scan=null; }
-        if(link!=null) link.clear();
+        if(link!=null) { RetroHub.downloads.stop(link); link.clear(); }
         link=null;
         rows=null;
         list=null;

@@ -5,7 +5,7 @@ import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
 public class RetroHub extends MIDlet implements CommandListener, Runnable {
-    static final String VERSION="0.18.0";
+    static final String VERSION="0.19.0";
     private List menu,options,layouts,previews;
     private volatile boolean previewAllowed;
     private Displayable parent;
@@ -17,6 +17,8 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     private Command back = new Command("Zurück", Command.BACK, 1);
     private Command save = new Command("Speichern", Command.OK, 1);
     private final Command openOptions = new Command("Optionen", Command.SCREEN, 1);
+    private final Command quit=new Command("Beenden",Command.OK,1);
+    private final Command minimize=new Command("Minimieren",Command.SCREEN,1);
     private Command exit = new Command("Ende", Command.EXIT, 1);
     private String base = "https://retrohub.example.org";
     private boolean busy;
@@ -30,6 +32,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     private String last = "Noch kein Test";
 
     static RetroHub app;
+    static final Downloads downloads=new Downloads();
 
     protected void startApp() {
         app=this;
@@ -73,6 +76,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
         options.append("Hauptmenü",icon(0x6145ba));
         options.append("Menüvorschau",icon(0x326280));
         options.append("App-Menü laden",icon(0x167d70));
+        options.append("Download-Center",icon(0x167653));
         restoreMenu();
         parent=launcher();
         options.addCommand(back);
@@ -285,7 +289,17 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     }
 
     public void commandAction(Command c, Displayable d) {
-        if (c==exit) { destroyApp(true); notifyDestroyed(); return; }
+        if(c==exit && downloads.pending()>0) {
+            Form warn=new Form("Downloads laufen");
+            warn.append("Beim Beenden werden offene Downloads abgebrochen. Zum Weiterladen minimieren.");
+            warn.addCommand(quit); warn.addCommand(minimize); warn.addCommand(back);
+            warn.setCommandListener(this);
+            parent=d;
+            show(warn);
+            return;
+        }
+        if(c==minimize) { show(parent); Display.getDisplay(this).setCurrent(null); return; }
+        if(c==exit || c==quit) { destroyApp(true); notifyDestroyed(); return; }
         if (c==back) { show(d==options ? launcher() : (d==layouts || d==previews) ? options : parent); return; }
         if (busy) return;
         if (c==refresh) {
@@ -362,6 +376,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
             new Thread(this).start();
             break;
         case 2:
+            if(downloads.pending()>0) { info("Downloads","Vor dem Serverwechsel Downloads beenden."); return; }
             edit = new TextBox("Server ohne Pfad",base,128,TextField.URL);
             edit.addCommand(save);
             edit.addCommand(back);
@@ -376,6 +391,9 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
                 Runtime.getRuntime().freeMemory()/1024+" KB frei im Heap");
             break;
         case 4: info("Diese Sitzung",last+"\nGültige Nutzdaten: "+bytes+" B"); break;
+        case 9:
+            downloads.open(Display.getDisplay(this),options,null,null);
+            break;
         case 8:
             reloadMenu();
             break;
@@ -631,5 +649,5 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     }
 
     protected void pauseApp() { if(planner!=null) planner.pausePodcast(); }
-    protected void destroyApp(boolean unconditional) { stopped=true; if(planner!=null) planner.clear(); }
+    protected void destroyApp(boolean unconditional) { stopped=true; downloads.shutdown(); if(planner!=null) planner.clear(); }
 }

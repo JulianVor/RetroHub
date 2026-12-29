@@ -7,7 +7,8 @@ final class Maps implements CommandListener,Runnable {
     private final Display display;
     private final Displayable home;
     final DeviceLink link;
-    final MapStore store=new MapStore();
+    final MapStore store;
+    private final boolean shared;
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Command open=new Command("Öffnen",Command.ITEM,1);
     private final Command update=new Command("Aktualisieren",Command.SCREEN,2);
@@ -55,6 +56,9 @@ final class Maps implements CommandListener,Runnable {
 
     Maps(Display display,Displayable home,DeviceLink link) {
         this.display=display; this.home=home; this.link=link;
+        MapStore active=RetroHub.downloads.maps();
+        shared=active!=null;
+        store=shared?active:new MapStore();
     }
 
     static Image icon() {
@@ -92,7 +96,7 @@ final class Maps implements CommandListener,Runnable {
     }
 
     void begin() {
-        try { store.load(); }
+        try { if(!shared) store.load(); }
         catch(Exception ex) { alert("Kartenliste nicht lesbar.",home); return; }
         // Ask the server only when there is nothing to show yet. Offline use never opens a connection.
         if(store.areas.size()==0 && link!=null) task("list");
@@ -114,6 +118,11 @@ final class Maps implements CommandListener,Runnable {
         try { store.save(old.area); } catch(Exception ignored) {}
     }
 
+    void afterDownloads() {
+        list(area==null?0:place(area));
+        show(list);
+    }
+
     private void list(int at) {
         int waiting=0;
         for(int i=0;i<store.areas.size();i++) if(((MapStore.Area)store.areas.elementAt(i)).fresh()) waiting++;
@@ -122,7 +131,8 @@ final class Maps implements CommandListener,Runnable {
             MapStore.Area a=(MapStore.Area)store.areas.elementAt(i);
             String text;
             int kind=0;
-            if(!a.usable()) {
+            if(RetroHub.downloads.contains(a)) { kind=2; text="im Download-Center"; }
+            else if(!a.usable()) {
                 kind=a.fresh()?2:3;
                 text=a.fresh()?"neu, "+MapStore.size(a.serverBytes):"error".equals(a.serverState)?"Fehler, siehe Dashboard":"wird erstellt";
             } else if(a.fresh()) { kind=1; text=a.version.length()==0?"unvollständig":"Update da"; }
@@ -172,10 +182,25 @@ final class Maps implements CommandListener,Runnable {
             else rides(0);
         } else if(d==list) {
             if(c==back) { closed=true; display.setCurrent(home); return; }
-            if(c==update) { task("list"); return; }
-            if(c==all) { task("all"); return; }
+            if(c==update) {
+                if(RetroHub.downloads.maps()!=null) alert("Bitte laufende Karten-Downloads abwarten.",list);
+                else task("list");
+                return;
+            }
+            if(c==all) {
+                for(int n=0;n<store.areas.size();n++) {
+                    MapStore.Area next=(MapStore.Area)store.areas.elementAt(n);
+                    if(next.fresh()) RetroHub.downloads.add(display,new Downloads.Job(store,next,link));
+                }
+                RetroHub.downloads.open(display,null,this,null);
+                return;
+            }
             area=chosen();
             if(area==null) return;
+            if(RetroHub.downloads.contains(area)) {
+                RetroHub.downloads.open(display,null,this,null);
+                return;
+            }
             if(area==store.live) {
                 if(c==one) { alert("Die Online-Karte lädt beim Ansehen. Was du angesehen hast, bleibt auf der Speicherkarte.",list); return; }
                 if(c==drop) {
@@ -196,7 +221,10 @@ final class Maps implements CommandListener,Runnable {
             } else if(c==one || !area.usable()) {
                 if(link==null) alert("Zuerst W995 koppeln.",list);
                 else if(area.serverState!=null && !"ready".equals(area.serverState)) alert("Diese Karte ist auf dem Server noch nicht fertig.",list);
-                else task("one");
+                else {
+                    RetroHub.downloads.add(display,new Downloads.Job(store,area,link));
+                    RetroHub.downloads.open(display,null,this,null);
+                }
             } else map(area);
         } else if(d==view) {
             if(c==back) { int at=place(area); leave(); list(at); show(list); }
@@ -420,13 +448,12 @@ final class Maps implements CommandListener,Runnable {
         cancelled=false;
         action=what;
         percent=-1;
-        boolean loading=what.equals("one") || what.equals("all");
         working=new Form("Karten");
-        state=new StringItem(null,loading?"WLAN und Karte prüfen …":what.equals("find") || what.equals("places")?"Suche …":what.equals("drop") || what.equals("clear")?"Lösche …":"Frage den Server …");
+        state=new StringItem(null,what.equals("find") || what.equals("places")?"Suche …":what.equals("drop") || what.equals("clear")?"Lösche …":"Frage den Server …");
         gauge=null;
-        if(loading || what.equals("drop") || what.equals("clear")) { gauge=new Gauge(null,false,100,0); working.append(gauge); }
+        if(what.equals("drop") || what.equals("clear")) { gauge=new Gauge(null,false,100,0); working.append(gauge); }
         working.append(state);
-        if(loading || what.equals("stops") || what.equals("rides") || what.equals("find") || what.equals("places")) working.addCommand(cancel);
+        if(what.equals("stops") || what.equals("rides") || what.equals("find") || what.equals("places")) working.addCommand(cancel);
         show(working);
         new Thread(this).start();
     }
@@ -459,14 +486,6 @@ final class Maps implements CommandListener,Runnable {
             else if(action.equals("find")) {
                 found=area==store.live?new Vector():MapStore.search(area,input.getString(),40,this);
                 if(found.size()==0 && !cancelled && view.online()) found=MapStore.remoteSearch(link,input.getString());
-            }
-            else {
-                PhotoSync wifi=new PhotoSync(display,home,link);
-                if(action.equals("one")) store.download(area,link,wifi,this);
-                else for(int i=0;i<store.areas.size() && !cancelled;i++) {
-                    MapStore.Area a=(MapStore.Area)store.areas.elementAt(i);
-                    if(a.fresh()) store.download(a,link,wifi,this);
-                }
             }
         } catch(SecurityException ex) { problem="Netz- und Dateizugriff erlauben."; }
         catch(OutOfMemoryError ex) { problem="Zu wenig Speicher. App neu starten."; }

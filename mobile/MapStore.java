@@ -171,7 +171,7 @@ final class MapStore {
         return text==null || text.length()==0?name:name+": "+text;
     }
 
-    private static byte[] request(DeviceLink link,String command,Maps ui) throws Exception {
+    private static byte[] request(DeviceLink link,String command,Downloads.Job ui) throws Exception {
         for(int n=0;;n++) {
             try { return link.fetch(command); }
             catch(SecurityException denied) { throw denied; }
@@ -212,10 +212,9 @@ final class MapStore {
         } catch(IOException ex) { throw new IOException("Speicherkarte: Der Kartenordner lässt sich nicht anlegen ("+reason(ex)+")."); }
     }
 
-    void download(Area a,DeviceLink link,PhotoSync wifi,Maps ui) throws Exception {
-        if(!wifi.connected()) throw new IOException("Kein WLAN erkannt. Karten werden nur im WLAN geladen.");
+    void download(Area a,DeviceLink link,Downloads.Job ui) throws Exception {
         byte[] raw=request(link,"map list "+a.id,ui);
-        if(raw==null) return;
+        if(raw==null || ui.cancelled) return;
         if(raw.length<29 || raw[0]!='K' || raw[1]!='A' || raw[2]!='R') throw new IOException(refusal(raw));
         String version=new String(raw,3,8,"UTF-8");
         DataInputStream head=new DataInputStream(new ByteArrayInputStream(raw,11,raw.length-11));
@@ -241,19 +240,14 @@ final class MapStore {
         FileConnection part=null;
         OutputStream out=null;
         int saved=0,trouble=0;
-        long check=System.currentTimeMillis();
         try {
             for(int i=0;i<count;i++) {
                 int offset=0;
                 while(need[i]) {
                     if(ui.cancelled) return;
-                    if(System.currentTimeMillis()-check>15000) {
-                        if(!wifi.still()) throw new IOException("WLAN verloren. Beim nächsten Laden geht es hier weiter.");
-                        check=System.currentTimeMillis();
-                    }
                     long start=System.currentTimeMillis();
                     byte[] data=request(link,"map next "+a.id+" "+version+" "+i+" "+offset,ui);
-                    if(data==null) return;
+                    if(data==null || ui.cancelled) return;
                     if(data.length<14 || data[0]!='M' || data[1]!='A' || data[2]!='P') throw new IOException(refusal(data));
                     for(int at=3;at<data.length;) {
                         int n=(data[at]&255)<<8|data[at+1]&255,from=number(data,at+2),length=data[at+6]<<8&0xff00|data[at+7]&255;
@@ -307,7 +301,7 @@ final class MapStore {
                         }
                         at+=length;
                     }
-                    ui.progress((int)(100L*done/Math.max(1,total)),a.name+"\n"+size(done)+" von "+size(total));
+                    ui.progress(done,total);
                     long wait=100-(System.currentTimeMillis()-start);
                     if(wait>0) Thread.sleep(wait);
                 }

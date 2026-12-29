@@ -13,7 +13,8 @@ final class PodcastFiles {
     PodcastFiles(String host) { this.host=host; }
 
     static final class Track {
-        String id,title,show,date,url="";
+        String id,title,show,date;
+        volatile String url="";
         int seconds,record;
         boolean dirty;
         volatile javax.microedition.lcdui.Image image;
@@ -76,7 +77,7 @@ final class PodcastFiles {
         } catch(Exception ignored) {}
     }
 
-    Track find(String id) {
+    synchronized Track find(String id) {
         for(int i=0;i<tracks.size();i++) {
             Track t=(Track)tracks.elementAt(i);
             if(id.equals(t.id)) return t;
@@ -190,8 +191,7 @@ final class PodcastFiles {
         return s.toString()+"-"+t.id+".mp3";
     }
 
-    void download(Track t,DeviceLink link,PhotoSync wifi,Podcasts ui) throws Exception {
-        if(!wifi.connected()) throw new IOException("Kein WLAN erkannt.");
+    void download(Track t,DeviceLink link,Downloads.Job ui) throws Exception {
         if(ui.cancelled) return;
         String dir=directory(),name=name(t);
         String url=dir+name;
@@ -214,19 +214,15 @@ final class PodcastFiles {
             created=true;
             OutputStream out=file.openOutputStream();
             int offset=0,total=0;
-            long check=System.currentTimeMillis();
             try {
                 while(!ui.cancelled && (total==0 || offset<total)) {
-                    if(System.currentTimeMillis()-check>15000) {
-                        if(!wifi.still()) throw new IOException("WLAN verloren.");
-                        check=System.currentTimeMillis();
-                    }
                     long start=System.currentTimeMillis();
                     byte[] data=link.podcast(token,offset);
                     if(data.length==4 && "WAIT".equals(new String(data,"UTF-8"))) {
                         Thread.sleep(1000);
                         continue;
                     }
+                    if(ui.cancelled) return;
                     if(data.length<8 || data[0]!='M' || data[1]!='P' || data[2]!='3')
                         throw new IOException("MP3 nicht verfügbar.");
                     int size=new DataInputStream(new ByteArrayInputStream(data,3,4)).readInt();

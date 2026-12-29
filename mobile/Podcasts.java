@@ -9,6 +9,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     private final Displayable home;
     private final DeviceLink link;
     private final PodcastFiles files;
+    private final boolean shared;
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Command refresh=new Command("Neu laden",Command.SCREEN,1);
     private final Command start=new Command("Abspielen",Command.OK,1);
@@ -19,7 +20,6 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     private final Command reset=new Command("Offen",Command.SCREEN,2);
     private final Command remove=new Command("MP3 löschen",Command.SCREEN,3);
     private final Command confirm=new Command("Löschen",Command.OK,1);
-    private final Command cancel=new Command("Abbrechen",Command.CANCEL,1);
     private final Command pause=new Command("Pause",Command.OK,1);
     private PodcastPanel root,shows,working,playing;
     private volatile PodcastPanel detail;
@@ -32,15 +32,16 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     private final Vector rows=new Vector();
     private PodcastFiles.Track track;
     private String action;
-    private int section,percent=-1;
+    private int section;
     private volatile Player player;
-    volatile boolean cancelled;
     private volatile boolean closed,saveFailed;
     private static final int ALL=1,CONTINUE=2,FEED=3;
 
     Podcasts(Display display,Displayable home,DeviceLink link,String host) {
         this.display=display; this.home=home; this.link=link;
-        files=new PodcastFiles(host);
+        PodcastFiles active=RetroHub.downloads.library(host);
+        shared=active!=null;
+        files=shared?active:new PodcastFiles(host);
     }
 
     static Image icon() {
@@ -66,7 +67,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     }
 
     void begin() {
-        try { files.load(); menu(); }
+        try { if(!shared) files.load(); menu(); }
         catch(Exception ex) { error("Hörstand nicht lesbar.",home); }
     }
 
@@ -198,6 +199,8 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         }
     }
 
+    void afterDownloads() { card(); }
+
     private void card() {
         detail=new PodcastPanel(this,PodcastPanel.DETAIL,track,null,0);
         detail.failed=saveFailed;
@@ -222,7 +225,6 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     }
 
     public void commandAction(Command c,Displayable d) {
-        if(c==cancel) { cancelled=true; working.note="Abbruch …"; working.repaint(); return; }
         if(c==back) {
             if(d==root) {
                 shutdown();
@@ -246,7 +248,11 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
                 requestPage(0,false);
             }
         } else if(c==refresh) requestPage(0,true);
-        else if(c==download) task("download");
+        else if(c==download) {
+            if(link==null) { error("Zuerst W995 koppeln.",detail); return; }
+            if(track.url.length()==0) RetroHub.downloads.add(display,new Downloads.Job(files,track,link));
+            RetroHub.downloads.open(display,null,null,this);
+        }
         else if(c==remove) {
             PodcastPanel ask=new PodcastPanel(this,PodcastPanel.DELETE,track,null,0);
             ask.action(confirm); show(ask);
@@ -264,45 +270,17 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         busy=true;
         wanted=new PodcastFiles.Track[0];
         action=what;
-        cancelled=false;
-        boolean downloading=what.equals("download");
-        working=new PodcastPanel(this,downloading?PodcastPanel.DOWNLOAD:PodcastPanel.WAIT,downloading?track:null,null,0);
-        working.note=downloading?"WLAN und MP3 prüfen …":what.startsWith("pod")?"Abos synchronisieren …":"Bitte warten …";
-        if(downloading) {
-            percent=-1;
-            working.addCommand(cancel);
-        }
+        working=new PodcastPanel(this,PodcastPanel.WAIT,null,null,0);
+        working.note=what.startsWith("pod")?"Abos synchronisieren …":"Bitte warten …";
         working.setCommandListener(this);
         display.setCurrent(working);
         new Thread(this).start();
     }
 
-    void progress(int offset,int total) {
-        final int value=(int)(100L*offset/total);
-        if(value==percent) return;
-        percent=value;
-        final String text=offset/1048576+" / "+total/1048576+" MB";
-        display.callSerially(new Runnable() {
-            public void run() { if(!closed && !cancelled) { working.note=text; working.update(value,100); } }
-        });
-    }
-
     public void run() {
         String result="",failure=null;
         try {
-            if(action.equals("download")) {
-                files.download(track,link,new PhotoSync(display,home,link),this);
-                if(!cancelled && track.url.length()>0) {
-                    try {
-                        byte[] art=link.cover(track.id);
-                        if(art.length>4) {
-                            PodcastFiles.cover(track,art);
-                            if(track.image==null) remember(track,Image.createImage(art,0,art.length));
-                        }
-                    } catch(Exception optional) {}
-                }
-            }
-            else if(action.equals("remove")) files.remove(track);
+            if(action.equals("remove")) files.remove(track);
             else if(action.equals("play") || action.equals("continue")) prepare(action.equals("continue")?track.seconds:0);
             else {
                 files.flush(link);
@@ -322,7 +300,6 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
                     if(action.equals("pod")) subscriptions(reply);
                     else if(action.startsWith("pod ")) feed(reply);
                     else if(action.equals("remove")) leaveCard();
-                    else if(action.equals("download")) card();
                     else play();
                 } catch(Exception e) { stop(); error("Daten oder MP3 nicht lesbar.",dest); }
             }
@@ -348,7 +325,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         rows.removeAllElements();
         for(int i=1;i<lines.length;i++) {
             String[] parts=PhonePlanner.split(lines[i],'\t');
-            PodcastFiles.Track t=files.find(parts[0]);
+            PodcastFiles.Track t=RetroHub.downloads.track(files,parts[0]);
             if(t==null) t=new PodcastFiles.Track();
             t.id=parts[0]; t.show=channels[shows.selection()][1]; t.title=parts[1]; t.date=parts[2];
             int value=Integer.parseInt(parts[3]);
@@ -482,5 +459,5 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
             });
     }
 
-    void shutdown() { closed=true; cancelled=true; stop(); }
+    void shutdown() { closed=true; stop(); }
 }

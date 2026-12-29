@@ -1,3 +1,10 @@
+# 0.19.0 · Download-Center
+
+- Unter Optionen Fortschritt und Ergebnisse für Podcasts und Karten ansehen, einzelne Aufträge abbrechen oder die App minimieren.
+- Eine Warteschlange verarbeitet Aufträge nacheinander. Beim Beenden warnt RetroHub vor offenen Downloads. Ob Hintergrundbetrieb und die Abschlussmeldung außerhalb der App funktionieren, entscheidet das Telefon.
+- Mobilfunk ist für Podcast- und Kartendownloads freigegeben. Die Foto-Sicherung behält ihre WLAN-Prüfung.
+- Für Server ab 0.18.0 genügt das JAR-Update.
+
 # 0.18.0 · Haltestellen auf der Karte
 
 - Haltestellen im aktuellen Ausschnitt auf Wunsch laden, mit 7 und 9 auswählen und mit der Mitte alle gelieferten Abfahrten ohne Favoritenfilter öffnen.

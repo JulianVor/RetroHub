@@ -1,4 +1,4 @@
-# RetroHub 0.18.0
+# RetroHub 0.19.0
 
 ## Hauptmenü auf dem W995
 
@@ -12,15 +12,24 @@ Mit gespeicherter Kopplung und aktivem Startabruf wird das Menü beim App-Start 
 
 Bei dauerhafter Kopplung und aktivem Startabruf werden für die Vorschau Kalender, Aufgaben und gespeicherte Abfahrten nacheinander verschlüsselt abgerufen. Das kann zusätzliche Daten und Zeit kosten. Öffnest du frühzeitig einen Dienst, haben deine Eingaben Vorrang vor den noch ausstehenden Abrufen. Das Menü zeigt Momentaufnahmen. Die Monatsübersicht liefert höchstens zwei Termintitel pro Tag. Ohne gewählte Aufgabenliste erscheint die Zahl der Listen. Die Abfahrtsvorschau überspringt Ausfälle. Der Fotostatus erscheint erst nach der manuellen Prüfung. Für Podcasts nutzt die App lokal gespeicherte Hörpositionen.
 
-Für die Version 0.18.0 Server und JAR gemeinsam aktualisieren.
+## Download-Center
+
+Auf dem W995 **Optionen → Download-Center** öffnen. Bei einer Podcastfolge **Laden** oder in der Kartenliste **Diese laden** bzw. **Alle laden** wählen. Das Download-Center zeigt die Warteschlange und die letzten zwölf Ergebnisse der laufenden Sitzung.
+
+- **Zurück** lässt die Übertragungen weiterlaufen. Die App bleibt benutzbar. **Details → Abbrechen** stoppt einen Auftrag.
+- **Minimieren** bittet das Telefon um Hintergrundbetrieb. Falls das Gerät die App anhält oder nach einer Berechtigung fragt, kann der Download warten oder abbrechen. **Beenden** beendet auch die Warteschlange.
+- Nach dem letzten Auftrag bittet RetroHub bei minimierter App um eine Java-Meldung. Das Telefon kann diese erst bei der Rückkehr anzeigen. Im Vordergrund fordert die App eine kurze Vibration an.
+- Kartenpakete und Podcastfolgen nutzen auch Mobilfunk. Es können Datenkosten entstehen. Die Foto-Sicherung prüft weiterhin auf WLAN.
+
+Bei Serverversion 0.18.0 genügt das JAR-Update auf 0.19.0.
 
 ## Karten
 
-Im [Dashboard](https://retrohub.fotosvorju.de/maps) Ort und Umkreis wählen. Der Server zeichnet die Karte, das W995 lädt sie im WLAN auf die Speicherkarte und zeigt sie offline mit GPS-Standort, Straßensuche und Läden samt Öffnungszeiten. Den Kartentyp **Wandern** gibt es mit Routen, Gipfeln und Hütten. Über **Optionen → Haltestellen** lassen sich im Ausschnitt Haltestellen und deren Abfahrten ohne Favoritenfilter online abrufen. Auf Wunsch lädt es fehlende Kartenteile übers Netz nach. [Einrichtung, Bedienung und Grenzen](docs/Karten.md)
+Im [Dashboard](https://retrohub.fotosvorju.de/maps) Ort und Umkreis wählen. Der Server zeichnet die Karte, das W995 lädt sie über WLAN oder Mobilfunk auf die Speicherkarte und zeigt sie offline mit GPS-Standort, Straßensuche und Läden samt Öffnungszeiten. Den Kartentyp **Wandern** gibt es mit Routen, Gipfeln und Hütten. Über **Optionen → Haltestellen** lassen sich im Ausschnitt Haltestellen und deren Abfahrten ohne Favoritenfilter online abrufen. Auf Wunsch lädt es fehlende Kartenteile übers Netz nach. [Einrichtung, Bedienung und Grenzen](docs/Karten.md)
 
 ## Podcasts
 
-Im [Dashboard](https://retrohub.fotosvorju.de/podcasts) Brainpain oder Gemischtes Hack abonnieren oder per Namen suchen. Auf dem W995 unter **Podcasts → Abos** mit **1** zur neuesten und mit **9** zur ältesten Folge springen, Folgen im WLAN herunterladen und offline unter **Weiterhören** fortsetzen. [Einrichtung, Speicher und Hörstand](docs/Podcasts.md)
+Im [Dashboard](https://retrohub.fotosvorju.de/podcasts) Brainpain oder Gemischtes Hack abonnieren oder per Namen suchen. Auf dem W995 unter **Podcasts → Abos** mit **1** zur neuesten und mit **9** zur ältesten Folge springen, Folgen herunterladen und offline unter **Weiterhören** fortsetzen. [Einrichtung, Speicher und Hörstand](docs/Podcasts.md)
 
 Das W995 lässt sich im heimischen WLAN mit dem PC oder direkt mit dem eigenen Server nutzen. Für den Server gilt [W995 mit dem Server verbinden](docs/Betrieb.md#w995-mit-dem-server-verbinden), auch unterwegs und ohne PC.
 

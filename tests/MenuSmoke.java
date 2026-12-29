@@ -23,7 +23,7 @@ public class MenuSmoke extends RetroHub implements Runnable {
             List options=(List)field(this,RetroHub.class,"options");
             Command back=(Command)field(this,RetroHub.class,"back");
             check(menu,new String[]{"Wetter","Kalender","Aufgaben","Abfahrten","Kontakte","ChatGPT","Fotos","Podcasts","Karten"});
-            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein","Hauptmenü","Menüvorschau","App-Menü laden"});
+            check(options,new String[]{"W995 koppeln","Verbindung testen","Server einstellen","Geräteinfo","Statistik","Startabruf: Ein","Hauptmenü","Menüvorschau","App-Menü laden","Download-Center"});
             Command open=(Command)field(this,RetroHub.class,"openOptions");
             if(open.getCommandType()!=Command.SCREEN || !"Optionen".equals(open.getLabel()))
                 throw new AssertionError("options command");
@@ -34,6 +34,17 @@ public class MenuSmoke extends RetroHub implements Runnable {
             HomeScreen screen=(HomeScreen)field(this,RetroHub.class,"home");
             List layouts=(List)field(this,RetroHub.class,"layouts");
             if(display.getCurrent()!=screen || screen.style!=0) throw new AssertionError("grid default");
+            commandAction(left,screen);
+            options.setSelectedIndex(9,true);
+            commandAction(List.SELECT_COMMAND,options);
+            Thread.sleep(100);
+            Displayable center=display.getCurrent();
+            if(!(center instanceof Canvas) || center==screen) throw new AssertionError("download center");
+            ((CommandListener)center).commandAction((Command)field(center,center.getClass(),"back"),center);
+            Thread.sleep(80);
+            if(display.getCurrent()!=options) throw new AssertionError("back from downloads");
+            commandAction(back,options);
+            Thread.sleep(80);
             screen.keyPressed(screen.getKeyCode(Canvas.RIGHT));
             if(screen.index!=1) throw new AssertionError("grid navigation");
             java.lang.reflect.Method read=RetroHub.class.getDeclaredMethod("preference",boolean.class);

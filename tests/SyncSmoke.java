@@ -250,10 +250,6 @@ public class SyncSmoke extends RetroHub {
         javax.microedition.lcdui.Form home=new javax.microedition.lcdui.Form("Menü");
         String host="podtest"+System.currentTimeMillis();
         Podcasts ui=new Podcasts(display,home,link,host);
-        field(ui,"working",new PodcastPanel(ui,PodcastPanel.DOWNLOAD,new PodcastFiles.Track(),null,0));
-        PhotoSync wifi=new PhotoSync(display,home,link);
-        field(wifi,"askOwn",Boolean.FALSE);
-        field(wifi,"gateway","127.0.0.1:18771");
         String sub=link.send("pod").substring(2,22);
         String id=link.send("pod list "+sub).substring(2,22);
         if(!link.send("pod page "+sub+" 0").startsWith("L\t0\t1\t10\n"+id)) throw new Exception("pod page");
@@ -269,7 +265,24 @@ public class SyncSmoke extends RetroHub {
         PodcastFiles files=(PodcastFiles)field(ui,"files",null);
         PodcastFiles.Track t=new PodcastFiles.Track();
         t.title="Offline"; t.show="Test"; t.date=""; t.id=id;
-        files.download(t,link,wifi,ui);
+        Downloads.Job audio=new Downloads.Job(files,t,link);
+        MapStore.Area dummy=new MapStore.Area();
+        dummy.name="Nicht laden"; dummy.id="cancel";
+        Downloads.Job skipped=new Downloads.Job(new MapStore(),dummy,link);
+        synchronized(downloads) {
+            if(!downloads.add(display,audio) || downloads.add(display,new Downloads.Job(files,t,link))) throw new Exception("duplicate");
+            if(!downloads.add(display,skipped) || downloads.pending()!=2) throw new Exception("queue");
+            if(downloads.library(host)!=files || downloads.track(files,id)!=t) throw new Exception("shared library");
+            skipped.cancelled=true;
+        }
+        downloads.open(display,home,null,null);
+        Thread.sleep(80);
+        javax.microedition.lcdui.Displayable center=display.getCurrent();
+        ((javax.microedition.lcdui.CommandListener)center).commandAction((javax.microedition.lcdui.Command)field(center,"back",null),center);
+        for(int i=0;i<500 && downloads.pending()!=0;i++) Thread.sleep(20);
+        if(!audio.finished || audio.percent!=100 || !skipped.finished || !"Abgebrochen".equals(skipped.status))
+            throw new Exception("audio "+audio.status+" and "+skipped.status);
+        if(t.url.length()==0 || downloads.library(host)!=null) throw new Exception("MP3 missing");
         TestPlayer player=new TestPlayer();
         PodcastPanel panel=new PodcastPanel(ui,PodcastPanel.PLAYER,t,null,0);
         field(ui,"track",t); field(ui,"player",player); field(ui,"playing",panel);
@@ -400,29 +413,30 @@ public class SyncSmoke extends RetroHub {
         if(list.size()!=3 || !list.getString(2).startsWith("Online-Karte (lädt") || !list.getString(1).equals("Wartet · Wandern (wird erstellt)")) throw new Exception("map list");
         MapStore store=ui.store;
         MapStore.Area a=(MapStore.Area)store.areas.elementAt(0);
-        PhotoSync wifi=new PhotoSync(display,home,link);
-        field(wifi,"askOwn",Boolean.FALSE);
-        field(wifi,"gateway","127.0.0.1:18771");
         // Stop after the first progress, then continue.
-        final Maps stopping=new Maps(display,home,link);
+        final Downloads.Job stopping=new Downloads.Job(store,a,link);
         Thread stop=new Thread() { public void run() {
             try { while(((Integer)field(stopping,"percent",null)).intValue()<1) Thread.sleep(1); } catch(Exception ignored) {}
             stopping.cancelled=true;
         } };
         stop.start();
-        store.download(a,link,wifi,stopping);
+        store.download(a,link,stopping);
         int half=a.have.size();
         if(half==0 || a.version.length()!=0) throw new Exception("cancel "+half);
         // The server drops answers now and then, and the card refuses twice. Neither may end the download.
         MapStore.pauses=new int[]{0,0,0};
         System.setProperty("test.create","2");
-        store.download(a,link,wifi,ui);
+        Downloads.Job transfer=new Downloads.Job(store,a,link);
+        downloads.add(display,transfer);
+        if(new Maps(display,home,link).store!=store) throw new Exception("parallel indexes");
+        for(int n=0;n<1500 && downloads.pending()>0;n++) Thread.sleep(20);
+        if(!transfer.finished || transfer.percent!=100) throw new Exception("queue map "+transfer.status);
         if(Integer.getInteger("test.create").intValue()!=0) throw new Exception("create");
         if(a.have.size()<=half || a.fresh() || !a.usable() || a.bytes!=a.serverBytes || a.max!=16) throw new Exception("download");
         // Deleting removes the folder. The next download, also after someone emptied the card, has to bring it back.
         int blocks=a.have.size();
         store.remove(a,ui);
-        store.download(a,link,wifi,ui);
+        store.download(a,link,new Downloads.Job(store,a,link));
         if(a.have.size()!=blocks || !a.usable()) throw new Exception("after deleting");
         java.io.File folder=new java.io.File("build/card/"+a.url.substring(8).replace(":",""));
         java.io.File[] files=folder.listFiles();
@@ -430,7 +444,7 @@ public class SyncSmoke extends RetroHub {
         for(int i=0;i<files.length;i++) files[i].delete();
         folder.delete();
         a.serverVersion="0";
-        store.download(a,link,wifi,ui);
+        store.download(a,link,new Downloads.Job(store,a,link));
         if(folder.list().length!=blocks || a.have.size()!=blocks) throw new Exception("after emptying the card");
         MapStore.tile(a,a.max,a.x>>16-a.max+8,a.y>>16-a.max+8).getWidth();
         MapStore again=new MapStore();

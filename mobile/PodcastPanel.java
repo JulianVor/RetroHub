@@ -275,8 +275,8 @@ final class PodcastPanel extends PodcastCanvas {
             g.setColor(0x373c55); g.drawLine(12,foot,w-12,foot);
             boolean offline=track.url.length()>0;
             symbol(g,31,foot+line+6,offline?0:1);
-            label(g,offline?"Offline verfügbar":"Über WLAN laden",bold,58,foot+6,w-66,offline?GOLD:MINT);
-            label(g,offline?"Im Musikordner":"MP3 für unterwegs",normal,58,foot+6+line,w-66,SOFT);
+            label(g,offline?"Offline verfügbar":"MP3 laden",bold,58,foot+6,w-66,offline?GOLD:MINT);
+            label(g,offline?"Im Musikordner":"WLAN / Mobilfunk",normal,58,foot+6+line,w-66,SOFT);
         }
         if(failed) {
             g.setColor(0x522441); g.fillRect(0,h-line-5,w,line+5);

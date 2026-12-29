@@ -77,9 +77,9 @@ Auf dem Land sind Karten deutlich kleiner. Höchstens acht Karten, bis 15 km Umk
 ## Grenzen und Datenschutz
 
 - Keine Routenplanung, keine Abbiegehinweise und kein Verkehr.
-- Ganze Karten werden nur geladen, wenn die App ein WLAN erkennt, mit derselben Prüfung wie beim Fotoabgleich.
+- Ab 0.19.0 laufen Kartenpakete im Download-Center auch über Mobilfunk. Die ausgewählte Karte wird bis zum Abschluss für andere Zugriffe gesperrt.
 - Die Dateien liegen auf der Speicherkarte unter Music/RetroHub/maps, damit nur ein Ordner freigegeben werden muss. **Vom Handy löschen** entfernt sie wieder.
-- Ohne Online-Karte und Online nachladen bleibt der Standort auf dem Handy. Online erfährt der eigene Server den sichtbaren Ausschnitt und bei der Ladensuche die Position. OpenFreeMap und private.coffee sehen nur die Server-IP und das ungefähre Gebiet. RetroHub speichert Positionen nicht dauerhaft, der Server hält Kartenteile und Ladenlisten nur im Arbeitsspeicher.
+- Ohne Online-Karte, Online-Nachladen und Haltestellenabfrage bleibt der Standort in der Kartenansicht auf dem Handy. Online erfährt der eigene Server den sichtbaren Ausschnitt und bei der Ladensuche die Position. OpenFreeMap und private.coffee sehen nur die Server-IP und das ungefähre Gebiet. RetroHub speichert Positionen nicht dauerhaft, der Server hält Kartenteile und Ladenlisten nur im Arbeitsspeicher.
 - Der Server ruft Kacheln bei OpenFreeMap ab. Der Anbieter sieht die Server-IP und das gewählte Gebiet. RetroHub hält dessen Regeln für Offline-Karten ein: höchstens 3.000 Kacheln und 50 MB je Karte, höchstens vier Abrufe gleichzeitig (RetroHub nutzt drei), nur nach einem Klick.
 - Die fertigen Karten liegen im Datenvolume unter maps und sind nicht in einer reinen SQLite-Sicherung enthalten. Nach einem Restore **Kartendaten erneuern** wählen.
 

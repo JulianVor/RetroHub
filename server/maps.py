@@ -269,7 +269,7 @@ def render(message="", matches=None):
             '<label for="term">Postleitzahl, Ort oder Koordinaten</label><div class="row"><input id="term" type="text" name="term" required minlength="3" maxlength="60" '
             'placeholder="z. B. 20095 oder 48.8584, 2.2945"><button name="action" value="search">Suchen</button></div>'
             "<small>Orte in Deutschland per Name, die ganze Welt per Koordinaten.</small>")+"</article>"
-    reply = page("/maps", "Karten", "Offline-Karten fürs W995. Am Handy „Karten“ öffnen und im WLAN laden oder aktualisieren.", body,
+    reply = page("/maps", "Karten", "Offline-Karten fürs W995. Am Handy „Karten“ öffnen und über WLAN oder Mobilfunk laden. Dabei können Datenkosten entstehen.", body,
         'Kartendaten: <a href="https://openfreemap.org/">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> '
         'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Läden und Wanderrouten über den <a href="https://overpass.private.coffee/">Overpass-Server von private.coffee</a>. Schrift DejaVu. Der Server ruft das gewählte Gebiet dort ab.')
     if busy and not matches:
