@@ -584,6 +584,23 @@ public class SyncSmoke extends RetroHub {
         javax.microedition.lcdui.Command fav=(javax.microedition.lcdui.Command)field(ui,"favorite",null);
         java.lang.reflect.Field listener=javax.microedition.lcdui.Displayable.class.getDeclaredField("listener");
         listener.setAccessible(true);
+        panel.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
+        choices=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        if(choices.size()!=3 || !choices.getString(0).equals("Alle") || !choices.getString(2).startsWith("Süd")) throw new Exception("target menu");
+        choices.setSelectedIndex(2,true);
+        ((DirectionPicker)listener.get(choices)).commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choices);
+        for(int n=0;n<100 && display.getCurrent()==panel;n++) Thread.sleep(20);
+        panel=(Departures)await(display,Departures.class);
+        if(!"Süd".equals(panel.target()) || panel.batches!=1 || ((String[][][])field(panel,"rows",null))[0].length!=3)
+            throw new Exception("target filtering");
+        panel.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
+        choices=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        if(choices.getSelectedIndex()!=2) throw new Exception("target selection");
+        choices.setSelectedIndex(0,true);
+        ((DirectionPicker)listener.get(choices)).commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choices);
+        for(int n=0;n<100 && display.getCurrent()==panel;n++) Thread.sleep(20);
+        panel=(Departures)await(display,Departures.class);
+        if(panel.target()!=null || panel.batches!=2) throw new Exception("all targets");
         ui.commandAction(fav,panel);
         choices=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
         if(choices.size()!=12 || choices.isSelected(10)) throw new Exception("directions");

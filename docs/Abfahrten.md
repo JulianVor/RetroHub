@@ -2,6 +2,12 @@
 
 Busse, Trams, U-Bahnen, S-Bahnen und Fähren an ausgewählten Haltestellen, mit Echtzeitdaten, soweit der Verkehrsbetrieb sie liefert. Google ist nicht erforderlich, das W995 muss gekoppelt sein.
 
+## Richtung wählen ab 0.22.0
+
+Auf einer Abfahrtstafel **5** drücken oder **Richtung** öffnen. Die Liste zeigt die ausgeschilderten Fahrtziele mit den zugehörigen Linien, auch von späteren Seiten. Ziel mit der Mitteltaste bestätigen. Die grüne Leiste zeigt den aktiven Filter. **0** aktualisiert die gefilterte Ansicht. Mit **5 → Alle** kehrt die vollständige Tafel zurück.
+
+Entscheidend ist der Zieltext der Fahrt. Für eine Zwischenhaltestelle wählt man die Endhaltestelle der gewünschten Fahrt. Kurzfahrten mit anderem Ziel stehen separat. Die Auswahl ist vorübergehend. Bei Favoriten bleiben die gespeicherten Einschränkungen auch unter **Alle** gültig. Auf der Karte und bei **In der Nähe** stehen alle gemeldeten Linien zur Wahl.
+
 ## Favoriten am W995 ab 0.21.0
 
 Server und JAR gemeinsam aktualisieren. Das gekoppelte Handy und das Dashboard bearbeiten dieselbe Liste. Wer das entsperrte W995 nutzt, kann die Favoriten ändern.

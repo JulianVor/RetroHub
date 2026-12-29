@@ -232,3 +232,56 @@ def test_phone_favorite_limits(ui, monkeypatch):
     dev["fav_edit"]["expires"] = 0
     assert send("fav del "+text.split("\t")[1]).startswith("E\t")
     assert send("fav del "+send("fav near 0").split("\t")[1])=="OK"
+
+
+def test_destination_filter(ui):
+    stop = dict(id=STOP, name="Platz")
+    dev = dict(verified=False, near=[stop], stop_windows={"12345678": [stop]})
+    def send(text):
+        return d.operate({}, dev, text, None)
+    assert "freigeben" in send("dest near 0")
+    dev["verified"] = True
+    assert send("dest near 1").startswith("E\t")
+    assert send("to 0123456789ab 0 bus 3").startswith("E\t")
+    for source, cmd in (("near 0", "stop 0"), ("map 12345678 0", "rides 12345678 0 0")):
+        menu = send("dest "+source).splitlines()
+        assert menu[1:] == ["Depot\t9", "Nord\t9, 10", "Süd <B>\t9"]
+        prefix = "to "+menu[0].split("\t")[1]+" 1 "
+        assert send(prefix+"close").startswith("E\t")
+        assert send(prefix+cmd).splitlines()[1].endswith("\tNord")
+        rows = send(prefix+cmd).splitlines()[2:]
+        assert {r.split("\t")[0] for r in rows} == {"9", "10"}
+        assert all(r.split("\t")[4] == "Nord" for r in rows)
+        assert "Süd" in send(cmd)
+    saved = [dict(stop, lines=[dict(key=["VB", "9", "1"])]),
+             dict(stop, id=STOP+"B", lines=[dict(key=["VB", "10", "0"])])]
+    t.stops(saved)
+    ref = send("bus 3").splitlines()[0].split("\t")[2]
+    choices = send("dest saved "+ref+" 0").splitlines()
+    assert choices[1:] == ["Depot\t9", "Süd <B>\t9"]
+    selected = send("to "+choices[0].split("\t")[1]+" 1 bus 3")
+    assert "Depot" not in selected and "Süd" in selected and "Nord" in selected
+    assert "Depot" in send("bus 3") and t.stops() == saved
+
+
+def test_destination_pages(ui, monkeypatch):
+    dev = dict(verified=True, stop_windows={"abcdef01": [dict(id=STOP, name="Platz")]})
+    now = datetime.now(timezone.utc)
+    trips = [(now+timedelta(minutes=i), None, False, "12", f"{i:03d}"+"Ä"*35, None) for i in range(120)]
+    trips.extend([(now+timedelta(minutes=130+i), None, False, "13", "Ziel", None) for i in range(21)])
+    monkeypatch.setattr(t, "departures", lambda stop: trips)
+    def send(text):
+        return d.operate({}, dev, text, None)
+    page = send("dest map abcdef01 0")
+    token = page.splitlines()[0].split("\t")[1]
+    count = len(page.splitlines())-1
+    assert 0 < count < 120 and len(page.encode()) < 4500
+    while count<121:
+        page = send(f"dest page {token} {count}")
+        assert page.startswith("D\t") and len(page.encode()) < 4500 and len(page.splitlines())>1
+        count += len(page.splitlines())-1
+    assert page.endswith("Ziel\t13") and count==121
+    prefix = f"to {token} 120 "
+    assert len(send(prefix+"rides abcdef01 0 0").splitlines()) == 18
+    assert len(send(prefix+"ridepage abcdef01 0 1").splitlines()) == 7
+    assert len(send("ridepage abcdef01 0 1").splitlines()) == 18

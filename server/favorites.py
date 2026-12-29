@@ -53,25 +53,34 @@ def page(edit, start):
     return "\n".join(result)
 
 
-def command(dev, text):
+def resolve(dev, text):
+    match = re.fullmatch(r"(map|saved) ([0-9a-f]{8,12}) ([0-9]{1,2})", text)
+    if match:
+        token, saved = dev.get("fav_board", (None, []))
+        rows = (dev.get("stop_windows", {}).get(match[2], []) if match[1] == "map"
+                else saved if token == match[2] else [])
+        i = int(match[3])
+        return rows[i] if i < len(rows) else None
+    if re.fullmatch(r"near [0-9]{1,2}", text):
+        rows, i = dev.get("near", []), int(text[5:])
+        return rows[i] if i < len(rows) else None
+
+    return None
+
+
+def command(dev, text, target=None):
     if text == "bus 3":
         saved = t.stops()
         if not saved:
             return "E\tKeine Favoriten. Unter „In der Nähe“ oder auf der Karte hinzufügen."
         token = secrets.token_hex(6)
         dev["fav_board"] = token, saved
+        if target:
+            saved = [dict(s, target=target[1]) if s["id"] == target[0] else s for s in saved]
         return t.compose(saved, True, t.MAX_ROWS).replace("\n", "\t"+token+"\n", 1)
-    match = re.fullmatch(r"fav (map|saved) ([0-9a-f]{8,12}) ([0-9]{1,2})", text)
-    if match:
-        token, saved = dev.get("fav_board", (None, []))
-        rows = (dev.get("stop_windows", {}).get(match[2], []) if match[1] == "map"
-                else saved if token == match[2] else [])
-        i = int(match[3])
-        return open_stop(dev, rows[i]) if i < len(rows) else STALE
-    if re.fullmatch(r"fav near [0-9]{1,2}", text):
-        rows, i = dev.get("near", []), int(text[9:])
-        return open_stop(dev, rows[i]) if i < len(rows) else STALE
-
+    source = resolve(dev, text[4:])
+    if source:
+        return open_stop(dev, source)
     edit = dev.get("fav_edit")
     parts = text.split()
     if not edit or time.monotonic() >= edit["expires"] or len(parts)<3 or parts[2]!=edit["token"]:

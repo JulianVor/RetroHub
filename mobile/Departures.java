@@ -10,6 +10,9 @@ public final class Departures extends Canvas {
     int batch,batches;
     private final String clock;
     final String reference;
+    static final Command direction=new Command("Richtung",Command.SCREEN,0);
+    String filter="";
+    private final String[] targets;
     private final String[] names;
     private final boolean[] failed;
     private final String[] source;
@@ -30,6 +33,8 @@ public final class Departures extends Canvas {
         int stops=0;
         for(int i=1;i<lines.length;i++) if(lines[i].startsWith("H\t")) stops++;
         if(stops==0) throw new IllegalArgumentException();
+        addCommand(direction);
+        targets=new String[stops];
         names=new String[stops];
         failed=new boolean[stops];
         source=new String[stops];
@@ -37,6 +42,7 @@ public final class Departures extends Canvas {
         int at=1;
         for(int n=0;n<stops;n++) {
             String[] head=PhonePlanner.split(lines[at++],'\t');
+            targets[n]=head.length>4?head[4]:null;
             names[n]=head[1];
             failed[n]=!head[2].equals("ok");
             source[n]=head.length>3?"  "+head[3]:"";
@@ -60,6 +66,12 @@ public final class Departures extends Canvas {
     }
 
     int page() { return page; }
+    String target() { return targets[page]; }
+
+    void choose(String prefix) {
+        if(map!=null) map.filterRides(prefix);
+        else owner.filterBoard(prefix);
+    }
 
     void note(String text) { note=text; repaint(); }
 
@@ -121,6 +133,11 @@ public final class Departures extends Canvas {
             return;
         }
         int action=getGameAction(key);
+        if(key==KEY_NUM5 || action==FIRE) {
+            if(map!=null) map.commandAction(direction,this);
+            else if(owner!=null) owner.commandAction(direction,this);
+            return;
+        }
         if(action==LEFT || action==RIGHT) {
             if(map!=null) {
                 int next=batch+(action==RIGHT?1:-1);
@@ -165,6 +182,14 @@ public final class Departures extends Canvas {
         int right=w-7-normal.stringWidth(count);
         label(g,bold,names[page],36,(top-line)/2,right-42,0xffffff);
         label(g,normal,count,right,(top-line)/2,w-right,0xaedaff);
+        int band=line+6;
+        g.setColor(target()==null?0x224466:0x09655f);
+        g.fillRect(0,top,w,band-1);
+        String prompt=target()==null?"5  Richtung wählen":"5  Richtung";
+        int split=normal.stringWidth(prompt)+15;
+        label(g,normal,prompt,7,top+3,w-14,0xc3ebff);
+        label(g,bold,target()==null?"Alle":target(),split,top+3,w-split-5,0xffffff);
+        top+=band;
         Vector now=current();
         int height=2*line+8;
         visible=Math.max(1,(bottom-top)/height);
@@ -203,8 +228,8 @@ public final class Departures extends Canvas {
             int minutes=Integer.parseInt(row[2])-gone;
             String wait=off?"":minutes==0?"jetzt":minutes<60?minutes+" min":row[1];
             int ww=bold.stringWidth(wait), x=badge+13;
-            label(g,bold,row[4],x,ty,w-x-ww-14,off?0x9aa9bd:0xffffff);
-            label(g,bold,wait,w-ww-7,ty,ww,0xffffff);
+            label(g,bold,row[4],x,ty,w-x-14,off?0x9aa9bd:0xffffff);
+            label(g,bold,wait,w-ww-7,ty+line,ww,0xffffff);
             String state="Plan";
             int color=0xaedaff;
             if(off) { state="fällt aus"; color=0xff8f7a; }
@@ -213,7 +238,7 @@ public final class Departures extends Canvas {
                 state=late==0?"pünktlich":(late>0?"+":"")+late+" min";
                 color=late>2?0xffb345:0x7affbb;
             }
-            label(g,normal,row[1]+"  "+state,x,ty+line,w-x-9,color);
+            label(g,normal,row[1]+"  "+state,x,ty+line,w-x-ww-12,color);
         }
         String hint="Stand "+clock+(gone>2?" · 0 Neu laden":source[page]+(names.length>1?"  < >":"  0 Neu"));
         label(g,normal,note==null?hint:note,8,bottom+3,w-16,note!=null || gone>2?0xffb345:0xaedaff);

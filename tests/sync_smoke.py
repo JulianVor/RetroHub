@@ -57,7 +57,7 @@ def favorites_for_test(new=None):
     return fav_rows[:]
 d.transit.stops=favorites_for_test
 d.transit.directions=choices_for_test
-d.transit.departures=lambda stop: [(datetime.now(timezone.utc)+timedelta(minutes=i+2), 0, False, "142", "Nord", None) for i in range(20)]
+d.transit.departures=lambda stop: [(datetime.now(timezone.utc)+timedelta(minutes=i+2), 0, False, "142", "Nord" if i<17 else "Süd", None) for i in range(20)]
 asked=[]
 
 

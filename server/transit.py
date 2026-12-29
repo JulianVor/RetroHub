@@ -24,7 +24,7 @@ from . import hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.21.0"
+VERSION = "0.22.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -267,6 +267,8 @@ def compose(saved, colours, most):
     for stop, job in zip(saved, jobs):
         try:
             found = [r for r in job.result() if timedelta(seconds=-30) <= r[0]-now < timedelta(hours=24)]
+            if "target" in stop:
+                found = [r for r in found if r[4] == stop["target"]]
             state = "ok"
         except Exception:
             found, state = [], "error"
@@ -285,7 +287,8 @@ def format_stop(stop, found, now, state, colours):
         minutes = max(0, int((when-now).total_seconds()//60))
         rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}"+("\t"+",".join(style or ()) if colours else ""))
     source = "hvv.de" if "station" in stop else "transitous.org"
-    return f"H\t{clean(stop['name'], 40)}\t{state}\t{source}", rows
+    suffix = "\t"+stop["target"] if "target" in stop else ""
+    return f"H\t{clean(stop['name'], 40)}\t{state}\t{source}"+suffix, rows
 
 
 def draft(**data):

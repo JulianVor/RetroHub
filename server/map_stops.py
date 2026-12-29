@@ -51,13 +51,15 @@ def search(dev, x, y, width, height, cached=False):
     return "\n".join([f"S\t{token}\t{source}", *lines])
 
 
-def rides(dev, token, index, page, fresh):
+def rides(dev, token, index, page, fresh, target=None):
     current, stops = dev.get("map_stops", (None, []))
     if token != current:
         stops = dev.get("stop_windows", {}).get(token, [])
     if index >= len(stops):
         return "E\tBitte Haltestellen neu laden."
     stop = stops[index]
+    if target and target[0] == stop["id"]:
+        stop = dict(stop, target=target[1])
     if fresh:
         try:
             # No saved lines, direction filters or dashboard radius apply here.
@@ -72,6 +74,8 @@ def rides(dev, token, index, page, fresh):
         if (token, index) != selected:
             return "E\tBitte Abfahrten neu laden."
         now = datetime.now(timezone.utc)
+    if "target" in stop:
+        times = [r for r in times if r[4] == stop["target"]]
     # Keep the snapshot stable when advancing through busy stations.
     start = page * 16
     if start and start >= len(times):
@@ -82,7 +86,7 @@ def rides(dev, token, index, page, fresh):
     return "\n".join([f"B\t{now.astimezone(BERLIN):%H:%M}\t{pages}", header, *rows])
 
 
-def command(dev, text):
+def command(dev, text, target=None):
     area = re.fullmatch(r"stops2? ([0-9]{1,8}) ([0-9]{1,8}) ([0-9]{1,5}) ([0-9]{1,5})", text)
     if area:
         return search(dev, *map(int, area.groups()), cached=text.startswith("stops2 "))
@@ -90,5 +94,5 @@ def command(dev, text):
     if board:
         fresh = text.startswith("rides ")
         if not fresh or board[3] == "0":
-            return rides(dev, board[1], int(board[2]), int(board[3]), fresh)
+            return rides(dev, board[1], int(board[2]), int(board[3]), fresh, target)
     return "E\tKartenanfrage ungültig."

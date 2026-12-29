@@ -44,6 +44,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private boolean favoritesDirty;
     private final Command favorite=new Command("Favorit",Command.SCREEN,2);
     private int boardPage;
+    private String rideFilter="";
     private int focus;
     private final Command calendarMonth=new Command("Monat",Command.SCREEN,1);
     private final Command appointments=new Command("Termine",Command.OK,1);
@@ -393,6 +394,11 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     private void fetch(String cmd) {
+        fetch(cmd,board(cmd) && board!=null?board.filter:"");
+    }
+
+    private void fetch(String cmd,String prefix) {
+        rideFilter=prefix;
         busy=true;
         command=cmd;
         Form f=new Form("RetroHub");
@@ -469,6 +475,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
         else if(c==send) submit();
         else if(c==ask) question();
         else if(c==fresh) fetch("chat new");
+        else if(c==Departures.direction && d==board) {
+            String ref="near".equals(service)?"near "+command.substring(5):"saved "+board.reference+" "+board.page();
+            new DirectionPicker(display,link,board).open(ref);
+        }
         else if(c==favorite && d==board) {
             String request="near".equals(service)?"fav near "+command.substring(5):"fav saved "+board.reference+" "+board.page();
             new StopFavorite(display,link,board,this).open(request);
@@ -490,6 +500,11 @@ public final class PhonePlanner implements CommandListener,Runnable {
 
     void day(int day) {
         if(!busy) fetch("day "+day);
+    }
+
+    void filterBoard(String prefix) {
+        if(busy || board==null) return;
+        fetch("bus".equals(service)?"bus":command,prefix);
     }
 
     void reload() {
@@ -564,6 +579,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         try { fresh=new Departures(this,text,board==null?boardPage:board.page()); }
         catch(RuntimeException bad) { message("Antwort unvollständig. Neu laden."); return; }
         board=fresh;
+        board.filter=rideFilter;
         board.addCommand(reload);
         board.addCommand(favorite);
         if("bus".equals(service)) board.addCommand(nearby);
@@ -682,7 +698,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
             } else {
                 if(command.startsWith("ask ")) for(int i=0;i<outgoing.length;i++)
                     if(!link.send("say "+i+" "+outgoing[i]).equals("OK")) throw new Exception();
-                reply=link.send(command.equals("bus")?"bus 3":command);
+                reply=link.send(rideFilter+(command.equals("bus")?"bus 3":command));
             }
         }
         catch(Exception ex) {

@@ -1,3 +1,9 @@
+# 0.22.0 · Fahrtrichtung auf der Abfahrtstafel
+
+- Mit **5** ein Fahrtziel samt passenden Linien auswählen. **Alle** setzt den Filter zurück.
+- Die Auswahl gilt vor der Seitenaufteilung und bleibt beim Neuladen erhalten. Favoriten werden nicht verändert.
+- Server und JAR gemeinsam aktualisieren.
+
 # 0.21.0 · Haltestellenfavoriten am W995
 
 - Auf der Abfahrtstafel aus Karte oder Umkreissuche über **Favorit** Linien und Fahrtrichtungen auswählen und speichern.

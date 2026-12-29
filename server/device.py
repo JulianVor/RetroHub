@@ -293,12 +293,24 @@ def operate(session,dev,command,config):
         return podcasts.command(dev,command)
     if command=="map" or command.startswith("map "):
         return maps.command(command)
+    target = None
+    if command.startswith(("dest ", "to ")):
+        from . import targets
+        if command.startswith("dest "):
+            return targets.menu(dev, command)
+        picked = re.fullmatch(r"to ([0-9a-f]{12}) ([0-9]{1,4}) (bus 3|stop [0-9]{1,2}|(?:rides|ridepage) .+)", command)
+        if not picked:
+            return targets.EXPIRED
+        target = targets.selected(dev, picked[1], int(picked[2]))
+        if not target:
+            return targets.EXPIRED
+        command = picked[3]
     if command.startswith(("stops ", "stops2 ", "rides ", "ridepage ")):
         from . import map_stops
-        return map_stops.command(dev, command)
+        return map_stops.command(dev, command, target)
     if command=="bus 3" or command.startswith("fav "):
         from . import favorites
-        return favorites.command(dev, command)
+        return favorites.command(dev, command, target)
     if command=="bus":
         return transit.board()
     if command=="bus 2":
@@ -314,7 +326,12 @@ def operate(session,dev,command,config):
     if re.fullmatch("stop [0-9]{1,2}",command):
         found=dev.get("near",[])
         i=int(command[5:])
-        return transit.compose([found[i]],True,30) if i<len(found) else "E\tBitte Haltestellen neu suchen."
+        if i>=len(found):
+            return "E\tBitte Haltestellen neu suchen."
+        stop=found[i]
+        if target and target[0]==stop["id"]:
+            stop=dict(stop,target=target[1])
+        return transit.compose([stop],True,30)
     if re.fullmatch("contacts( new)?|(people|person) [0-9]{1,5}",command):
         link=session.get("links",{}).get("contacts")
         return locked(session,dev,"contacts") or contacts.command(dev,command,link["uid"],lambda:api_for(config,link))

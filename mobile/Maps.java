@@ -22,6 +22,7 @@ final class Maps implements CommandListener,Runnable {
     private final Command times=new Command("Abfahrten",Command.SCREEN,1);
     private String stopToken,query,reply;
     private int stopIndex;
+    private String rideFilter="";
     private Departures board;
     private final Command favorite=new Command("Favorit",Command.SCREEN,2);
     private int batch;
@@ -181,6 +182,7 @@ final class Maps implements CommandListener,Runnable {
         if(busy) return;
         if(d==board) {
             if(c==back) { board=null; show(view); }
+            else if(c==Departures.direction) new DirectionPicker(display,link,board).open("map "+stopToken+" "+stopIndex);
             else if(c==favorite) new StopFavorite(display,link,board,null).open("fav map "+stopToken+" "+stopIndex);
             else rides(0);
         } else if(d==list) {
@@ -409,6 +411,12 @@ final class Maps implements CommandListener,Runnable {
     void rides(int page) { rides(page,true); }
 
     void rides(int page,boolean fresh) {
+        rides(page,fresh,board==null?"":board.filter);
+    }
+
+    void filterRides(String prefix) { rides(0,true,prefix); }
+
+    private void rides(int page,boolean fresh,String prefix) {
         if(busy || view==null || closed) return;
         if(board==null) {
             if(view.selected<0) return;
@@ -416,7 +424,8 @@ final class Maps implements CommandListener,Runnable {
             stopIndex=view.selected;
         }
         batch=page;
-        query=(fresh?"rides ":"ridepage ")+stopToken+" "+stopIndex+" "+batch;
+        rideFilter=prefix;
+        query=prefix+(fresh?"rides ":"ridepage ")+stopToken+" "+stopIndex+" "+batch;
         task("rides");
     }
 
@@ -432,6 +441,7 @@ final class Maps implements CommandListener,Runnable {
             String[] head=PhonePlanner.split(lines[0],'\t');
             if(head[0].equals("B")) {
                 Departures next=new Departures(null,data,0);
+                next.filter=rideFilter;
                 next.map=this; next.batch=batch; next.batches=Integer.parseInt(head[2]);
                 next.addCommand(update); next.addCommand(back); next.addCommand(favorite);
                 board=next;
