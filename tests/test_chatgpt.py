@@ -206,10 +206,11 @@ def test_refresh(web):
     g.store(dict(g.store(), renewed=0))
     g.keep()
     for _ in range(100):
-        if ai.serial == 4:
+        # The mock counts the request before the background worker saves its response.
+        if ai.serial == 4 and g.store()["refresh"] == "refresh-4":
             break
         time.sleep(.02)
-    assert ai.serial == 4
+    assert ai.serial == 4 and g.store()["refresh"] == "refresh-4"
     g.store(dict(g.store(), expires=0))
     ai.refresh_error = (503, {})
     assert "nicht erreichbar" in post(ui, "test", q="x").text and g.store()["refresh"] == "refresh-4"
