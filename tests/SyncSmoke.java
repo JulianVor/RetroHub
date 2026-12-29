@@ -840,22 +840,22 @@ public class SyncSmoke extends RetroHub {
         for(int round=0;round<2;round++) {
             free.release();
             String asks=wait("Das macht 1,");
-            if(asks.indexOf("3 weitere Fotos bleiben")<0 || asks.indexOf("1 Foto liegt nachweislich bei Google. Jetzt endgültig vom Handy löschen?")<0) throw new Exception("free "+asks);
+            if(asks.indexOf("2 weitere Fotos bleiben")<0 || asks.indexOf("2 Fotos liegen nachweislich bei Google. Jetzt endgültig vom Handy löschen?")<0) throw new Exception("free "+asks);
             if(!new java.io.File("build/card/e/DCIM/100MSDCF/C3.JPG").isFile()) throw new Exception("deleted without asking");
             free.commandAction((javax.microedition.lcdui.Command)field(free,round==0?"retain":"erase",null),display.getCurrent());
             if(round==0) Thread.sleep(200);
         }
-        wait("1 Foto vom Handy gelöscht");
+        wait("2 Fotos vom Handy gelöscht");
         if(new java.io.File("build/card/e/DCIM/100MSDCF/C3.JPG").exists() || !new java.io.File("build/card/e/DCIM/100MSDCF/ö 2.jpg").isFile()
-            || !new java.io.File("build/card/c/pictures/camera_semc/OLD.JPG").isFile()) throw new Exception("freed wrong photos");
+            || new java.io.File("build/card/c/pictures/camera_semc/OLD.JPG").exists()) throw new Exception("freed wrong photos");
         free.release();
-        wait("Nichts zu löschen. Keines der 3 Fotos");
+        wait("Nichts zu löschen. Keines der 2 Fotos");
         free.commandAction((javax.microedition.lcdui.Command)field(free,"back",null),display.getCurrent());
         // Without the server the photos on the phone stay visible. Without permission those at Google.
         g=new Gallery(display,home,dead);
         g.begin();
         shows(g,"page ");
-        if(g.total!=3 || g.alone==null) throw new Exception("alone "+g.total);
+        if(g.total!=2 || g.alone==null) throw new Exception("alone "+g.total);
         g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
         System.setProperty("test.denied","1");
         g=new Gallery(display,home,link);
@@ -906,12 +906,12 @@ public class SyncSmoke extends RetroHub {
         wait("2 Fotos vom Handy gelöscht");
         for(int i=0;i<4;i++) if(card[i].isFile()!=(i>1)) throw new Exception("deleted "+i);
         p.begin();
-        wait("Alles aktuell. 2 Fotos");
+        wait("1 neues Foto von 2");  // The one Google does not confirm.
         // The network disappears between check and upload.
         new java.io.File("build/card/e/DCIM/101MSDCF/NEU.JPG").delete();
         java.nio.file.Files.write(java.nio.file.Paths.get("build/card/e/DCIM/101MSDCF/NEU.JPG"),new byte[]{-1,-40,3,4,5});
         p.begin();
-        wait("1 neues Foto von 3");
+        wait("2 neue Fotos von 3");
         field(p,"wifi","127.0.0.1:18772");
         p.commandAction(start,display.getCurrent());
         wait("WLAN verloren");

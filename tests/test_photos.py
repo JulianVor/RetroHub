@@ -29,7 +29,13 @@ class Google:
 
     def __init__(self):
         self.uploads, self.items, self.albums, self.gone, self.error, self.result = [], [], 0, set(), None, None
+        self.away = set()  # Deleted at Google.
         self.body, self.refusal = {}, Reply({}, 404)
+
+    def get(self, url, params, timeout):
+        if self.error:
+            return Reply(self.body, self.error)
+        return Reply(dict(mediaItemResults=[dict(status=dict(code=5)) if i in self.away else dict(mediaItem=dict(id=i)) for i in params["mediaItemIds"]]))
 
     def post(self, url, timeout, data=None, json=None, headers=None):
         if isinstance(self.error, Exception):

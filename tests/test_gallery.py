@@ -165,7 +165,7 @@ def test_photos_from_before(cloud):
         db.execute("DROP TABLE photos")
         db.execute("CREATE TABLE photos(account TEXT, key TEXT, content TEXT, stamp TEXT, PRIMARY KEY(account, key))")
         db.execute("INSERT INTO photos VALUES(?,?,'x','')", (who, p.fingerprint("a/A.JPG\t9\t0")))
-    assert cloud.bulk(b"La/A.JPG\t9\t0") == "L\t1" and cloud.bulk(b"Va/A.JPG\t9\t0") == "V\t0"
+    assert cloud.bulk(b"La/A.JPG\t9\t0") == "L\t0" and cloud.bulk(b"Va/A.JPG\t9\t0") == "V\t0"
 
 
 NOW = 1_800_000_000
@@ -271,3 +271,27 @@ def test_old_uploads_get_their_id(cloud):
     assert cloud.bulk(b"V"+lines.encode()) == "V\t1100"
     del cloud.media["m3"]
     assert cloud.bulk(b"V"+lines.encode()) == "V\t0000"
+
+
+def test_never_stuck(cloud):
+    """What cannot be deleted for lack of proof can be sent, and is proven afterwards."""
+    line = f"a/A.JPG\t{len(JPEG)}\t0"
+    copy = line.replace("A.JPG", "B.JPG")
+    who = p.account(dict(email="demo@example.org"))
+    content = p.hashlib.sha256(JPEG).hexdigest()
+    for x in (line, copy):  # From a version before 0.25, and nothing at Google fits by name.
+        p.remember(who, p.fingerprint(x), content)
+    both = f"{line}\n{copy}".encode()
+    cloud.google.result = dict(mediaItem=dict(id="m3"))
+    assert cloud.bulk(b"V"+both) == "V\t00" and cloud.bulk(b"L"+both) == "L\t00"
+    assert transfer(cloud, line) == "DONE" and len(cloud.google.uploads) == 1
+    assert cloud.bulk(b"V"+both) == "V\t11" and cloud.bulk(b"L"+both) == "L\t11"  # The copy is proven, too.
+    # Deleted at Google: new again on both sides.
+    gone = cloud.media.pop("m3")
+    assert cloud.bulk(b"V"+both) == "V\t00" and cloud.bulk(b"L"+both) == "L\t00"
+    cloud.google.result = dict(mediaItem=dict(id="m4"))
+    assert transfer(cloud, copy) == "DONE" and cloud.bulk(b"V"+both) == "V\t11"
+    assert gone and transfer(cloud, line) == "KNOWN" and len(cloud.google.uploads) == 2
+    # Without permission to look nothing is sent again and again, but nothing is deleted either.
+    cloud.google.error, cloud.google.body = 403, dict(error=dict(message="insufficient authentication scopes"))
+    assert cloud.bulk(b"L"+both) == "L\t11" and cloud.bulk(b"V"+both).startswith("E\t")

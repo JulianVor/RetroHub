@@ -109,7 +109,7 @@ for name,data in files.items():
 s["links"]["photos"]=dict(active=True,uid="f",email="a@example.org")
 s["device"]["allowed"]["photos"]="f"
 old=Path("build/card/c/pictures/camera_semc/OLD.JPG").stat()
-ph.remember(ph.account(s["links"]["photos"]),ph.fingerprint("camera_semc/OLD.JPG\t%d\t%d"%(old.st_size,old.st_mtime)),"x")
+ph.remember(ph.account(s["links"]["photos"]),ph.fingerprint("camera_semc/OLD.JPG\t%d\t%d"%(old.st_size,old.st_mtime)),"x","old")
 from contextlib import contextmanager
 pod=d.podcasts
 pod.feeds.episodes=lambda url: ("Testshow",[("123","Offline","01.01.26","https://example.org/a.mp3","","https://example.org/show.png")])

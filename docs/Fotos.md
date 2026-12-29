@@ -25,7 +25,7 @@ Vorschaubilder von Handyfotos liest die App direkt von der Speicherkarte. Cloud-
 
 Ohne Verbindung oder Freigabe zeigt die App nur die Handyfotos, dann ohne Markierung. Fotos vom Smartphone oder aus anderen Quellen sieht RetroHub nicht, denn Google erlaubt Apps nur die eigenen Uploads.
 
-So erkennt der Server, was zusammengehört: Seit 0.25.0 merkt er sich zu jedem Upload die Kennung bei Google. Bei älteren Uploads vergleicht er Dateiname und Aufnahmezeit. Wurde die Datei auf dem Handy umbenannt oder verändert, kann ein solches Foto doppelt erscheinen. Ein bei Google gelöschtes Foto gilt wieder als nur auf dem Handy, wird aber nicht erneut hochgeladen.
+So erkennt der Server, was zusammengehört: Seit 0.25.0 merkt er sich zu jedem Upload die Kennung bei Google. Bei älteren Uploads vergleicht er Dateiname und Aufnahmezeit. Wurde die Datei auf dem Handy umbenannt oder verändert, kann ein solches Foto doppelt erscheinen. Ein bei Google gelöschtes Foto gilt wieder als nur auf dem Handy.
 
 ## Hochladen
 
@@ -43,7 +43,7 @@ Nach dem Hochladen fragt der Server bei Google nach, welche der eben übertragen
 
 „Fotos → Optionen → Speicher freigeben“ prüft alle Kamerafotos auf dem Handy und nennt Anzahl und Größe derer, die nachweislich bei Google liegen. Erst nach **Löschen** entfernt die App diese endgültig vom Handy. Alle anderen bleiben. In der Übersicht erscheinen die gelöschten Fotos weiter aus der Cloud. WLAN ist dafür nicht nötig.
 
-Bei Uploads aus Versionen vor 0.25.0 ermittelt der Server die Kennung bei Google nachträglich beim Öffnen der Übersicht. Das gelingt nur, wenn das Foto in der Merkliste steht und Name und Aufnahmezeit eindeutig passen. Sonst bleibt es auf dem Handy.
+Bei Uploads aus Versionen vor 0.25.0 ermittelt der Server die Kennung bei Google nachträglich beim Öffnen der Übersicht. Das gelingt nur, wenn das Foto in der Merkliste steht und Name und Aufnahmezeit eindeutig passen. Sonst bleibt es auf dem Handy, bis du es über „Neue hochladen“ noch einmal überträgst. Doppelt erscheint es dadurch nicht, denn Google ordnet identische Dateien demselben Foto zu.
 
 Google Fotos ist danach der einzige Speicherort. Wer ein Foto dort löscht, verliert es ganz.
 
@@ -58,7 +58,8 @@ Google zeigt einer App nur Fotos, die sie selbst hochgeladen hat. RetroHub führ
 - Vor der Übertragung vergleicht der Server Ordner, Name, Größe und Uhrzeit.
 - Danach vergleicht er den Inhalt. Umbenannte oder kopierte Fotos lädt er kein zweites Mal hoch.
 - Fotos, die auf anderem Weg zu Google gelangt sind, erkennt RetroHub nicht. Nach [Googles Angaben](https://developers.google.com/photos/library/guides/upload-media) gelten identische Dateien als dasselbe Medium.
-- Bei Google gelöschte Fotos lädt RetroHub nicht erneut hoch. „Merkliste löschen“ im Dashboard überträgt alles neu.
+- Ab 0.27.1 fragt der Server zusätzlich bei Google nach. Fotos, die dort fehlen oder nicht nachweisbar sind, gelten als neu und lassen sich wieder hochladen. Das betrifft auch Fotos, die du bei Google gelöscht hast und die noch auf dem Handy liegen.
+- „Merkliste löschen“ im Dashboard überträgt alles neu.
 
 ## Daten
 

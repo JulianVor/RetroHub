@@ -152,6 +152,21 @@ def confirm(who, keys, connect):
     return "V\t"+"".join("1" if items.get(k) in there else "0" for k in keys)
 
 
+def listed(who, keys, connect):
+    """Uploaded and still at Google. Anything without that proof counts as new, else it could neither be sent nor deleted.
+
+    Sending it once more is harmless: Google answers identical files with the photo it already has.
+    """
+    with closing(database()) as db:
+        items = dict(db.execute("SELECT key,item FROM photos WHERE account=?", (who,)))
+    ids = list(dict.fromkeys(items[k] for k in keys if items.get(k)))
+    try:
+        there = present(connect(), ids) if ids else set()
+    except (Trouble, RefreshError, OSError, TransportError):
+        there = set(ids)  # Without permission to look, the list has to do.
+    return "L\t"+"".join("1" if items.get(k) in there else "0" for k in keys)
+
+
 def work(job, connect, who):
     """Runs beside the phone requests."""
     try:
@@ -159,10 +174,19 @@ def work(job, connect, who):
         content = hashlib.sha256(data).hexdigest()
         with closing(database()) as db:
             known = db.execute("SELECT item FROM photos WHERE account=? AND content=? ORDER BY item IS NULL", (who, content)).fetchone()
+        item = known[0] if known else None
+        if item:
+            try:
+                item = item if item in present(connect(), [item]) else None
+            except Trouble:
+                pass  # Without permission to look, the list has to do.
+        known = bool(item)
         if not known:
             item = upload(connect(), who, job["name"], data)
             uploads[who] = uploads.get(who, 0)+1
-        remember(who, job["key"], content, known[0] if known else item)
+            with closing(database()) as db, db:
+                db.execute("UPDATE photos SET item=? WHERE account=? AND content=?", (item, who, content))
+        remember(who, job["key"], content, item)
         job["result"] = "KNOWN" if known else "DONE"
     except Trouble as error:
         job["result"] = "E\t"+str(error)
@@ -193,9 +217,7 @@ def packet(dev, raw, link, connect):
             raise ValueError()
         if kind == b"V":
             return confirm(who, keys, connect)
-        with closing(database()) as db:
-            known = {row[0] for row in db.execute("SELECT key FROM photos WHERE account=?", (who,))}
-        return "L\t"+"".join("1" if key in known else "0" for key in keys)
+        return listed(who, keys, connect)
     if kind == b"G":
         from . import gallery
         return gallery.local(dev, body.decode("utf8"))

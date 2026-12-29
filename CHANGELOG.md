@@ -1,3 +1,8 @@
+# 0.27.1 · Hochladen und Löschen widersprechen sich nicht mehr
+
+- Fotos ohne Nachweis bei Google galten beim Löschen als nicht hochgeladen, beim Hochladen aber als erledigt. Jetzt gelten sie als neu und lassen sich übertragen, danach auch löschen.
+- Nur den Server aktualisieren. Die App bleibt 0.27.0.
+
 # 0.27.0 · Speicher freigeben
 
 - „Fotos → Optionen → Speicher freigeben“ löscht nach Rückfrage alle Kamerafotos vom Handy, die nachweislich bei Google liegen. Alle anderen bleiben.
