@@ -293,6 +293,9 @@ def operate(session,dev,command,config):
         return podcasts.command(dev,command)
     if command=="map" or command.startswith("map "):
         return maps.command(command)
+    if command.startswith(("stops ", "rides ", "ridepage ")):
+        from . import map_stops
+        return map_stops.command(dev, command)
     if command=="bus":
         return transit.board()
     if command=="bus 2":

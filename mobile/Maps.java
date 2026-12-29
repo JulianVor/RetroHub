@@ -18,6 +18,10 @@ final class Maps implements CommandListener,Runnable {
     private final Command connect=new Command("Einschalten",Command.OK,1);
     private final Command cancel=new Command("Abbrechen",Command.STOP,1);
     private final Command locate=new Command("Standort",Command.SCREEN,1);
+    private final Command times=new Command("Abfahrten",Command.SCREEN,1);
+    private String stopToken,query,reply;
+    private Departures board;
+    private int batch;
     private final Command more=new Command("Optionen",Command.OK,1);
     private final Command find=new Command("Suchen",Command.OK,1);
     private final Command details=new Command("Details",Command.SCREEN,1);
@@ -102,6 +106,7 @@ final class Maps implements CommandListener,Runnable {
         MapView old=view;
         view=null;
         places=null;
+        board=null; stopToken=null;
         old.close();
 
         old.area.viewX=old.cx; old.area.viewY=old.cy; old.area.viewZoom=old.zoom;
@@ -162,7 +167,10 @@ final class Maps implements CommandListener,Runnable {
     public void commandAction(Command c,Displayable d) {
         if(c==cancel) { cancelled=true; if(state!=null) state.setText("Wird abgebrochen …"); return; }
         if(busy) return;
-        if(d==list) {
+        if(d==board) {
+            if(c==back) { board=null; show(view); }
+            else rides(0);
+        } else if(d==list) {
             if(c==back) { closed=true; display.setCurrent(home); return; }
             if(c==update) { task("list"); return; }
             if(c==all) { task("all"); return; }
@@ -192,7 +200,7 @@ final class Maps implements CommandListener,Runnable {
             } else map(area);
         } else if(d==view) {
             if(c==back) { int at=place(area); leave(); list(at); show(list); }
-            else if(c==locate) view.locate();
+            else if(c==locate || c==times) view.middle();
             else if(c==more) {
                 options=new List("Karte "+area.name,List.IMPLICIT);
                 options.append("Läden in der Nähe",null);
@@ -202,6 +210,8 @@ final class Maps implements CommandListener,Runnable {
                 options.append("Hilfe und Quelle",null);
                 if(link!=null && area!=store.live) options.append("Online nachladen: "+(store.online?"Ein":"Aus"),null);
                 if(area==store.live) options.append("Kartentyp: "+(area.hike?"Wandern":"Standard"),null);
+                options.append(view.hasStops()?"Haltestellen neu laden":"Haltestellen",null);
+                if(view.hasStops()) options.append("Haltestellen ausblenden",null);
                 if(places!=null) options.append(LAST,null);
                 if(view.pin!=null) options.append(UNPIN,null);
                 options.addCommand(back);
@@ -211,7 +221,15 @@ final class Maps implements CommandListener,Runnable {
             if(c==back) { show(view); return; }
             String picked=options.getString(options.getSelectedIndex());
             int i=options.getSelectedIndex()-1;
-            if(i==-1) {
+            if(picked.equals("Haltestellen ausblenden")) {
+                view.hideStops();
+                view.removeCommand(times); view.addCommand(locate);
+                show(view);
+            } else if(picked.startsWith("Haltestellen")) {
+                if(link==null) { alert("Für Haltestellen zuerst W995 koppeln.",options); return; }
+                query=view.stopRequest();
+                task("stops");
+            } else if(i==-1) {
                 if(!area.shops() && !view.online()) {
                     alert("Diese Karte enthält noch keine Läden. Im Dashboard „Kartendaten erneuern“ wählen, dann hier in der Kartenliste „Aktualisieren“.",options);
                     return;
@@ -246,7 +264,7 @@ final class Maps implements CommandListener,Runnable {
                 show(input);
             } else if(i==3) {
                 Form f=new Form("Karten");
-                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: eigener Standort\n0: ganze Karte\n\n"
+                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: eigener Standort\n0: ganze Karte\n\nHaltestellen (online)\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
                     +(link==null?"":"Online geladen seit dem Öffnen: "+view.received()+"\n\n")
                     +(area.hike?"Wanderwege\nRot: Fernweg\nOrange: regional\nViolett: örtlich\nSchild: Nummer oder Wegzeichen\nGestrichelt: Pfad oder Feldweg\n\n"
                         +"Zeichen\nDreieck: Gipfel mit Höhe\nHaus: Hütte oder Campingplatz\nStern: Aussicht\nTropfen: Trinkwasser\nBlaues Viereck: Parkplatz\nPfeil: Wegweiser\n\n":"")
@@ -356,6 +374,40 @@ final class Maps implements CommandListener,Runnable {
         show(places);
     }
 
+    void rides(int page) { rides(page,true); }
+
+    void rides(int page,boolean fresh) {
+        if(busy || view==null || view.selected<0 || closed) return;
+        batch=page;
+        query=(fresh?"rides ":"ridepage ")+stopToken+" "+view.selected+" "+batch;
+        task("rides");
+    }
+
+    private void transitResult(String error) {
+        Displayable dest=board==null?(Displayable)view:board;
+        String data=reply;
+        reply=null;
+        if(cancelled) { show(dest); return; }
+        if(error!=null) { alert(error,dest); return; }
+        if(data.startsWith("E\t")) { alert(data.substring(2),dest); return; }
+        try {
+            String[] lines=PhonePlanner.split(data,'\n');
+            String[] head=PhonePlanner.split(lines[0],'\t');
+            if(action.equals("stops") && head[0].equals("S")) {
+                view.stops(lines,head[2]);
+                stopToken=head[1];
+                view.removeCommand(locate); view.addCommand(times);
+                show(view);
+            } else if(action.equals("rides") && head[0].equals("B")) {
+                Departures next=new Departures(null,data,0);
+                next.map=this; next.batch=batch; next.batches=Integer.parseInt(head[2]);
+                next.addCommand(update); next.addCommand(back);
+                board=next;
+                show(board);
+            } else throw new IllegalArgumentException();
+        } catch(RuntimeException bad) { alert("Bitte Server und App aktualisieren.",dest); }
+    }
+
     private void task(String what) {
         if(what.equals("places")) {
             own=view.here();
@@ -374,7 +426,7 @@ final class Maps implements CommandListener,Runnable {
         gauge=null;
         if(loading || what.equals("drop") || what.equals("clear")) { gauge=new Gauge(null,false,100,0); working.append(gauge); }
         working.append(state);
-        if(loading || what.equals("find") || what.equals("places")) working.addCommand(cancel);
+        if(loading || what.equals("stops") || what.equals("rides") || what.equals("find") || what.equals("places")) working.addCommand(cancel);
         show(working);
         new Thread(this).start();
     }
@@ -393,7 +445,8 @@ final class Maps implements CommandListener,Runnable {
     public void run() {
         String problem=null;
         try {
-            if(action.equals("list")) store.merge(link.send("map"));
+            if(action.equals("stops") || action.equals("rides")) reply=link.send(query);
+            else if(action.equals("list")) store.merge(link.send("map"));
             else if(action.equals("drop")) store.remove(area,this);
             else if(action.equals("clear")) store.clear(this);
             else if(action.equals("home")) {
@@ -428,6 +481,7 @@ final class Maps implements CommandListener,Runnable {
     private void finished(String error) {
         busy=false;
         if(closed) return;
+        if(action.equals("stops") || action.equals("rides")) { transitResult(error); return; }
         if(action.equals("places")) {
             if(error!=null) alert(error,groups);
             else if(cancelled) show(groups);

@@ -1,4 +1,4 @@
-# RetroHub 0.17.0
+# RetroHub 0.18.0
 
 ## Hauptmenü auf dem W995
 
@@ -12,11 +12,11 @@ Mit gespeicherter Kopplung und aktivem Startabruf wird das Menü beim App-Start 
 
 Bei dauerhafter Kopplung und aktivem Startabruf werden für die Vorschau Kalender, Aufgaben und gespeicherte Abfahrten nacheinander verschlüsselt abgerufen. Das kann zusätzliche Daten und Zeit kosten. Öffnest du frühzeitig einen Dienst, haben deine Eingaben Vorrang vor den noch ausstehenden Abrufen. Das Menü zeigt Momentaufnahmen. Die Monatsübersicht liefert höchstens zwei Termintitel pro Tag. Ohne gewählte Aufgabenliste erscheint die Zahl der Listen. Die Abfahrtsvorschau überspringt Ausfälle. Der Fotostatus erscheint erst nach der manuellen Prüfung. Für Podcasts nutzt die App lokal gespeicherte Hörpositionen.
 
-Für die Version 0.17.0 Server und JAR gemeinsam aktualisieren.
+Für die Version 0.18.0 Server und JAR gemeinsam aktualisieren.
 
 ## Karten
 
-Im [Dashboard](https://retrohub.fotosvorju.de/maps) Ort und Umkreis wählen. Der Server zeichnet die Karte, das W995 lädt sie im WLAN auf die Speicherkarte und zeigt sie offline mit GPS-Standort, Straßensuche und Läden samt Öffnungszeiten. Den Kartentyp **Wandern** gibt es mit Routen, Gipfeln und Hütten. Auf Wunsch lädt es fehlende Kartenteile übers Netz nach. [Einrichtung, Bedienung und Grenzen](docs/Karten.md)
+Im [Dashboard](https://retrohub.fotosvorju.de/maps) Ort und Umkreis wählen. Der Server zeichnet die Karte, das W995 lädt sie im WLAN auf die Speicherkarte und zeigt sie offline mit GPS-Standort, Straßensuche und Läden samt Öffnungszeiten. Den Kartentyp **Wandern** gibt es mit Routen, Gipfeln und Hütten. Über **Optionen → Haltestellen** lassen sich im Ausschnitt Haltestellen und deren Abfahrten ohne Favoritenfilter online abrufen. Auf Wunsch lädt es fehlende Kartenteile übers Netz nach. [Einrichtung, Bedienung und Grenzen](docs/Karten.md)
 
 ## Podcasts
 

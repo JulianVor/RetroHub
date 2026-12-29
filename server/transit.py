@@ -24,7 +24,7 @@ from . import hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.17.0"
+VERSION = "0.18.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -124,11 +124,7 @@ def around(lat, lon):
             if set(MODES) & set(x.get("modes") or [])]
 
 
-def nearby(lat, lon):
-    """Stops as (metres, stop), nearest first. Position and result are not stored.
-
-    Providers only see a position rounded to about 100 m. Distances are computed here.
-    """
+def platforms(lat, lon):
     found = []
     if hvv.account():
         try:
@@ -138,6 +134,15 @@ def nearby(lat, lon):
                 raise
     if not found and (contact() or not hvv.account()):
         found = around(round(lat, 3), round(lon, 3))
+    return found
+
+
+def nearby(lat, lon):
+    """Stops as (metres, stop), nearest first. Position and result are not stored.
+
+    Providers only see a position rounded to about 100 m. Distances are computed here.
+    """
+    found = platforms(lat, lon)
     best = {}
     for y, x, stop in found:
         metres = round(111320*math.hypot(y-lat, (x-lon)*math.cos(math.radians(lat))))
@@ -264,18 +269,22 @@ def compose(saved, colours, most):
             state = "ok"
         except Exception:
             found, state = [], "error"
-        rows = []
-        for when, delay, off, line, to, style in found[:most]:
-            mark = "X" if off else "P" if delay is None else f"L{delay}"
-            minutes = max(0, int((when-now).total_seconds()//60))
-            rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}"+("\t"+",".join(style or ()) if colours else ""))
-        source = "hvv.de" if "station" in stop else "transitous.org"
-        blocks.append((f"H\t{clean(stop['name'], 40)}\t{state}\t{source}", rows))
+        blocks.append(format_stop(stop, found[:most], now, state, colours))
     for limit in range(most, -1, -1):
         text = "\n".join([f"B\t{now.astimezone(BERLIN):%H:%M}",
                           *(line for head, rows in blocks for line in (head, *rows[:limit]))])
         if len(text.encode()) <= 4500:
             return text
+
+
+def format_stop(stop, found, now, state, colours):
+    rows = []
+    for when, delay, off, line, to, style in found:
+        mark = "X" if off else "P" if delay is None else f"L{delay}"
+        minutes = max(0, int((when-now).total_seconds()//60))
+        rows.append(f"{line}\t{when.astimezone(BERLIN):%H:%M}\t{minutes}\t{mark}\t{to}"+("\t"+",".join(style or ()) if colours else ""))
+    source = "hvv.de" if "station" in stop else "transitous.org"
+    return f"H\t{clean(stop['name'], 40)}\t{state}\t{source}", rows
 
 
 def draft(**data):

@@ -27,6 +27,85 @@ final class MapView extends Canvas implements Runnable {
     private long noteUntil;
     String pin;
     int px,py;
+    private int[] sx,sy;
+    private String[] stops;
+    private String source;
+    int selected=-1;
+
+    String stopRequest() {
+        follow=false;
+        return "stops "+cx+" "+cy+" "+back(getWidth()/2,zoom)+" "+back(getHeight()/2,zoom);
+    }
+
+    boolean hasStops() { return stops!=null; }
+
+    void stops(String[] rows,String provider) {
+        int count=rows.length-1;
+        if(count<1 || count>50) throw new IllegalArgumentException();
+        int[] x=new int[count], y=new int[count];
+        String[] names=new String[count];
+        for(int i=0;i<count;i++) {
+            String[] fields=PhonePlanner.split(rows[i+1],'\t');
+            x[i]=Integer.parseInt(fields[0]); y[i]=Integer.parseInt(fields[1]); names[i]=fields[2];
+        }
+        sx=x; sy=y; stops=names; source=provider;
+        note=null;
+        nearestStop();
+        repaint();
+    }
+
+    void hideStops() {
+        sx=sy=null; stops=null; selected=-1;
+        repaint();
+    }
+
+    private boolean visibleStop(int i) {
+        return Math.abs(at(sx[i]-cx,zoom))<getWidth()/2 && Math.abs(at(sy[i]-cy,zoom))<getHeight()/2;
+    }
+
+    private void nearestStop() {
+        selected=-1;
+        long best=Long.MAX_VALUE;
+        if(stops!=null) for(int i=0;i<stops.length;i++) if(visibleStop(i)) {
+            long x=sx[i]-cx,y=sy[i]-cy,d=x*x+y*y;
+            if(d<best) { best=d; selected=i; }
+        }
+    }
+
+    private void cycleStop(int step) {
+        int i=selected;
+        for(int n=0;n<stops.length;n++) {
+            i=(i+step+stops.length)%stops.length;
+            if(visibleStop(i)) { selected=i; note=null; repaint(); return; }
+        }
+    }
+
+    void middle() {
+        if(stops==null) locate();
+        else if(selected>=0) owner.rides(0);
+        else say("Optionen > Haltestellen neu laden");
+    }
+
+    private void drawStops(Graphics g,int x,int y,int w,int h) {
+        for(int i=stops.length-1;i>=-1;i--) {
+            int k=i<0?selected:i;
+            if(k<0 || (i>=0 && i==selected)) continue;
+            int u=at(sx[k],zoom)-x,v=at(sy[k],zoom)-y,r=i<0?10:6;
+            if(u<0 || v<0 || u>=w || v>=h) continue;
+            g.setColor(i<0?0x143a77:0x006943); g.fillArc(u-r,v-r,2*r,2*r,0,360);
+            g.setColor(i<0?0xffffff:0xffe251); g.fillArc(u-r+2,v-r+2,2*r-4,2*r-4,0,360);
+            g.setColor(i<0?0x143a77:0x006943);
+            int b=i<0?4:2;
+            g.fillRect(u-b,v-b,2,2*b+1); g.fillRect(u+b-1,v-b,2,2*b+1);
+            g.drawLine(u-b,v,u+b,v);
+        }
+        int base=selected>=0 && sy[selected]>cy?0:h-small.getHeight()-4;
+        g.setColor(0x0d1528); g.fillRect(0,base,w,small.getHeight()+4);
+        g.setFont(small); g.setColor(0xffe251);
+        g.drawString(selected<0?"Haltestellen neu laden":"7 / 9  Wechseln",4,base+2,Graphics.LEFT|Graphics.TOP);
+        g.setColor(0xffffff);
+        if(selected>=0) g.drawString(source,w-4,base+2,Graphics.RIGHT|Graphics.TOP);
+    }
 
     MapView(Maps owner,MapStore.Area area) {
         this.owner=owner; this.area=area; hike=area.hike;
@@ -140,6 +219,7 @@ final class MapView extends Canvas implements Runnable {
             cx=Math.max(area.x-reach,Math.min(area.x+reach,cx));
             cy=Math.max(area.y-reach,Math.min(area.y+reach,cy));
         }
+        nearestStop();
         synchronized(this) { notifyAll(); }
         repaint();
     }
@@ -150,12 +230,13 @@ final class MapView extends Canvas implements Runnable {
         if(key==KEY_NUM1 || key==KEY_STAR || key==-37) { closer(-1); return; }
         if(key==KEY_NUM3 || key==KEY_POUND || key==-36) { closer(1); return; }
         if(key==KEY_NUM0) { whole(); return; }
+        if(stops!=null && (key==KEY_NUM7 || key==KEY_NUM9)) { cycleStop(key==KEY_NUM7?-1:1); return; }
         if(key==KEY_NUM5) { locate(); return; }
         int dx=key==KEY_NUM4?-1:key==KEY_NUM6?1:0,dy=key==KEY_NUM2?-1:key==KEY_NUM8?1:0;
         if(dx==0 && dy==0) {
             if(key>=KEY_NUM0 && key<=KEY_NUM9) return;
             int a=getGameAction(key);
-            if(a==FIRE) { locate(); return; }
+            if(a==FIRE) { middle(); return; }
             dx=a==LEFT?-1:a==RIGHT?1:0;
             dy=a==UP?-1:a==DOWN?1:0;
         }
@@ -430,9 +511,9 @@ final class MapView extends Canvas implements Runnable {
         }
         if(pin!=null) marker(g,at(px,zoom)-x,at(py,zoom)-y);
         if(fixed) me(g,at(gx,zoom)-x,at(gy,zoom)-y);
-        scale(g,w,h);
-        String top=note!=null && System.currentTimeMillis()<noteUntil?note:fixed && follow?"± "+accuracy+" m · "+(int)(speed*3.6f+.5f)+" km/h":pin;
-        if(top!=null) banner(g,top,w);
+        if(stops==null) scale(g,w,h); else drawStops(g,x,y,w,h);
+        String top=note!=null && System.currentTimeMillis()<noteUntil?note:stops!=null?(selected>=0?stops[selected]:null):fixed && follow?"± "+accuracy+" m · "+(int)(speed*3.6f+.5f)+" km/h":pin;
+        if(top!=null) banner(g,top,w,h);
     }
 
     private void marker(Graphics g,int x,int y) {
@@ -473,7 +554,7 @@ final class MapView extends Canvas implements Runnable {
         g.fillRect(7,y,size,2); g.fillRect(7,y-3,1,5); g.fillRect(6+size,y-3,1,5);
     }
 
-    private void banner(Graphics g,String text,int w) {
+    private void banner(Graphics g,String text,int w,int h) {
         g.setFont(bold);
         int line=bold.getHeight();
         Vector rows=new Vector();
@@ -487,8 +568,10 @@ final class MapView extends Canvas implements Runnable {
             rows.addElement(text.substring(0,n).trim());
             text=text.substring(n).trim();
         }
-        g.setColor(0x0d1528); g.fillRect(0,0,w,rows.size()*line+6);
+        int height=rows.size()*line+6,base=0;
+        if(selected>=0) base=sy[selected]>cy?small.getHeight()+4:h-small.getHeight()-4-height;
+        g.setColor(0x0d1528); g.fillRect(0,base,w,height);
         g.setColor(0xf5f8ff);
-        for(int i=0;i<rows.size();i++) g.drawString((String)rows.elementAt(i),w/2,3+i*line,Graphics.TOP|Graphics.HCENTER);
+        for(int i=0;i<rows.size();i++) g.drawString((String)rows.elementAt(i),w/2,base+3+i*line,Graphics.TOP|Graphics.HCENTER);
     }
 }

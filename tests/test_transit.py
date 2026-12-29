@@ -115,3 +115,42 @@ def test_boundaries(ui, monkeypatch):
         monkeypatch.setenv("RH_CONTACT", bad)
         assert "RH_CONTACT" in ui.get("/transit").text
         assert t.board().startswith("E\t")
+
+
+def test_map_stops_and_unfiltered_pages(ui, monkeypatch):
+    from server.map_draw import position
+    calls = []
+    x, y = map(int, position(53.45878, 9.95654, 16))
+    def around(lat, lon, radius):
+        calls.append((lat, lon, radius))
+        return [(53.45878, 9.95654, dict(id=STOP, name="Test\tNord")),
+                (53.45888, 9.95654, dict(id=STOP, name="Test Nord")),
+                (53.48878, 9.95654, dict(id="far", name="Süd"))]
+    monkeypatch.setattr(t.hvv, "account", lambda: True)
+    monkeypatch.setattr(t.hvv, "around", around)
+    monkeypatch.setattr(t, "radius", lambda: 1)
+    t.stops([dict(id=STOP, name="Test", lines=[dict(key=["VB", "9", "0"])])])
+    dev = {"verified": False}
+    run = lambda text: d.operate({}, dev, text, None)
+    query = f"stops {x} {y} 120 110"
+    assert run(query).startswith("E") and not calls
+    dev["verified"] = True
+    assert run("stops 99999999 0 0 0").startswith("E") and not calls
+    header, row = run(query).splitlines()
+    assert row == f"{x}\t{y}\tTest Nord"
+    assert calls == [(53.459, 9.957, t.REACH)]
+    token = header.split("\t")[1]
+    command = f"rides {token} 0 "
+    block = run(command+"0")
+    assert all(s in block for s in ("Nord", "Süd", "Depot", "10\t", "\tX\t"))
+    assert run(command+"1").startswith("E")
+    assert run(f"rides {token} 1 0").startswith("E")
+    monkeypatch.setattr(t, "departures", lambda stop: [
+        (datetime.now(timezone.utc)+timedelta(minutes=i), None, False, str(i), "Bus", None)
+        for i in range(1, 53)])
+    pages = [run(command+"0")]+[run(f"ridepage {token} 0 {i}") for i in range(1, 4)]
+    assert run(f"ridepage {token} 0 0").splitlines()[2].startswith("1\t")
+    assert all(len(p.encode()) < 4500 for p in pages)
+    assert [int(r.split("\t")[0]) for p in pages for r in p.splitlines()[2:]] == list(range(1, 53))
+    run(query)
+    assert run(command+"0").startswith("E")

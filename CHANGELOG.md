@@ -1,3 +1,9 @@
+# 0.18.0 · Haltestellen auf der Karte
+
+- Haltestellen im aktuellen Ausschnitt auf Wunsch laden, mit 7 und 9 auswählen und mit der Mitte alle gelieferten Abfahrten ohne Favoritenfilter öffnen.
+- Links und rechts blättern durch die Fahrten. Zurück führt zur Karte. GPS bleibt über 5 erreichbar.
+- Server und JAR gemeinsam aktualisieren. Die Kartenpakete bleiben gültig. [Details](docs/Karten.md)
+
 # 0.17.0 · Apps sortieren und ausblenden
 
 - W995 & Konten → Hauptmenü anpassen im Dashboard. Alle neun Apps inklusive Karten mit der Maus oder über Pfeile verschieben, per Häkchen einblenden und speichern.

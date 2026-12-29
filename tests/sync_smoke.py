@@ -42,6 +42,13 @@ d.api_for=lambda *_:demo
 c.settings=lambda *_:None
 original=d.operate
 d.transit.board=lambda colours=False:"B\t16:27\nH\tKöln\tok\n9\t16:31\t4\tL1\tDüsseldorf\te2001a,ffffff,h"
+from datetime import datetime, timezone, timedelta
+map_queries=[]
+def map_platforms(lat, lon):
+    map_queries.append((lat,lon))
+    return [(lat+i*.0007,lon,dict(id=str(i),name="Bus "+str(i))) for i in range(2)]
+d.transit.platforms=map_platforms
+d.transit.departures=lambda stop: [(datetime.now(timezone.utc)+timedelta(minutes=i+2), 0, False, "142", "Nord", None) for i in range(20)]
 asked=[]
 
 
@@ -200,6 +207,7 @@ with subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,
     Path("build/sync.log").write_bytes(log)
     print(log.decode(errors="replace")[-1400:],"SYNC_OK" if b"SYNC_OK" in log else "SYNC_FAILED")
     assert b"SYNC_OK" in log and demo.writes==[("b","0")]
+    assert len(map_queries)==1,map_queries
     assert asked==[(53.45877,-9.95655,12)]
     assert sorted(uploaded)==sorted([("COPY.JPG",one),("ö 2.jpg",two)]),[(n,len(x)) for n,x in uploaded]
     assert len(dropped)==3,dropped

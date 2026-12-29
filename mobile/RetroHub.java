@@ -5,7 +5,7 @@ import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
 public class RetroHub extends MIDlet implements CommandListener, Runnable {
-    static final String VERSION="0.17.0";
+    static final String VERSION="0.18.0";
     private List menu,options,layouts,previews;
     private volatile boolean previewAllowed;
     private Displayable parent;

@@ -6,6 +6,8 @@ import javax.microedition.lcdui.*;
 /** Departure board. One page per stop, minutes count down without network traffic. */
 public final class Departures extends Canvas {
     private final PhonePlanner owner;
+    Maps map;
+    int batch,batches;
     private final String clock;
     private final String[] names;
     private final boolean[] failed;
@@ -111,9 +113,17 @@ public final class Departures extends Canvas {
     }
 
     protected void keyPressed(int key) {
-        if(key==KEY_NUM0) { owner.reload(); return; }
+        if(key==KEY_NUM0) {
+            if(map!=null) map.rides(0); else owner.reload();
+            return;
+        }
         int action=getGameAction(key);
         if(action==LEFT || action==RIGHT) {
+            if(map!=null) {
+                int next=batch+(action==RIGHT?1:-1);
+                if(next>=0 && next<batches) map.rides(next,false);
+                return;
+            }
             page=(page+(action==RIGHT?1:names.length-1))%names.length;
             first=0;
         } else if(action==DOWN) {
@@ -148,7 +158,7 @@ public final class Departures extends Canvas {
         g.setColor(0x101c30);
         g.fillRect(0,0,w,h);
         g.drawImage(icon(),6,top/2,Graphics.LEFT|Graphics.VCENTER);
-        String count=names.length==1?"":(page+1)+"/"+names.length;
+        String count=map!=null && batches>1?"< "+(batch+1)+"/"+batches+" >":names.length==1?"":(page+1)+"/"+names.length;
         int right=w-7-normal.stringWidth(count);
         label(g,bold,names[page],36,(top-line)/2,right-42,0xffffff);
         label(g,normal,count,right,(top-line)/2,w-right,0xaedaff);
