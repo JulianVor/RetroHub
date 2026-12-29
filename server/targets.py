@@ -8,24 +8,40 @@ from . import favorites, transit
 EXPIRED = "E\tBitte Richtung neu wählen."
 
 
-def groups(stop, routes):
-    """Destinations with the same next stop lie in the same direction. Only where that shortens the choice."""
+def lines_of(pairs):
+    return transit.clean(", ".join(sorted({line for line, _ in pairs}, key=transit.natural)), 64)
+
+
+def directions(stop, routes):
+    """One entry per direction, which means per next stop. Only trips without a known next stop stay single."""
+    pairs = {(line, name) for name, lines in routes.items() for line in lines}
     try:
-        ways = transit.following(stop, {(line, name) for name, lines in routes.items() for line in lines})
+        ways = transit.following(stop, pairs)
     except Exception:
-        return []
-    found = {}
-    for name, lines in routes.items():
-        for line in lines:
-            if (line, name) in ways:
-                found.setdefault(ways[line, name], set()).add((line, name))
+        ways = {}
+    found, rest = {}, {}
+    for line, name in pairs:
+        if (line, name) in ways:
+            found.setdefault(ways[line, name], set()).add((line, name))
+        else:
+            rest.setdefault(name, set()).add((line, name))
+    if len(found) == 1 and not rest:
+        # Everything leaves the same way. Only the destinations tell trips apart.
+        found, rest = {}, {name: {(line, name) for line in lines} for name, lines in routes.items()}
     out = []
-    for way, pairs in sorted(found.items(), key=lambda item: item[0].casefold()):
-        if 1 < len({name for _, name in pairs}) and len(pairs) < sum(map(len, routes.values())):
-            label = transit.Group("über "+way)
-            label.pairs = frozenset(pairs)
-            out.append((label, transit.clean(", ".join(sorted({line for line, _ in pairs}, key=transit.natural)), 64)))
-    return out
+    for way, members in found.items():
+        names = {name for _, name in members}
+        only = min(names)
+        # A direction with one destination carries its name, unless that place is reached another way too.
+        alone = len(names) == 1 and len(members) == len(routes[only])
+        out.append((only if alone else "über "+way, members))
+    out.sort(key=lambda item: (not item[0].startswith("über "), item[0].casefold()))
+    labels = []
+    for name, members in out+sorted(rest.items(), key=lambda item: item[0].casefold()):
+        label = transit.Group(name)
+        label.pairs = frozenset(members)
+        labels.append((label, lines_of(members)))
+    return labels
 
 
 def menu(dev, text):
@@ -49,9 +65,7 @@ def menu(dev, text):
         for when, _, _, line, name, _ in rows:
             if name and timedelta(seconds=-30) <= when-now < timedelta(hours=24):
                 routes.setdefault(name, set()).add(line)
-        labels = [(name, transit.clean(", ".join(sorted(lines, key=transit.natural)), 64))
-                  for name, lines in sorted(routes.items(), key=lambda pair: pair[0].casefold())]
-        labels = groups(stop, routes)+labels
+        labels = directions(stop, routes)
         token, offset = secrets.token_hex(6), 0
         menus[token] = stop["id"], labels
         while len(menus) > 8:

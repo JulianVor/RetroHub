@@ -118,7 +118,7 @@ def test_directions_from_the_course(geofox, monkeypatch):
     station = {k: v for k, v in STATION.items() if k != "serviceTypes"}
     dev = dict(verified=True, near=[dict(id="hvv:Master:1", name="Pferdeweg (Nord)", station=station)])
     menu = d.operate({}, dev, "dest near 0", None).splitlines()
-    assert menu[1:] == ["über Krankenhaus Mariahilf\t141, 146", "AIRBUS\t146", "Meckelfeld\t141", "Neugraben\t141"]
+    assert menu[1:] == ["über Krankenhaus Mariahilf\t141, 146", "Meckelfeld\t141"]
     asked = [body for name, body in calls if name == "departureCourse"]
     assert len(asked) == 3 and all(b["segments"] == "AFTER" and b["station"] == station for b in asked)
     assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:00\.000\+0[12]00", b["time"]) for b in asked)
@@ -127,4 +127,4 @@ def test_directions_from_the_course(geofox, monkeypatch):
     # Without courses every destination is still there.
     t.nexts.clear()
     state["code"] = "ERROR_ROUTE"
-    assert d.operate({}, dev, "dest near 0", None).splitlines()[1:] == menu[2:]
+    assert d.operate({}, dev, "dest near 0", None).splitlines()[1:] == ["AIRBUS\t146", "Meckelfeld\t141", "Neugraben\t141"]

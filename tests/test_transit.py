@@ -313,8 +313,8 @@ def real(ui, monkeypatch):
 def test_directions_are_grouped(real):
     send, asked, _ = real
     menu = send("dest near 0").splitlines()
-    assert menu[1:3] == ["über Berkefeldweg\t141, 241", "über Krankenhaus Mariahilf\t141, 146, 241"]
-    assert len(menu) == 3+8 and not any("Fuchsberg" in row for row in menu)
+    # Each direction once, without the destinations it consists of.
+    assert menu[1:] == ["über Berkefeldweg\t141, 241", "über Krankenhaus Mariahilf\t141, 146, 241", "Freizeitbad MidSommerland\t146"]
     prefix = "to "+menu[0].split("\t")[1]
     for command in ("stop 0", "rides 12345678 0 0", "ridepage 12345678 0 0"):
         board = send(f"{prefix} 1 {command}").splitlines()
@@ -331,7 +331,7 @@ def test_favorites_group_only_chosen_lines(real):
     t.stops([dict(id=STOP, name="Pferdeweg", lines=[dict(key=["VB", "141", w], to=[]) for w in "01"])])
     ref = send("bus 3").splitlines()[0].split("\t")[2]
     menu = send(f"dest saved {ref} 0").splitlines()
-    assert menu[1:3] == ["über Berkefeldweg\t141", "über Krankenhaus Mariahilf\t141"] and len(menu) == 7
+    assert menu[1:3] == ["über Berkefeldweg\t141", "über Krankenhaus Mariahilf\t141"] and len(menu) == 3
     assert "S Neugraben" not in send("to "+menu[0].split("\t")[1]+" 0 bus 3")
 
 
@@ -343,6 +343,26 @@ def test_grouping_never_blocks_the_choice(real):
     events.fail = [OSError()]
     menu = send("dest near 0")
     assert "über" not in menu and len(menu.splitlines()) == 9
+
+
+def test_missing_stop_follows_its_line(real, monkeypatch):
+    send, _, events = real
+    monkeypatch.setitem(globals(), "REAL", [r[:3]+("",) if r[2] == "Bostelbek" else r for r in REAL])
+    assert len(send("dest near 0").splitlines()) == 4
+    # Unknown lines stay on their own, below the directions.
+    monkeypatch.setitem(globals(), "REAL", [r[:3]+("",) if r[2] == "Vorderkamp" else r for r in REAL])
+    t.nexts.clear()
+    assert send("dest near 0").splitlines()[1:] == ["über Berkefeldweg\t141", "über Krankenhaus Mariahilf\t141, 146, 241",
+                                                  "Freizeitbad MidSommerland\t146", "Vorderkamp\t241"]
+
+
+def test_same_destination_two_ways(real, monkeypatch):
+    send, _, _ = real
+    monkeypatch.setitem(globals(), "REAL", [("1", "0", "Markt", "Nord"), ("2", "0", "Markt", "Süd"), ("3", "0", "Hafen", "West")])
+    menu = send("dest near 0").splitlines()
+    assert menu[1:] == ["über Nord\t1", "über Süd\t2", "Hafen\t3"]
+    board = send("to "+menu[0].split("\t")[1]+" 1 stop 0").splitlines()
+    assert [r.split("\t")[0] for r in board[2:]] == ["2"]
 
 
 def test_one_common_direction_is_no_group(real, monkeypatch):

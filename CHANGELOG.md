@@ -1,3 +1,9 @@
+# 0.24.1 · Kurze Richtungsliste
+
+- Unter **5 → Richtung** ersetzen die zusammengefassten Richtungen jetzt die Einzelziele, statt nur darüber zu stehen.
+- Fehlt bei einer Fahrt die nächste Haltestelle, gilt die der gleichen Linie und Richtung.
+- Nur den Server aktualisieren. Das JAR 0.24.0 bleibt.
+
 # 0.24.0 · Nach Hause
 
 - Heimatadresse im Dashboard unter **Abfahrten → Nach Hause** festlegen. Sie liegt verschlüsselt auf dem Server.

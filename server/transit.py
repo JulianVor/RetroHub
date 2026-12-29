@@ -24,7 +24,7 @@ from . import hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.24.0"
+VERSION = "0.24.1"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -271,7 +271,16 @@ def following(stop, pairs):
         while len(nexts) >= 32:
             del nexts[next(iter(nexts))]
         nexts[stop["id"]] = known
-    return {k: name for k, (_, name) in known.items() if name}
+    ways = {k: name for k, (_, name) in known.items() if name}
+    # Trips of one line and direction leave the same way, so the others tell about a missing one.
+    same = {}
+    for k, x in trips.items():
+        if k in ways:
+            same.setdefault(tuple(direction(x)), set()).add(ways[k])
+    for k, x in trips.items():
+        if k not in ways and len(same.get(tuple(direction(x)), ())) == 1:
+            ways[k] = min(same[tuple(direction(x))])
+    return ways
 
 
 def departures(stop):
