@@ -3,7 +3,7 @@ import java.util.*;
 import javax.microedition.lcdui.*;
 
 /** Offline maps: list, download and the screens around the map. */
-final class Maps implements CommandListener,Runnable {
+final class Maps implements CommandListener,Runnable,MapStore.Asker {
     private final Display display;
     private final Displayable home;
     final DeviceLink link;
@@ -26,6 +26,8 @@ final class Maps implements CommandListener,Runnable {
     private Departures board;
     private final Command favorite=new Command("Favorit",Command.SCREEN,2);
     private int batch;
+    private final Command info=new Command("Details",Command.SCREEN,1);
+    private final Command apply=new Command("Anzeigen",Command.OK,1);
     private final Command more=new Command("Optionen",Command.OK,1);
     private final Command find=new Command("Suchen",Command.OK,1);
     private final Command details=new Command("Details",Command.SCREEN,1);
@@ -36,12 +38,17 @@ final class Maps implements CommandListener,Runnable {
     static final String GROUPS="SRICKBDAPGTOWX";
     private static final String[] NAMES={"Supermarkt","Restaurant","Imbiss","Café und Eis","Kiosk und Tabak","Bäcker","Drogerie","Apotheke",
         "Bar und Kneipe","Geldautomat und Bank","Tankstelle","Post und Pakete","Toilette","Andere Läden"};
-    private List list,options,results,groups;
+    private List list,options,results,layers,settings;
     private TextBox shopName;
     private PlaceList places;
     private Vector near;
     private Form card;
-    private char group;
+    private PlaceList.Place shown;
+    /** Where the details lead back to. */
+    private Displayable origin;
+    private Command middle;
+    /** The list holds the shops of the map, not hits of a search. */
+    private boolean fromMap;
     private boolean onlyOpen,own,remote;
     private int fromX,fromY;
     private String[] holidays={""};
@@ -194,7 +201,7 @@ final class Maps implements CommandListener,Runnable {
     private void map(MapStore.Area a) {
         area=a;
         view=new MapView(this,a);
-        view.addCommand(locate);
+        view.addCommand(middle=locate);
         view.addCommand(more);
         view.addCommand(back);
         view.turn(angle());
@@ -261,56 +268,83 @@ final class Maps implements CommandListener,Runnable {
             } else map(area);
         } else if(d==view) {
             if(c==back) { int at=place(area); leave(); list(at); show(list); }
-            else if(c==locate || c==times) view.middle();
+            else if(c==locate || c==times || c==info) view.middle();
             else if(c==more) {
                 options=new List("Karte "+area.name,List.IMPLICIT);
-                options.append("Läden in der Nähe",null);
+                options.append(SHOW,null);
+                options.append(NAMED,null);
                 options.append(area==store.live?"Ort suchen":"Straße oder Ort suchen",null);
                 options.append(view.rough()?"Standort ausschalten":view.tracking()?"GPS ausschalten":"GPS einschalten",null);
-                options.append("Ganze Karte zeigen",null);
-                options.append("Hilfe und Quelle",null);
-                options.append("Drehung: "+(blind && turn==0?"Hochformat (kein Sensor)":TURN[turn]),null);
-                if(link!=null && area!=store.live) options.append("Online nachladen: "+(store.online?"Ein":"Aus"),null);
-                if(area==store.live) options.append("Kartentyp: "+(area.hike?"Wandern":"Standard"),null);
-                options.append(view.hasStops()?"Haltestellen neu laden":"Haltestellen",null);
-                if(view.hasStops()) options.append("Haltestellen ausblenden",null);
-                if(places!=null) options.append(LAST,null);
+                options.append(WHOLE,null);
+                if(view.layers()) options.append(AGAIN,null);
+                if(view.shops().size()>0) options.append(LISTED,null);
+                if(places!=null && !fromMap) options.append(LAST,null);
                 if(view.pin!=null) options.append(UNPIN,null);
+                options.append(SETTINGS,null);
                 options.addCommand(back);
                 show(options);
             }
         } else if(d==options) {
             if(c==back) { show(view); return; }
             String picked=options.getString(options.getSelectedIndex());
-            int i=options.getSelectedIndex()-1;
-            if(picked.equals("Haltestellen ausblenden")) {
-                view.hideStops();
-                view.removeCommand(times); view.addCommand(locate);
-                show(view);
-            } else if(picked.startsWith("Haltestellen")) {
-                if(link==null) { alert("Für Haltestellen zuerst W995 koppeln.",options); return; }
-                view.enableStops();
-                view.removeCommand(locate); view.addCommand(times);
-                show(view);
-            } else if(i==-1) {
-                if(!area.shops() && !view.online()) {
-                    alert("Diese Karte enthält noch keine Läden. Im Dashboard „Kartendaten erneuern“ wählen, dann hier in der Kartenliste „Aktualisieren“.",options);
-                    return;
+            if(picked.equals(SHOW)) {
+                layers=new List("Auf der Karte zeigen",List.MULTIPLE);
+                layers.append("Haltestellen",null);
+                for(int k=0;k<NAMES.length;k++) layers.append(NAMES[k],ShopIcon.of(GROUPS.charAt(k)));
+                layers.append("Nur geöffnete Läden",null);
+                layers.setSelectedIndex(0,view.hasStops());
+                for(int k=0;k<NAMES.length;k++) layers.setSelectedIndex(k+1,view.kinds.indexOf(GROUPS.charAt(k))>=0);
+                layers.setSelectedIndex(layers.size()-1,view.onlyOpen);
+                layers.addCommand(apply); layers.addCommand(back);
+                show(layers);
+            } else if(picked.equals(NAMED)) {
+                if(!shops(options)) return;
+                onlyOpen=false;
+                if(shopName==null) {
+                    shopName=new TextBox("Name oder Küche","",40,TextField.ANY);
+                    shopName.addCommand(find); shopName.addCommand(back);
                 }
-                groups=new List("Was suchst du?",List.IMPLICIT);
-                groups.append("Nach Name suchen …",null);
-                for(int k=0;k<NAMES.length;k++) groups.append(NAMES[k],null);
-                groups.addCommand(back);
-                show(groups);
-            } else if(picked.equals(LAST)) show(places);
-            else if(picked.startsWith("Kartentyp")) {
+                show(shopName);
+            } else if(picked.equals(AGAIN)) { view.reload(); show(view); }
+            else if(picked.equals(LISTED)) listed();
+            else if(picked.equals(LAST)) show(places);
+            else if(picked.equals(UNPIN)) { view.pin=null; show(view); }
+            else if(picked.equals(WHOLE)) { view.whole(); show(view); }
+            else if(picked.equals(SETTINGS)) settings();
+            else if(picked.endsWith("suchen")) {
+                if(input==null) {
+                    input=new TextBox("Straße oder Ort","",40,TextField.ANY);
+                    input.addCommand(find); input.addCommand(back);
+                }
+                show(input);
+            } else {
+                if(view.tracking()) view.untrack(); else view.track(true);
+                show(view);
+            }
+        } else if(d==layers) {
+            if(c==back) { show(view); return; }
+            if(c!=apply) return;
+            String kinds="";
+            for(int k=0;k<GROUPS.length();k++) if(layers.isSelected(k+1)) kinds+=GROUPS.charAt(k);
+            if(layers.isSelected(0) && link==null) { alert("Für Haltestellen zuerst W995 koppeln.",layers); return; }
+            if(kinds.length()>0 && !shops(layers)) return;
+            show(view);
+            if(layers.isSelected(0)!=view.hasStops()) { if(view.hasStops()) view.hideStops(); else view.enableStops(); }
+            view.showShops(kinds,layers.isSelected(layers.size()-1));
+        } else if(d==settings) {
+            if(c==back) { show(options); return; }
+            String picked=settings.getString(settings.getSelectedIndex());
+            if(picked.startsWith("Kartentyp")) {
                 // A new view, so that no tile of the other type stays or arrives late.
-                boolean on=view.tracking(), rough=view.rough();
+                boolean on=view.tracking(), rough=view.rough(), stops=view.hasStops(), only=view.onlyOpen;
+                String kinds=view.kinds;
                 leave();
                 area.hike=!area.hike;
                 store.remember();
                 map(area);
                 if(on) view.track(!rough);
+                if(stops) view.enableStops();
+                view.showShops(kinds,only);
             }
             else if(picked.startsWith("Drehung")) {
                 turn=(turn+1)%3;
@@ -326,49 +360,28 @@ final class Maps implements CommandListener,Runnable {
                 show(view);
                 view.say(store.online?COST:"Nur noch gespeicherte Kartenteile");
             }
-            else if(i==0) {
-                if(input==null) {
-                    input=new TextBox("Straße oder Ort","",40,TextField.ANY);
-                    input.addCommand(find); input.addCommand(back);
-                }
-                show(input);
-            } else if(i==3) {
+            else {
                 Form f=new Form("Karten");
-                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: ungefährer Standort über Mobilfunk\nGenauer: GPS unter Optionen\n0: ganze Karte\n\nHandy drehen: Querformat. Die Tasten unter dem Bildschirm behalten ihre Aufgabe, auch ohne Beschriftung. Fest einstellen unter Optionen, Drehung.\n\nHaltestellen (online)\nAutomatisch nachladen bei Bewegung. Ausblenden stoppt den Abruf.\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
-                    +(link==null?"":"Online geladen seit dem Öffnen: "+view.received()+"\n\n")
+                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: ungefährer Standort über Mobilfunk\nGenauer: GPS unter Optionen\n0: ganze Karte\n\nHandy drehen: Querformat. Die Tasten unter dem Bildschirm behalten ihre Aufgabe, auch ohne Beschriftung. Fest einstellen unter Optionen, Einstellungen, Drehung.\n\n"
+                    +"Einblenden\nHaltestellen und Läden ankreuzen, dann Anzeigen. Beim Bewegen lädt die Karte nach.\n7 / 9: wechseln\nMitte: Abfahrten oder Details\n5: Standort\nPunkt am Laden: grün offen, gelb schließt bald, rot zu\nAbfahrten: links / rechts blättern, 0 neu laden\n\n"
+                    +(link==null?"":"Kartenteile online seit dem Öffnen: "+view.received()+"\n\n")
                     +(area.hike?"Wanderwege\nRot: Fernweg\nOrange: regional\nViolett: örtlich\nSchild: Nummer oder Wegzeichen\nGestrichelt: Pfad oder Feldweg\n\n"
                         +"Zeichen\nDreieck: Gipfel mit Höhe\nHaus: Hütte oder Campingplatz\nStern: Aussicht\nTropfen: Trinkwasser\nBlaues Viereck: Parkplatz\nPfeil: Wegweiser\n\n":"")
                     +"Kartendaten: OpenFreeMap © OpenMapTiles, Data from OpenStreetMap (openstreetmap.org/copyright)");
                 f.addCommand(back);
                 show(f);
-            } else {
-                if(i==1) { if(view.tracking()) view.untrack(); else view.track(true); }
-                else if(i==2) view.whole();
-                else view.pin=null;
-                show(view);
             }
-        } else if(d==groups) {
-            if(c==back) { show(view); return; }
-            int i=groups.getSelectedIndex();
-            onlyOpen=false;
-            if(i>0) { group=GROUPS.charAt(i-1); task("places"); return; }
-            group=0;
-            if(shopName==null) {
-                shopName=new TextBox("Name oder Küche","",40,TextField.ANY);
-                shopName.addCommand(find); shopName.addCommand(back);
-            }
-            show(shopName);
         } else if(d==shopName) {
-            if(c==back) show(groups);
+            if(c==back) show(view);
             else if(MapStore.fold(shopName.getString().trim()).length()<2) alert("Bitte mindestens zwei Buchstaben eingeben, zum Beispiel Edeka oder Pizza.",shopName);
             else task("places");
         } else if(d==places) {
-            if(c==back) show(groups);
+            if(c==back) show(fromMap?(Displayable)view:shopName);
             else if(c==details) details();
             else { onlyOpen=c==filter; task("places"); }
         } else if(d==card) {
-            PlaceList.Place p=places.selected();
-            if(c==back) show(places);
+            PlaceList.Place p=shown;
+            if(c==back) show(origin);
             else if(c==call) call(p.phone);
             else { view.show(p.name,p.x,p.y); show(view); }
         } else if(d==input) {
@@ -391,12 +404,70 @@ final class Maps implements CommandListener,Runnable {
     }
 
     private static final String COST="Lädt übers Netz, je Bild etwa 50 KB";
-    private static final String LAST="Letzte Treffer", UNPIN="Markierung entfernen";
+    private static final String LAST="Letzte Treffer", UNPIN="Markierung entfernen",
+        SHOW="Einblenden", NAMED="Läden nach Name suchen", WHOLE="Ganze Karte zeigen", AGAIN="Eingeblendetes neu laden",
+        LISTED="Eingeblendete Läden als Liste", SETTINGS="Einstellungen";
+
+    private void settings() {
+        settings=new List(SETTINGS,List.IMPLICIT);
+        settings.append("Drehung: "+(blind && turn==0?"Hochformat (kein Sensor)":TURN[turn]),null);
+        if(link!=null && area!=store.live) settings.append("Online nachladen: "+(store.online?"Ein":"Aus"),null);
+        if(area==store.live) settings.append("Kartentyp: "+(area.hike?"Wandern":"Standard"),null);
+        settings.append("Hilfe und Quelle",null);
+        settings.addCommand(back);
+        show(settings);
+    }
+
+    /** Are there any shops to look for? */
+    private boolean shops(Displayable from) {
+        if(area.shops() || view.online()) return true;
+        alert("Diese Karte enthält noch keine Läden. Im Dashboard „Kartendaten erneuern“ wählen, dann hier in der Kartenliste „Aktualisieren“.",from);
+        return false;
+    }
+
+    /** Inside an offline map its own shops are quicker and free. */
+    boolean remote(int x,int y) {
+        int reach=area.reach();
+        return view!=null && view.online() && (!area.shops() || Math.abs(x-area.x)>reach || Math.abs(y-area.y)>reach);
+    }
+
+    /** The middle key does what fits the selected marker. */
+    void selection() {
+        if(view==null || middle==null) return;
+        Command next=!view.layers()?locate:view.shop()!=null || !view.hasStops()?info:times;
+        // With both layers the label stays between two markers, so that it does not flicker.
+        if(next==middle || view.selected<0 && view.hasStops() && view.kinds.length()>0 && middle!=locate) return;
+        view.removeCommand(middle);
+        view.addCommand(middle=next);
+    }
+
+    private void from() {
+        own=view.here();
+        fromX=own?view.gx:view.cx; fromY=own?view.gy:view.cy;
+    }
+
+    /** What the map shows, sorted by distance. */
+    private void listed() {
+        from();
+        Vector all=view.shops();
+        near=new Vector();
+        for(int i=0;i<all.size();i++) {
+            PlaceList.Place p=(PlaceList.Place)all.elementAt(i);
+            double x=p.x-fromX,y=p.y-fromY;
+            p.distance=x*x+y*y;
+            int slot=near.size();
+            while(slot>0 && ((PlaceList.Place)near.elementAt(slot-1)).distance>p.distance) slot--;
+            near.insertElementAt(p,slot);
+        }
+        fromMap=true;
+        onlyOpen=view.onlyOpen;
+        nearby();
+    }
 
     /** The offline map ends here, the server has more. */
     void offer() {
         Form ask=new Form("Näher heran");
-        ask.append("Diese Karte enthält keine genauere Stufe. Online geht es näher, auch über Mobilfunk, mit etwa 50 KB je Bild. Online nachladen einschalten?\n\nAusschalten: Optionen der Karte.");
+        ask.append("Diese Karte enthält keine genauere Stufe. Online geht es näher, auch über Mobilfunk, mit etwa 50 KB je Bild. Online nachladen einschalten?\n\nAusschalten: Optionen, Einstellungen.");
         ask.addCommand(connect); ask.addCommand(back);
         show(ask);
     }
@@ -408,7 +479,20 @@ final class Maps implements CommandListener,Runnable {
 
     private void details() {
         PlaceList.Place p=places.selected();
-        if(p==null) return;
+        if(p!=null) card(p,places);
+    }
+
+    /** From the map. */
+    void details(PlaceList.Place p) {
+        if(busy || closed) return;
+        from();
+        p.far=view.distance(fromX,fromY,p.x,p.y);
+        card(p,view);
+    }
+
+    private void card(PlaceList.Place p,Displayable from) {
+        shown=p;
+        origin=from;
         card=new Form(p.name);
         String text=p.now.text+"\n"+p.far+(own?" ab Standort":" ab Kartenmitte");
         if(p.kind.length()>0) text+="\n"+p.kind;
@@ -419,12 +503,13 @@ final class Maps implements CommandListener,Runnable {
             card.append(new StringItem("Telefon\n",p.phone));
             card.addCommand(call);
         }
-        card.addCommand(onMap); card.addCommand(back);
+        if(from!=view) card.addCommand(onMap);
+        card.addCommand(back);
         show(card);
     }
 
     private void nearby() {
-        String title=group==0?"„"+shopName.getString().trim()+"“":NAMES[GROUPS.indexOf(group)];
+        String title=fromMap?"Läden auf der Karte":"„"+shopName.getString().trim()+"“";
         Date now=new Date();
         Calendar c=Calendar.getInstance();
         c.setTime(now);
@@ -439,7 +524,7 @@ final class Maps implements CommandListener,Runnable {
         places=new PlaceList(title,note,near,new Runnable() { public void run() { if(display.getCurrent()==places) details(); } });
         // On a Canvas the W995 puts SCREEN on the middle key and OK on the left one.
         if(near.size()>0) places.addCommand(details);
-        places.addCommand(onlyOpen?everything:filter);
+        if(!fromMap) places.addCommand(onlyOpen?everything:filter);
         places.addCommand(back);
         show(places);
     }
@@ -488,11 +573,9 @@ final class Maps implements CommandListener,Runnable {
 
     private void task(String what) {
         if(what.equals("places")) {
-            own=view.here();
-            fromX=own?view.gx:view.cx; fromY=own?view.gy:view.cy;
-            // Inside an offline map its own shops are quicker and free.
-            int reach=area.reach();
-            remote=view.online() && (!area.shops() || Math.abs(fromX-area.x)>reach || Math.abs(fromY-area.y)>reach);
+            fromMap=false;
+            from();
+            remote=remote(fromX,fromY);
         }
         busy=true;
         cancelled=false;
@@ -508,7 +591,9 @@ final class Maps implements CommandListener,Runnable {
         new Thread(this).start();
     }
 
-    void note(final String text) {
+    public boolean stopped() { return cancelled; }
+
+    public void note(final String text) {
         later(new Runnable() { public void run() { if(busy && !cancelled && state!=null) state.setText(text); } });
         percent=-1;
     }
@@ -531,8 +616,8 @@ final class Maps implements CommandListener,Runnable {
                 if(at.length!=2) throw new IOException("Bitte zuerst den Server aktualisieren.");
                 store.live.viewX=Integer.parseInt(at[0]); store.live.viewY=Integer.parseInt(at[1]); store.live.viewZoom=13;
             }
-            else if(action.equals("places") && remote) near=MapStore.remotePlaces(link,group,group==0?shopName.getString():"",fromX,fromY,onlyOpen,holidays,this);
-            else if(action.equals("places")) near=MapStore.places(area,group,group==0?shopName.getString():"",fromX,fromY,onlyOpen,50,holidays,this);
+            else if(action.equals("places") && remote) near=MapStore.remotePlaces(link,(char)0,shopName.getString(),fromX,fromY,onlyOpen,50,holidays,this);
+            else if(action.equals("places")) near=MapStore.places(area,(char)0,shopName.getString(),fromX,fromY,onlyOpen,50,holidays,this);
             else if(action.equals("find")) {
                 found=area==store.live?new Vector():MapStore.search(area,input.getString(),40,this);
                 if(found.size()==0 && !cancelled && view.online()) found=MapStore.remoteSearch(link,input.getString());
@@ -552,8 +637,8 @@ final class Maps implements CommandListener,Runnable {
         if(closed) return;
         if(action.equals("rides")) { transitResult(error); return; }
         if(action.equals("places")) {
-            if(error!=null) alert(error,groups);
-            else if(cancelled) show(groups);
+            if(error!=null) alert(error,shopName);
+            else if(cancelled) show(shopName);
             else nearby();
             return;
         }

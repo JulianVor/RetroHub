@@ -522,26 +522,32 @@ final class MapStore {
         return out;
     }
 
+    /** Who waits for a search. */
+    interface Asker {
+        boolean stopped();
+        void note(String text);
+    }
+
     /** Asks until the server is done. Null after a cancel. */
-    static byte[] patient(DeviceLink link,String command,Maps ui) throws Exception {
+    static byte[] patient(DeviceLink link,String command,Asker ui) throws Exception {
         for(int n=0;n<60;n++) {
             byte[] data=link.fetch(command);
-            if(ui.cancelled) return null;
+            if(ui.stopped()) return null;
             if(data.length!=4 || data[0]!='W') return data;
             ui.note("Frage den Ladendienst … "+(n+1)*2+" s");
-            for(int s=0;s<10 && !ui.cancelled;s++) Thread.sleep(waiting);
-            if(ui.cancelled) return null;
+            for(int s=0;s<10 && !ui.stopped();s++) Thread.sleep(waiting);
+            if(ui.stopped()) return null;
         }
         throw new IOException("Der Ladendienst antwortet nicht. Bitte später erneut versuchen.");
     }
 
     static int waiting=200;
 
-    static Vector remotePlaces(DeviceLink link,char group,String text,int x,int y,boolean open,String[] holidays,Maps ui) throws Exception {
+    static Vector remotePlaces(DeviceLink link,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Asker ui) throws Exception {
         byte[] data=patient(link,"map shops "+(group==0?'0':group)+" "+x+" "+y+(group==0?" "+text.trim():""),ui);
         if(data==null) return new Vector();
         if(data.length<4 || data[0]!='H' || data[1]!='\t') throw new IOException(refusal(data));
-        return read(new ByteArrayInputStream(data),group,"",x,y,open,50,holidays,ui);
+        return read(new ByteArrayInputStream(data),group,"",x,y,open,limit,holidays,ui);
     }
 
     static Vector remoteSearch(DeviceLink link,String text) throws Exception {
@@ -556,13 +562,13 @@ final class MapStore {
     }
 
     /** Nearest places of one category, or with a text in name or kind when the category is 0. */
-    static Vector places(Area a,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Maps ui) throws Exception {
+    static Vector places(Area a,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Asker ui) throws Exception {
         FileConnection f=(FileConnection)Connector.open(a.url+file(0,1,0),Connector.READ);
         try { return read(f.openInputStream(),group,text,x,y,open,limit,holidays,ui); }
         finally { f.close(); }
     }
 
-    private static Vector read(InputStream in,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Maps ui) throws Exception {
+    private static Vector read(InputStream in,char group,String text,int x,int y,boolean open,int limit,String[] holidays,Asker ui) throws Exception {
         Vector out=new Vector();
         Date now=new Date();
         String wish=fold(text.trim());
@@ -571,7 +577,7 @@ final class MapStore {
                 byte[] block=new byte[8192],line=new byte[1200];
                 int length=0,n,left=Integer.MAX_VALUE;
                 boolean head=true;
-                while(left>0 && !ui.cancelled && (n=in.read(block))>0) {
+                while(left>0 && !ui.stopped() && (n=in.read(block))>0) {
                     long jump=0;
                     for(int i=0;i<n && left>0;i++) {
                         if(jump>0) { int now2=(int)Math.min(jump,n-i); jump-=now2; i+=now2-1; continue; }

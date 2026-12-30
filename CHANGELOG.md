@@ -1,3 +1,12 @@
+# 0.33.0 · Läden auf der Karte einblenden
+
+- „Optionen → Einblenden“ zeigt Restaurants, Imbisse, Supermärkte und elf weitere Gruppen direkt auf der Karte, auch mehrere zusammen und zusammen mit Haltestellen.
+- Jede Gruppe hat ein Symbol, ein Punkt zeigt geöffnet, schließt bald oder geschlossen. 7 / 9 wechselt, die Mitteltaste öffnet die Details.
+- „Läden nach Name suchen“ steht direkt in den Optionen. „Läden in der Nähe“ entfällt, die eingeblendeten Läden gibt es auch als Liste.
+- Drehung, Online nachladen, Kartentyp und Hilfe stehen jetzt unter „Optionen → Einstellungen“.
+- Haltestellen bleiben beim Wechsel des Kartentyps eingeblendet.
+- Nur die JAR ändert sich. Der Server darf auf 0.32.0 bleiben.
+
 # 0.32.0 · Richtung zeigt größere Haltestellen
 
 - „Richtung“ nennt zuerst die größeren Haltestellen auf dem Weg, zum Beispiel „S Harburg Rathaus · 141, 146, 241“.

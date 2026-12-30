@@ -388,21 +388,78 @@ public class SyncSmoke extends RetroHub {
         state("!nach Vereinbarung","2026-12-22 18:00","",-1,"Zeiten in den Details");
         if(!Hours.table("480-720+840-1080,=,=,=,=,540-1440,,?").equals("Mo–Fr: 08:00–12:00, 14:00–18:00\nSa: 09:00–24:00\nSo: geschlossen\nFeiertag: nicht angegeben"))
             throw new Exception(Hours.table("480-720+840-1080,=,=,=,=,540-1440,,?"));
-        ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,options);
-        javax.microedition.lcdui.List groups=(javax.microedition.lcdui.List)field(ui,"groups",null);
-        if(groups.size()!=Maps.GROUPS.length()+1) throw new Exception("groups");
-        groups.setSelectedIndex(1,true);
-        ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,groups);
+        javax.microedition.lcdui.Command back=(javax.microedition.lcdui.Command)field(ui,"back",null);
+        int zoom=view.zoom,x=view.cx,y=view.cy;
+        view.cx=view.area.x; view.cy=view.area.y; view.zoom=13;
+        pick(ui,options,"Einblenden");
+        javax.microedition.lcdui.List layers=(javax.microedition.lcdui.List)field(ui,"layers",null);
+        reached(display,layers);
+        if(layers.size()!=Maps.GROUPS.length()+2 || !layers.getString(2).equals("Restaurant")) throw new Exception("layers");
+        javax.microedition.lcdui.Command apply=(javax.microedition.lcdui.Command)field(ui,"apply",null);
+        // Without pairing there are no stops, shops work offline.
+        layers.setSelectedIndex(0,true);
+        ui.commandAction(apply,layers);
+        if(view.hasStops() || view.layers()) throw new Exception("stops without pairing");
+        layers.setSelectedIndex(0,false);
+        layers.setSelectedIndex(1,true);
+        layers.setSelectedIndex(2,true);
+        ui.commandAction(apply,layers);
+        shown(view,"Großmarkt Süd|Immer Zu|Ohne Zeit|Trattoria|");
+        reached(display,view);
+        if(view.selected<0 || view.shop()==null || field(ui,"middle",null)!=field(ui,"info",null)) throw new Exception("shop markers");
+        // 7 and 9 change the shop, a reload keeps the choice, the middle key opens the details and Back returns to the map.
+        for(int n=0;n<4 && !view.shop().name.equals("Großmarkt Süd");n++) view.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM9);
+        if(!view.shop().name.equals("Großmarkt Süd")) throw new Exception("shop choice");
+        view.reload();
+        for(int n=0;n<250 && field(view,"loading",null)!=null;n++) Thread.sleep(20);
+        if(field(view,"loading",null)!=null || view.shop()==null || !view.shop().name.equals("Großmarkt Süd")) throw new Exception("shop choice lost");
+        view.middle();
+        javax.microedition.lcdui.Form card=(javax.microedition.lcdui.Form)await(display,javax.microedition.lcdui.Form.class);
+        if(!card.getTitle().equals("Großmarkt Süd") || text(card).indexOf("Weg 1, Ort")<0 || card.size()!=3) throw new Exception("card "+text(card));
+        ui.commandAction(back,card);
+        if(await(display,MapView.class)!=view) throw new Exception("card back");
+        // Known surroundings are not read again.
+        view.keyPressed(view.getKeyCode(javax.microedition.lcdui.Canvas.LEFT));
+        if(field(view,"loading",null)!=null) throw new Exception("needless load");
+        // The same as a list.
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"more",null),view);
+        options=(javax.microedition.lcdui.List)field(ui,"options",null);
+        pick(ui,options,"Eingeblendete Läden als Liste");
         PlaceList list=shoplist(display,null);
-        if(!names(list).equals("Immer Zu|Großmarkt Süd|Ohne Zeit|")) throw new Exception(names(list));
+        if(((java.util.Vector)field(list,"rows",null)).size()!=4) throw new Exception("layer list "+names(list));
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"details",null),list);
+        await(display,javax.microedition.lcdui.Form.class);
+        ui.commandAction(back,display.getCurrent());
+        reached(display,list);
+        ui.commandAction(back,list);
+        reached(display,view);
+        // Only open ones, then nothing.
+        pick(ui,options,"Einblenden");
+        layers=(javax.microedition.lcdui.List)field(ui,"layers",null);
+        if(!layers.isSelected(1) || !layers.isSelected(2) || layers.isSelected(3) || layers.isSelected(15)) throw new Exception("layer state");
+        layers.setSelectedIndex(15,true);
+        ui.commandAction(apply,layers);
+        shown(view,"Großmarkt Süd|Trattoria|");
+        pick(ui,options,"Einblenden");
+        layers=(javax.microedition.lcdui.List)field(ui,"layers",null);
+        for(int k=0;k<16;k++) layers.setSelectedIndex(k,false);
+        ui.commandAction(apply,layers);
+        if(view.layers() || view.selected>=0 || field(view,"stops",null)!=null || field(ui,"middle",null)!=field(ui,"locate",null)) throw new Exception("layer off");
+        // By name.
+        pick(ui,options,"Läden nach Name suchen");
+        javax.microedition.lcdui.TextBox box=(javax.microedition.lcdui.TextBox)await(display,javax.microedition.lcdui.TextBox.class);
+        box.setString("markt");
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"find",null),box);
+        list=shoplist(display,null);
+        if(!names(list).equals("Großmarkt Süd|")) throw new Exception(names(list));
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"filter",null),list);
         list=shoplist(display,list);
         if(!names(list).equals("Großmarkt Süd|") || !list.selected().now.text.startsWith("rund um")) throw new Exception("open "+names(list));
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"details",null),list);
-        javax.microedition.lcdui.Form card=(javax.microedition.lcdui.Form)await(display,javax.microedition.lcdui.Form.class);
-        if(!card.getTitle().equals("Großmarkt Süd") || text(card).indexOf("Weg 1, Ort")<0 || card.size()!=3) throw new Exception("card "+text(card));
+        card=(javax.microedition.lcdui.Form)await(display,javax.microedition.lcdui.Form.class);
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"onMap",null),card);
         if(await(display,MapView.class)!=view || !"Großmarkt Süd".equals(view.pin)) throw new Exception("shop on map");
+        view.zoom=zoom; view.cx=x; view.cy=y;
         String[] wishes={"GROSSMARKT s","pizza","größe","gibtsnicht"}, hits={"Großmarkt Süd|","Trattoria|","Bäcker Größe|",""};
         for(int i=0;i<4;i++) {
             java.util.Vector found=MapStore.places(view.area,(char)0,wishes[i],view.cx,view.cy,false,50,new String[1],ui);
@@ -410,6 +467,36 @@ public class SyncSmoke extends RetroHub {
         }
         if(MapStore.places(view.area,'S',"",view.cx,view.cy,false,2,new String[1],ui).size()!=2) throw new Exception("limit");
         if(MapStore.places(view.area,'W',"",view.cx,view.cy,false,2,new String[1],ui).size()!=0) throw new Exception("no such places");
+    }
+
+    private static void pick(Maps ui,javax.microedition.lcdui.List list,String entry) throws Exception {
+        for(int n=0;n<list.size();n++) if(list.getString(n).equals(entry)) {
+            list.setSelectedIndex(n,true);
+            ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,list);
+            return;
+        }
+        throw new Exception("no entry "+entry);
+    }
+
+    private static void reached(javax.microedition.lcdui.Display display,javax.microedition.lcdui.Displayable wanted) throws Exception {
+        for(int n=0;n<100 && display.getCurrent()!=wanted;n++) Thread.sleep(20);
+        if(display.getCurrent()!=wanted) throw new Exception("expected "+wanted+" got "+display.getCurrent());
+    }
+
+    private static void shown(MapView view,String wanted) throws Exception {
+        String have="";
+        for(int n=0;n<250;n++) {
+            String[] names=(String[])field(view,"stops",null);
+            have="";
+            if(names!=null && field(view,"loading",null)==null) {
+                names=(String[])names.clone();
+                java.util.Arrays.sort(names);
+                for(int i=0;i<names.length;i++) have+=names[i]+"|";
+                if(have.equals(wanted)) return;
+            }
+            Thread.sleep(20);
+        }
+        throw new Exception("shown "+have+" "+view.note);
     }
 
     private static void held(int x,int y,int z) {
@@ -483,6 +570,8 @@ public class SyncSmoke extends RetroHub {
             ui.commandAction((javax.microedition.lcdui.Command)field(ui,"more",null),view);
             javax.microedition.lcdui.List options=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
             int reads=javax.microedition.sensor.SensorManager.reads;
+            pick(ui,options,"Einstellungen");
+            options=(javax.microedition.lcdui.List)field(ui,"settings",null);
             for(int n=0;n<options.size();n++) if(options.getString(n).startsWith("Drehung")) options.setSelectedIndex(n,true);
             Thread.sleep(700);
             if(javax.microedition.sensor.SensorManager.reads>reads+1) throw new Exception("sensor read behind the menu");
@@ -631,9 +720,7 @@ public class SyncSmoke extends RetroHub {
         offline.commandAction((javax.microedition.lcdui.Command)field(offline,"more",null),view);
         javax.microedition.lcdui.List options=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
         shops(display,offline,view,options);
-        options.setSelectedIndex(1,true);
-        display.setCurrent(options);
-        offline.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,options);
+        pick(offline,(javax.microedition.lcdui.List)field(offline,"options",null),"Straße oder Ort suchen");
         javax.microedition.lcdui.TextBox input=(javax.microedition.lcdui.TextBox)await(display,javax.microedition.lcdui.TextBox.class);
         input.setString("grosse strasse 1");
         offline.commandAction((javax.microedition.lcdui.Command)field(offline,"find",null),input);
@@ -687,10 +774,10 @@ public class SyncSmoke extends RetroHub {
         if(Math.abs(((Integer)call(view,"micro")).intValue()-1422000)>4000) throw new Exception("scale "+call(view,"micro"));
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"more",null),view);
         javax.microedition.lcdui.List choices=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
-        int at=0;
-        while(!choices.getString(at).equals("Haltestellen")) at++;
-        choices.setSelectedIndex(at,true);
-        ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choices);
+        pick(ui,choices,"Einblenden");
+        javax.microedition.lcdui.List layers=(javax.microedition.lcdui.List)field(ui,"layers",null);
+        layers.setSelectedIndex(0,true);
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"apply",null),layers);
         if(await(display,MapView.class)!=view) throw new Exception("stop layer");
         for(int i=0;i<200 && view.selected<0;i++) Thread.sleep(20);
         if(view.selected!=0) throw new Exception("stop markers "+view.note);
@@ -756,20 +843,26 @@ public class SyncSmoke extends RetroHub {
         await(display,Departures.class);
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"back",null),panel);
         if(await(display,MapView.class)!=view || view.selected!=1) throw new Exception("back to map");
-        field(ui,"group",new Character('S'));
-        java.lang.reflect.Method task=Maps.class.getDeclaredMethod("task",new Class[]{String.class});
-        task.setAccessible(true);
-        task.invoke(ui,new Object[]{"places"});
-        PlaceList shops=shoplist(display,null);
-        if(!names(shops).startsWith("Immer Zu|Großmarkt Süd|")) throw new Exception("online shops "+names(shops));
+        // Shops from the server next to the stops. Stops come first and keep their number.
+        int stops=((String[])field(view,"stops",null)).length;
+        String chosen=((String[])field(view,"stops",null))[1];
+        view.showShops("S",false);
+        for(int n=0;n<250 && (view.shops().size()==0 || field(view,"loading",null)!=null);n++) Thread.sleep(20);
+        String[] both=(String[])field(view,"stops",null);
+        if(view.shops().size()!=3 || both.length!=stops+3 || !both[1].equals(chosen) || view.selected!=1 || view.shop()!=null) throw new Exception("online shops "+view.shops().size()+" "+view.note);
+        view.hideStops();
+        if(!view.layers() || view.hasStops() || ((String[])field(view,"stops",null)).length!=3) throw new Exception("shops alone");
+        view.enableStops();
+        for(int n=0;n<200 && ((String[])field(view,"stops",null)).length!=stops+3;n++) Thread.sleep(20);
         // The other type: new view, own pictures, own memory.
         if(ui.store.kept(true,13,view.cx>>11,view.cy>>11,false)!=null) throw new Exception("mixed types");
         ui.commandAction((javax.microedition.lcdui.Command)field(ui,"more",null),view);
         javax.microedition.lcdui.List choice=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
-        for(int i=0;i<choice.size();i++) if(choice.getString(i).equals("Kartentyp: Standard")) choice.setSelectedIndex(i,true);
-        ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choice);
+        pick(ui,choice,"Einstellungen");
+        pick(ui,(javax.microedition.lcdui.List)field(ui,"settings",null),"Kartentyp: Standard");
         MapView walk=(MapView)field(ui,"view",null);
         if(walk==view || !ui.store.live.hike || walk.cx!=view.cx) throw new Exception("type");
+        if(!walk.hasStops() || !walk.kinds.equals("S")) throw new Exception("layers lost");
         for(int n=0;n<300 && pictures(walk)<2;n++) Thread.sleep(20);
         for(int n=0;n<50 && ui.store.kept(true,13,walk.cx>>11,walk.cy>>11,false)==null;n++) Thread.sleep(20);
         // Every visible tile has to be on the card before the map closes, also those that have not been started yet.

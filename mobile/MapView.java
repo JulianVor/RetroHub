@@ -129,11 +129,166 @@ final class MapView extends Canvas implements Runnable {
 
     private void apply(Window window) {
         current=window;
-        sx=window.xs; sy=window.ys; stops=window.names;
         source=window.provider; stopToken=window.token;
-        nearestStop();
+        merge();
+    }
+
+    // ---- shops in the same layer
+
+    /** Letters of Maps.GROUPS to show. */
+    String kinds="";
+    boolean onlyOpen;
+    private Vector shops=new Vector();
+    /** Shop of each marker, null for a stop. Stops come first, so that their index is the server's. */
+    private PlaceList.Place[] rows;
+    private int shopX,shopY;
+    /** Around shopX, shopY everything is known this far, in pixels at zoom 16. -1: nothing yet. */
+    private long shopReach=-1;
+    private boolean shopFailed;
+    private Load loading;
+
+    private final class Load implements Runnable,MapStore.Asker {
+        volatile boolean stop;
+
+        public boolean stopped() { return stop || closed; }
+
+        public void note(String text) {}
+
+        public void run() {
+            Vector all=new Vector();
+            String error=null;
+            long reach=Long.MAX_VALUE;
+            int x=cx,y=cy;
+            try {
+                // Moving on usually takes several steps.
+                Thread.sleep(500);
+                if(stopped()) return;
+                x=cx; y=cy;
+                boolean remote=owner.remote(x,y);
+                if(!remote && !area.shops()) throw new java.io.IOException("Hier sind keine Läden gespeichert.");
+                int limit=Math.max(15,Math.min(50,150/kinds.length()));
+                String[] holidays={""};
+                for(int k=0;k<kinds.length() && !stopped();k++) {
+                    char kind=kinds.charAt(k);
+                    Vector found;
+                    if(remote) {
+                        // The server sends the nearest 100, open or not. Beyond the last one there may be more.
+                        found=MapStore.remotePlaces(owner.link,kind,"",x,y,false,100,holidays,this);
+                        if(found.size()>=100) reach=Math.min(reach,far(found));
+                        for(int i=found.size()-1;i>=0 && onlyOpen;i--) if(((PlaceList.Place)found.elementAt(i)).now.state<=0) found.removeElementAt(i);
+                        if(found.size()>limit) found.setSize(limit);
+                    } else found=MapStore.places(area,kind,"",x,y,onlyOpen,limit,holidays,this);
+                    for(int i=0;i<found.size();i++) all.addElement(found.elementAt(i));
+                    if(found.size()>=limit) reach=Math.min(reach,far(found));
+                }
+                // The server knows about 4 km around.
+                if(remote) reach=Math.min(reach,2500000000L/Math.max(1,micro));
+            } catch(java.io.IOException ex) { error=ex.getMessage()!=null && ex.getMessage().indexOf(' ')>0?ex.getMessage():"Läden nicht erreichbar."; }
+            catch(SecurityException ex) { error="Netz- und Dateizugriff erlauben."; }
+            catch(OutOfMemoryError full) { all=new Vector(); error="Zu wenig Speicher."; }
+            catch(Throwable ex) { error="Läden nicht erreichbar."; }
+            final Vector result=all;
+            final String message=error;
+            final long far=reach;
+            final int ax=x,ay=y;
+            owner.later(new Runnable() {
+                public void run() {
+                    if(loading!=Load.this || closed) return;
+                    loading=null;
+                    shopX=ax; shopY=ay;
+                    shopFailed=message!=null;
+                    if(shopFailed) {
+                        // The old ones stay. Only another place is worth another try.
+                        shopReach=0;
+                        say(message);
+                    } else {
+                        shops=result;
+                        shopReach=far;
+                        merge();
+                        shopLookup(false);
+                    }
+                }
+            });
+        }
+    }
+
+    private static long far(Vector sorted) { return (long)Math.sqrt(((PlaceList.Place)sorted.lastElement()).distance); }
+
+    private void stopLoading() {
+        if(loading!=null) loading.stop=true;
+        loading=null;
+    }
+
+    private void shopLookup(boolean force) {
+        if(kinds.length()==0 || !visible || closed) return;
+        if(force) { stopLoading(); shopReach=-1; }
+        if(loading!=null) return;
+        if(shopReach>=0) {
+            long half=Math.max(back(across(),zoom),back(down(),zoom))/2,moved=Math.max(Math.abs(cx-shopX),Math.abs(cy-shopY));
+            // Where shops are dense only the nearest are known. A small move is no reason to ask again.
+            if(moved<=Math.max(shopReach-half,Math.max(shopReach,shopFailed?half:0)/4)) return;
+        }
+        loading=new Load();
+        new Thread(loading).start();
         repaint();
     }
+
+    /** Shows exactly these kinds. */
+    void showShops(String wanted,boolean open) {
+        if(wanted.equals(kinds) && open==onlyOpen) return;
+        stopLoading();
+        kinds=wanted;
+        onlyOpen=open;
+        shopReach=-1;
+        shopFailed=false;
+        // What is known and still wanted stays until the answer arrives.
+        Vector keep=new Vector();
+        for(int i=0;i<shops.size();i++) {
+            PlaceList.Place p=(PlaceList.Place)shops.elementAt(i);
+            if(wanted.indexOf(p.group)>=0 && (!open || p.now.state>0)) keep.addElement(p);
+        }
+        shops=keep;
+        merge();
+        shopLookup(false);
+    }
+
+    boolean layers() { return stopTimer!=null || kinds.length()>0; }
+
+    /** After the user asks, or when the network was switched. */
+    void reload() {
+        if(stopTimer!=null) { refreshStops=true; if(visible) { lookup(true); refreshStops=false; } }
+        if(kinds.length()>0) { shopReach=-1; shopLookup(true); }
+    }
+
+    Vector shops() { return shops; }
+
+    /** The selected shop, or null. */
+    PlaceList.Place shop() { return selected<0 || rows==null?null:rows[selected]; }
+
+    /** Puts stops and shops into one list of markers. A selection by hand stays. */
+    private void merge() {
+        String old=manualStop && selected>=0?sx[selected]+" "+sy[selected]+" "+stops[selected]:null;
+        int n=stopTimer!=null && current!=null?current.names.length:0,all=n+shops.size();
+        if(!layers()) { sx=sy=null; stops=null; rows=null; }
+        else {
+            int[] x=new int[all],y=new int[all];
+            String[] names=new String[all];
+            PlaceList.Place[] places=new PlaceList.Place[all];
+            for(int i=0;i<n;i++) { x[i]=current.xs[i]; y[i]=current.ys[i]; names[i]=current.names[i]; }
+            for(int i=n;i<all;i++) {
+                PlaceList.Place p=places[i]=(PlaceList.Place)shops.elementAt(i-n);
+                x[i]=p.x; y[i]=p.y; names[i]=p.name;
+            }
+            sx=x; sy=y; stops=names; rows=places;
+        }
+        selected=-1;
+        if(old!=null && stops!=null) for(int i=0;i<all;i++) if(old.equals(sx[i]+" "+sy[i]+" "+stops[i]) && visibleStop(i)) selected=i;
+        if(selected<0) nearestStop();
+        else owner.selection();
+        repaint();
+    }
+
+    // ---- stops
 
     private void cancelLookup() {
         Window old=pending;
@@ -166,7 +321,7 @@ final class MapView extends Canvas implements Runnable {
     void enableStops() {
         if(stopTimer==null) {
             stopTimer=new Timer();
-            stops=new String[0];
+            merge();
         }
         failedWindow=null;
         note=null;
@@ -180,6 +335,7 @@ final class MapView extends Canvas implements Runnable {
         visible=true;
         lookup(refreshStops);
         refreshStops=false;
+        shopLookup(false);
     }
 
     protected void hideNotify() {
@@ -195,8 +351,8 @@ final class MapView extends Canvas implements Runnable {
         windows.removeAllElements();
         failedWindow=current=null;
         refreshStops=false;
-        sx=sy=null; stops=null; selected=-1; manualStop=false;
-        repaint();
+        manualStop=false;
+        merge();
     }
 
     private boolean visibleStop(int i) {
@@ -211,20 +367,22 @@ final class MapView extends Canvas implements Runnable {
             long x=sx[i]-cx,y=sy[i]-cy,d=x*x+y*y;
             if(d<best) { best=d; selected=i; }
         }
+        owner.selection();
     }
 
     private void cycleStop(int step) {
         int i=selected;
         for(int n=0;n<stops.length;n++) {
             i=(i+step+stops.length)%stops.length;
-            if(visibleStop(i)) { selected=i; manualStop=true; note=null; repaint(); return; }
+            if(visibleStop(i)) { selected=i; manualStop=true; note=null; owner.selection(); repaint(); return; }
         }
     }
 
     void middle() {
         if(stops==null) locate();
+        else if(shop()!=null) owner.details(shop());
         else if(selected>=0) owner.rides(0);
-        else say(pending!=null?"Lade Haltestellen …":"Optionen > Haltestellen neu laden");
+        else say(pending!=null || loading!=null?"Lade …":"Hier ist nichts eingeblendet. Karte verschieben.");
     }
 
     private void drawStops(Graphics g,int x,int y,int w,int h) {
@@ -233,6 +391,7 @@ final class MapView extends Canvas implements Runnable {
             if(k<0 || (i>=0 && i==selected)) continue;
             int u=at(sx[k],zoom)-x,v=at(sy[k],zoom)-y,r=i<0?10:6;
             if(u<0 || v<0 || u>=w || v>=h) continue;
+            if(rows[k]!=null) { ShopIcon.draw(g,rows[k],u,v,i<0); continue; }
             g.setColor(i<0?0x143a77:0x006943); g.fillArc(u-r,v-r,2*r,2*r,0,360);
             g.setColor(i<0?0xffffff:0xffe251); g.fillArc(u-r+2,v-r+2,2*r-4,2*r-4,0,360);
             g.setColor(i<0?0x143a77:0x006943);
@@ -243,9 +402,9 @@ final class MapView extends Canvas implements Runnable {
         int base=selected>=0 && sy[selected]>cy?0:h-small.getHeight()-4;
         g.setColor(0x0d1528); g.fillRect(0,base,w,small.getHeight()+4);
         g.setFont(small); g.setColor(0xffe251);
-        g.drawString(pending!=null?"Lade …":selected>=0?"7 / 9  Wechseln":failedWindow!=null?"Neu laden über Optionen":"Keine Haltestelle im Bild",4,base+2,Graphics.LEFT|Graphics.TOP);
+        g.drawString(pending!=null || loading!=null?"Lade …":selected>=0?"7 / 9  Wechseln":failedWindow!=null || shopFailed?"Neu laden über Optionen":"Nichts im Bild",4,base+2,Graphics.LEFT|Graphics.TOP);
         g.setColor(0xffffff);
-        if(selected>=0) g.drawString(source,w-4,base+2,Graphics.RIGHT|Graphics.TOP);
+        if(selected>=0) g.drawString(shop()!=null?"© OpenStreetMap":source,w-4,base+2,Graphics.RIGHT|Graphics.TOP);
     }
 
     MapView(Maps owner,MapStore.Area area) {
@@ -308,6 +467,7 @@ final class MapView extends Canvas implements Runnable {
             retry=0;
         }
         zoom=Math.min(zoom,top());
+        if(kinds.length()>0) shopReach=-1;
         wake();
     }
 
@@ -327,6 +487,9 @@ final class MapView extends Canvas implements Runnable {
 
     synchronized void close() {
         closed=true;
+        stopLoading();
+        kinds="";
+        shops=new Vector();
         hideStops();
         untrack();
         tiles.clear();
@@ -366,6 +529,7 @@ final class MapView extends Canvas implements Runnable {
         // A new GPS fix must not undo the user's 7/9 selection.
         if(!gpsFix || !manualStop || selected<0 || !visibleStop(selected)) nearestStop();
         lookup(false);
+        shopLookup(false);
         synchronized(this) { notifyAll(); }
         repaint();
     }
@@ -702,7 +866,7 @@ final class MapView extends Canvas implements Runnable {
         if(pin!=null) marker(g,at(px,zoom)-x,at(py,zoom)-y);
         if(fixed) me(g,at(gx,zoom)-x,at(gy,zoom)-y);
         if(stops==null) scale(g,w,h); else drawStops(g,x,y,w,h);
-        String top=note!=null && System.currentTimeMillis()<noteUntil?note:stops!=null?(selected>=0?stops[selected]:null):fixed && follow?rough()?"Ungefähr, ± "+accuracy+" m":"± "+accuracy+" m · "+(int)(speed*3.6f+.5f)+" km/h":pin;
+        String top=note!=null && System.currentTimeMillis()<noteUntil?note:stops!=null?(selected<0?null:shop()==null?stops[selected]:shop().name+" · "+shop().now.text):fixed && follow?rough()?"Ungefähr, ± "+accuracy+" m":"± "+accuracy+" m · "+(int)(speed*3.6f+.5f)+" km/h":pin;
         if(top!=null) banner(g,top,w,h);
     }
 
