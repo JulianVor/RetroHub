@@ -31,7 +31,14 @@ public class SyncSmoke extends RetroHub {
         throw new Exception("expected "+wanted.getName()+", got "+display.getCurrent());
     }
 
-    /** GPS, list, departures, back to the list and to the menu. */
+    private static void cell(String id) {
+        System.setProperty("com.sonyericsson.net.cmcc","262");
+        System.setProperty("com.sonyericsson.net.cmnc","01");
+        System.setProperty("com.sonyericsson.net.lac","1234");
+        System.setProperty("com.sonyericsson.net.cellid",id);
+    }
+
+    /** Network cell, list, departures, back to the list and to the menu. */
     private void near(DeviceLink link,String host) throws Exception {
         javax.microedition.lcdui.Display display=javax.microedition.lcdui.Display.getDisplay(this);
         javax.microedition.lcdui.Displayable home=new javax.microedition.lcdui.Form("Menü");
@@ -40,20 +47,24 @@ public class SyncSmoke extends RetroHub {
         field(p,"base",host);
         field(p,"expiry",Long.valueOf(Long.MAX_VALUE));
         javax.microedition.lcdui.Command back=(javax.microedition.lcdui.Command)field(p,"back",null);
-        System.setProperty("microedition.location.version","1.0");
-        javax.microedition.location.LocationProvider.blocked=true;
         javax.microedition.lcdui.Command nearby=(javax.microedition.lcdui.Command)field(p,"nearby",null);
         p.open(host,PhonePlanner.BUS,home);
         Departures own=(Departures)await(display,Departures.class);
         p.commandAction(nearby,own);
-        wait("GPS läuft");
-        wait("Suche Standort, Satelliten: 7");
+        wait("Das Handy nennt gerade keine Funkzelle");
         p.commandAction(back,display.getCurrent());
-        Thread.sleep(80);
+        cell("ffee");
+        p.commandAction(nearby,own);
+        wait("Diese Funkzelle ist nicht verzeichnet (262-1-4660-65518)");
+        p.commandAction(back,display.getCurrent());
+        // The answer to a cancelled search is ignored.
+        cell("5");
+        p.commandAction(nearby,own);
+        wait("Suche Standort über Mobilfunk");
+        p.commandAction(back,display.getCurrent());
+        Thread.sleep(700);
         if(display.getCurrent()!=own) throw new Exception("near cancel");
-        for(int n=0;n<100 && javax.microedition.location.LocationProvider.active;n++) Thread.sleep(20);
-        if(javax.microedition.location.LocationProvider.active) throw new Exception("GPS still on");
-        javax.microedition.location.LocationProvider.blocked=false;
+        cell("1a2b");
         p.commandAction(nearby,own);
         Agenda list=(Agenda)await(display,Agenda.class);
         list.keyPressed(list.getKeyCode(javax.microedition.lcdui.Canvas.LEFT));
@@ -471,7 +482,21 @@ public class SyncSmoke extends RetroHub {
         if(!originalToken.equals(overlay.stopToken) || overlay.selected<0) throw new Exception("cached window");
         if(!link.send("rides "+originalToken+" 0 0").startsWith("B\t")) throw new Exception("cached board");
         System.setProperty("microedition.location.version","1.0");
-        overlay.gps(true);
+        overlay.locate();
+        for(int i=0;i<250 && !overlay.fixed;i++) Thread.sleep(20);
+        if(!overlay.fixed || !overlay.rough() || !overlay.follow || !Integer.valueOf(900).equals(field(overlay,"accuracy",null))) throw new Exception("map cell "+overlay.note);
+        // An unknown cell keeps the last position.
+        int before=overlay.gx;
+        cell("ffee");
+        Object track=field(overlay,"track",null);
+        synchronized(track) { track.notifyAll(); }
+        for(int i=0;i<250 && String.valueOf(overlay.note).indexOf("verzeichnet")<0;i++) Thread.sleep(20);
+        if(String.valueOf(overlay.note).indexOf("verzeichnet")<0 || !overlay.fixed || overlay.gx!=before) throw new Exception("unknown cell "+overlay.note);
+        cell("1a2b");
+        overlay.untrack();
+        if(overlay.fixed || overlay.tracking()) throw new Exception("cell still on");
+        overlay.track(true);
+        if(overlay.rough()) throw new Exception("still rough");
         for(int i=0;i<220 && originalToken.equals(overlay.stopToken);i++) Thread.sleep(20);
         if(!overlay.follow || originalToken.equals(overlay.stopToken) || overlay.selected<0) throw new Exception("GPS stops");
         overlay.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM9);

@@ -49,12 +49,23 @@ Die Linienauswahl entsteht aus den aktuellen Fahrten und dem nächsten Werktag a
 
 ## In der Nähe
 
-Am W995 „Abfahrten“ öffnen und in den Optionen „In der Nähe“ wählen. Die App bestimmt per GPS den Standort und listet die Haltestellen im Umkreis. OK zeigt alle Linien und Richtungen einer Haltestelle, Zurück führt zur Liste und von dort zu den gespeicherten Haltestellen. Taste 0 sucht neu.
+Am W995 „Abfahrten“ öffnen und in den Optionen „In der Nähe“ wählen. Ab 0.30.0 ermittelt RetroHub den Standort über die Mobilfunkzelle statt per GPS. Das klappt auch in Gebäuden. OK zeigt alle Linien und Richtungen einer Haltestelle, Zurück führt zur Liste und von dort zu den gespeicherten Haltestellen. Taste 0 sucht neu.
 
-- Den Umkreis legt das Dashboard unter Abfahrten fest: 50 bis 1000 m, anfangs 100 m. Entfernungen sind Luftlinie.
-- Das Telefon fragt nach der Erlaubnis für den Standort. Während der Ortung stehen Zustand, Sekunden und, falls das Telefon sie meldet, die sichtbaren Satelliten auf dem Bildschirm. Nach drei Minuten bricht die Suche ab. In Gebäuden klappt sie oft nicht. Ein höchstens zwei Minuten alter Standort gilt sofort.
-- Ist GPS ungenauer als der Umkreis, fehlen eventuell Haltestellen. Die App zeigt die Genauigkeit an.
-- Der Standort geht verschlüsselt an den Server und wird dort nicht gespeichert. Transitous oder hvv erhalten ihn auf etwa 100 m gerundet. Die gefundenen Haltestellen bleiben nur im Arbeitsspeicher.
+- Eine Funkzelle ist in der Stadt meist einige hundert Meter groß, auf dem Land mehrere Kilometer. Die Genauigkeit steht oben in der Liste.
+- Den Umkreis legt das Dashboard unter Abfahrten fest: 50 bis 1000 m, anfangs 100 m. Ist die Ortung ungenauer, sucht RetroHub entsprechend weiter, höchstens 1000 m, und zeigt bis zu 40 Haltestellen mit gerundeter Entfernung („ca.“). Sie gilt ab der geschätzten Position, nicht ab deinem genauen Standort.
+- Das Handy braucht Mobilfunkempfang mit SIM-Karte. Die Abfrage selbst darf über WLAN laufen.
+- WLAN-Ortung gibt es nicht: Es ist keine Schnittstelle bekannt, über die das W995 Java-Apps die umliegenden WLAN-Router nennt.
+- Der Server fragt [beaconDB](https://beacondb.net/) nach der Zelle, ohne Konto. Übertragen werden nur Land, Netz, Bereich und Zelle. Der Server merkt sich bekannte Zellen bis zum Neustart im Arbeitsspeicher. Transitous oder hvv erhalten die Position auf etwa 100 m gerundet.
+
+### Wenn eine Funkzelle nicht verzeichnet ist
+
+beaconDB ist noch jung und kennt nicht jede Zelle. Ein zweites Verzeichnis lässt sich dazuschalten:
+
+1. Auf [opencellid.org](https://opencellid.org/) ein kostenloses Konto anlegen und den Schlüssel kopieren.
+2. In der `.env` auf dem Server `RH_OPENCELLID_KEY=` mit dem Schlüssel eintragen.
+3. App mit `docker compose up -d --build app` neu starten, bei Google-Anbindung mit denselben `-f`-Dateien wie sonst.
+
+RetroHub fragt dann beide und nimmt die genauere Antwort. Daten von OpenCellID stehen unter [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Hamburg mit hvv-Daten
 

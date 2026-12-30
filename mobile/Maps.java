@@ -239,7 +239,7 @@ final class Maps implements CommandListener,Runnable {
                 options=new List("Karte "+area.name,List.IMPLICIT);
                 options.append("Läden in der Nähe",null);
                 options.append(area==store.live?"Ort suchen":"Straße oder Ort suchen",null);
-                options.append(view.tracking()?"GPS ausschalten":"GPS einschalten",null);
+                options.append(view.rough()?"Standort ausschalten":view.tracking()?"GPS ausschalten":"GPS einschalten",null);
                 options.append("Ganze Karte zeigen",null);
                 options.append("Hilfe und Quelle",null);
                 if(link!=null && area!=store.live) options.append("Online nachladen: "+(store.online?"Ein":"Aus"),null);
@@ -277,12 +277,12 @@ final class Maps implements CommandListener,Runnable {
             } else if(picked.equals(LAST)) show(places);
             else if(picked.startsWith("Kartentyp")) {
                 // A new view, so that no tile of the other type stays or arrives late.
-                boolean gps=view.tracking();
+                boolean on=view.tracking(), rough=view.rough();
                 leave();
                 area.hike=!area.hike;
                 store.remember();
                 map(area);
-                if(gps) view.gps(true);
+                if(on) view.track(!rough);
             }
             else if(picked.startsWith("Online nachladen")) {
                 store.online=!store.online;
@@ -299,7 +299,7 @@ final class Maps implements CommandListener,Runnable {
                 show(input);
             } else if(i==3) {
                 Form f=new Form("Karten");
-                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: eigener Standort\n0: ganze Karte\n\nHaltestellen (online)\nAutomatisch nachladen bei Bewegung. Ausblenden stoppt den Abruf.\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
+                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: ungefährer Standort über Mobilfunk\nGenauer: GPS unter Optionen\n0: ganze Karte\n\nHaltestellen (online)\nAutomatisch nachladen bei Bewegung. Ausblenden stoppt den Abruf.\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
                     +(link==null?"":"Online geladen seit dem Öffnen: "+view.received()+"\n\n")
                     +(area.hike?"Wanderwege\nRot: Fernweg\nOrange: regional\nViolett: örtlich\nSchild: Nummer oder Wegzeichen\nGestrichelt: Pfad oder Feldweg\n\n"
                         +"Zeichen\nDreieck: Gipfel mit Höhe\nHaus: Hütte oder Campingplatz\nStern: Aussicht\nTropfen: Trinkwasser\nBlaues Viereck: Parkplatz\nPfeil: Wegweiser\n\n":"")
@@ -307,7 +307,7 @@ final class Maps implements CommandListener,Runnable {
                 f.addCommand(back);
                 show(f);
             } else {
-                if(i==1) view.gps(!view.tracking());
+                if(i==1) { if(view.tracking()) view.untrack(); else view.track(true); }
                 else if(i==2) view.whole();
                 else view.pin=null;
                 show(view);
@@ -396,7 +396,7 @@ final class Maps implements CommandListener,Runnable {
         boolean eve=c.get(Calendar.MONTH)==Calendar.DECEMBER && (c.get(Calendar.DAY_OF_MONTH)==24 || c.get(Calendar.DAY_OF_MONTH)==31);
         String note=near.size()==0?onlyOpen?"Gerade ist nichts sicher geöffnet":"Nichts gefunden"
             :eve?"Heute schließt vieles früher":Hours.holiday(now,0,holidays[0])?"Heute ist Feiertag"
-            :(onlyOpen?"Geöffnet, ":"")+(own?"ab Standort":"ab Kartenmitte");
+            :(onlyOpen?"Geöffnet, ":"")+(own?view.rough()?"ab ungefährem Standort":"ab Standort":"ab Kartenmitte");
         for(int i=0;i<near.size();i++) {
             PlaceList.Place p=(PlaceList.Place)near.elementAt(i);
             p.far=view.distance(fromX,fromY,p.x,p.y);

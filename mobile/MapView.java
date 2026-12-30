@@ -307,7 +307,7 @@ final class MapView extends Canvas implements Runnable {
     synchronized void close() {
         closed=true;
         hideStops();
-        gps(false);
+        untrack();
         tiles.clear();
         order.removeAllElements();
         notifyAll();
@@ -389,11 +389,11 @@ final class MapView extends Canvas implements Runnable {
         wake();
     }
 
-    // ---- GPS
+    // ---- own position
 
-    /** Middle key: switch GPS on, or return to the own position. */
+    /** Middle key: look for the own position, or return to it. Without a server only GPS is left. */
     void locate() {
-        if(track==null) { gps(true); return; }
+        if(track==null) { track(owner.link==null); return; }
         if(!fixed) return;
         if(outside()) { say("Du bist außerhalb dieser Karte"); return; }
         follow=true; cx=gx; cy=gy;
@@ -405,25 +405,48 @@ final class MapView extends Canvas implements Runnable {
 
     boolean tracking() { return track!=null; }
 
-    void gps(boolean on) {
-        if(on==(track!=null)) return;
+    /** Position comes from the network cell and is only a rough one. */
+    boolean rough() { return track instanceof Cell; }
+
+    void untrack() {
+        if(track==null) return;
+        Object old=track;
+        track=null; note=null;
         fixed=follow=arrived=false;
-        if(!on) { Object old=track; track=null; note=null; MapTrack.stop(old); repaint(); return; }
-        if(System.getProperty("microedition.location.version")==null) { say("Dieses Gerät bietet Apps kein GPS an."); return; }
-        follow=true;
-        track=MapTrack.start(this);
-        note="GPS sucht Satelliten …"; noteUntil=Long.MAX_VALUE;
+        if(old instanceof Cell) ((Cell)old).stop(); else MapTrack.stop(old);
         repaint();
     }
 
-    void gpsFailed(final String text) {
-        owner.later(new Runnable() { public void run() { if(!closed && track!=null) { gps(false); say(text); } } });
+    void track(boolean gps) {
+        untrack();
+        noteUntil=Long.MAX_VALUE;
+        if(!gps) {
+            follow=true;
+            note="Suche Standort über Mobilfunk …";
+            track=Cell.start(this,owner.link);
+            repaint();
+            return;
+        }
+        if(System.getProperty("microedition.location.version")==null) { say("Dieses Gerät bietet Apps kein GPS an."); return; }
+        follow=true;
+        track=MapTrack.start(this);
+        note="GPS sucht Satelliten …";
+        repaint();
     }
 
-    void searching(final int satellites) {
+    void trackFailed(final Object from,final String text) {
+        owner.later(new Runnable() { public void run() { if(!closed && track==from) { untrack(); say(text); } } });
+    }
+
+    /** The last position stays. The next cell may be known. */
+    void cellUnknown(final Object from,final String text) {
+        owner.later(new Runnable() { public void run() { if(!closed && track==from) say(text); } });
+    }
+
+    void searching(final Object from,final int satellites) {
         owner.later(new Runnable() {
             public void run() {
-                if(closed || track==null) return;
+                if(closed || track!=from) return;
                 note=fixed?"GPS-Empfang verloren":satellites<0?"GPS sucht Satelliten …":"GPS sucht, Satelliten: "+satellites;
                 noteUntil=Long.MAX_VALUE;
                 repaint();
@@ -437,10 +460,10 @@ final class MapView extends Canvas implements Runnable {
         return Math.abs(gx-area.x)>reach || Math.abs(gy-area.y)>reach;
     }
 
-    void located(final double lat,final double lon,final int metres,final float moving,final float direction) {
+    void located(final Object from,final double lat,final double lon,final int metres,final float moving,final float direction) {
         owner.later(new Runnable() {
             public void run() {
-                if(closed || track==null) return;
+                if(closed || track!=from) return;
                 gx=worldX(lon); gy=worldY(lat);
                 accuracy=metres; speed=moving; course=direction;
                 boolean first=!fixed;
@@ -450,7 +473,8 @@ final class MapView extends Canvas implements Runnable {
                     if(first) say("Du bist "+distance(gx,gy,area.x,area.y)+" von der Kartenmitte entfernt, außerhalb dieser Karte");
                 } else if(follow) {
                     cx=gx; cy=gy;
-                    if(!arrived && zoom<15) zoom=Math.min(15,top());
+                    int near=metres>300?14:15;
+                    if(!arrived && zoom<near) zoom=Math.min(near,top());
                     arrived=true;
                 }
                 wake(true);
@@ -637,7 +661,7 @@ final class MapView extends Canvas implements Runnable {
         if(pin!=null) marker(g,at(px,zoom)-x,at(py,zoom)-y);
         if(fixed) me(g,at(gx,zoom)-x,at(gy,zoom)-y);
         if(stops==null) scale(g,w,h); else drawStops(g,x,y,w,h);
-        String top=note!=null && System.currentTimeMillis()<noteUntil?note:stops!=null?(selected>=0?stops[selected]:null):fixed && follow?"± "+accuracy+" m · "+(int)(speed*3.6f+.5f)+" km/h":pin;
+        String top=note!=null && System.currentTimeMillis()<noteUntil?note:stops!=null?(selected>=0?stops[selected]:null):fixed && follow?rough()?"Ungefähr, ± "+accuracy+" m":"± "+accuracy+" m · "+(int)(speed*3.6f+.5f)+" km/h":pin;
         if(top!=null) banner(g,top,w,h);
     }
 

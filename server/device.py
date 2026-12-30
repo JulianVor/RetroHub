@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from planner.google import BERLIN
 import segno
-from . import chatgpt, contacts, launcher, maps, photos, podcasts, remember, transit, weather
+from . import cells, chatgpt, contacts, launcher, maps, photos, podcasts, remember, transit, weather
 from .layout import confirm, pill
 import time
 
@@ -320,6 +320,9 @@ def operate(session,dev,command,config):
         return transit.board()
     if command=="bus 2":
         return transit.preview()
+    cell=re.fullmatch(r"cell ([0-9]{3}) ([0-9]{1,3}) ([0-9A-Fa-f]{1,8}) ([0-9A-Fa-f]{1,8})",command)
+    if cell:
+        return cells.command(*cell.groups())
     near=re.fullmatch(r"near (-?[0-9]{1,8}) (-?[0-9]{1,8}) ([0-9]{1,5})",command)
     if near:
         lat,lon,accuracy=(int(n) for n in near.groups())

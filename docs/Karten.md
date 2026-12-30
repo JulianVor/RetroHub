@@ -1,6 +1,6 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.29.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.30.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
@@ -14,16 +14,17 @@ Ein abgebrochener Download geht beim nächsten Laden dort weiter, wo er aufgehö
 ## Bedienung
 
 - **Pfeile** oder **2 4 6 8** verschieben, **1** oder **\*** weiter weg, **3** oder **#** näher heran, **0** ganze Karte.
-- **Mitteltaste** oder **5**: GPS einschalten und dem eigenen Standort folgen. Wer die Karte verschiebt, schaut frei, ein weiterer Druck springt zurück. Der erste Empfang kann unter freiem Himmel einige Minuten dauern. GPS geht beim Verlassen der Karte aus.
+- **Mitteltaste** oder **5**: ungefähren Standort über die Mobilfunkzelle zeigen und ihm folgen. Der blaue Kreis zeigt die Ungenauigkeit. Das braucht Kopplung und Netz, gefragt wird nur bei einer neuen Zelle. Wer die Karte verschiebt, schaut frei, ein weiterer Druck springt zurück.
+- **Optionen → GPS einschalten** gibt es weiterhin für den genauen Standort, etwa beim Wandern. Ohne Kopplung startet die Mitteltaste GPS. Ist der ungefähre Standort an, ihn dort zuerst ausschalten. Beides endet beim Verlassen der Karte.
 - **Optionen → Straße oder Ort suchen** findet Straßen, Orte, Bahnhöfe und wichtige Ziele der Karte ohne Netz. Die Zahl dahinter ist die Luftlinie ab Standort oder Kartenmitte. Hausnummern findet die Suche nicht.
 - Die zuletzt gezeigte Stelle bleibt je Karte gespeichert.
 
 ## Haltestellen und Abfahrten ab 0.20.0
 
-1. Einen Ausschnitt auf der Standard-, Wander- oder Online-Karte wählen und **Optionen → Haltestellen** öffnen. Die GPS-Nachführung bleibt dabei aktiv, sofern sie eingeschaltet ist. Die Haltestellen erscheinen mit gelb-grünem H, die ausgewählte Haltestelle in Blau und Weiß mit Namen.
-2. **7 / 9** wechselt zwischen sichtbaren Treffern. Beim Verschieben und Zoomen wird die nächste geladene Haltestelle zur Kartenmitte ausgewählt. Bei sichtbarer Karte lädt RetroHub nach einer kurzen Pause automatisch nach, sobald der bisherige Bereich beim Verschieben, Herauszoomen oder per GPS verlassen wird. **Optionen → Haltestellen neu laden** erzwingt eine Aktualisierung, etwa nach einem Netzausfall.
+1. Einen Ausschnitt auf der Standard-, Wander- oder Online-Karte wählen und **Optionen → Haltestellen** öffnen. Das Folgen des Standorts bleibt dabei aktiv, sofern es eingeschaltet ist. Die Haltestellen erscheinen mit gelb-grünem H, die ausgewählte Haltestelle in Blau und Weiß mit Namen.
+2. **7 / 9** wechselt zwischen sichtbaren Treffern. Beim Verschieben und Zoomen wird die nächste geladene Haltestelle zur Kartenmitte ausgewählt. Bei sichtbarer Karte lädt RetroHub nach einer kurzen Pause automatisch nach, sobald der bisherige Bereich beim Verschieben, Herauszoomen oder durch Bewegung verlassen wird. **Optionen → Haltestellen neu laden** erzwingt eine Aktualisierung, etwa nach einem Netzausfall.
 3. **Mitte** öffnet die Abfahrten ohne die Filter der Favoriten. Unter **Favorit** lassen sich [Linien und Richtungen speichern oder entfernen](Abfahrten.md). **5** öffnet auf der Abfahrtstafel die Zielliste mit den Linien. **Alle** hebt die Auswahl auf. **Hoch / runter** scrollt, **links / rechts** wechselt bei mehr als 16 passenden Fahrten die Seite. **0** lädt die erste Seite erneut. **Zurück** kehrt zur Karte zurück.
-4. Auf der Karte selbst bleibt **5** für GPS verfügbar. **Optionen → Haltestellen ausblenden** stoppt das Nachladen, leert den Zwischenspeicher auf dem Handy und legt den Standort wieder auf die Mitteltaste.
+4. Auf der Karte selbst bleibt **5** für den Standort verfügbar. **Optionen → Haltestellen ausblenden** stoppt das Nachladen, leert den Zwischenspeicher auf dem Handy und legt den Standort wieder auf die Mitteltaste.
 
 Das W995 merkt sich die letzten sechs abgerufenen Bereiche mit einem Rand um den Bildschirm, solange die Karte offen und die Anzeige aktiv bleibt. Bereits geladene Marker sind auch ohne Netz nutzbar. Neue Bereiche und Abfahrten erfordern eine Kopplung und Netz, auch bei Offline-Karten. Es können Mobilfunkkosten entstehen. Vorhandene Kartenpakete bleiben verwendbar. RetroHub überträgt den Ausschnitt verschlüsselt zum Server. Dieser fragt mit der auf drei Nachkommastellen gerundeten Kartenmitte beim konfigurierten Anbieter (hvv, alternativ Transitous) an. Die Suche liefert bis zu 50 Treffer im Ausschnitt nahe der Mitte (rund 1,1 km Suchradius, unabhängig vom eingestellten Umkreis). Bei großen Ausschnitten die gewünschte Stelle in die Mitte schieben und näher heranzoomen. Die Treffer bleiben nur vorübergehend im Speicher.
 
@@ -34,7 +35,7 @@ Die Tafel zeigt die vom Anbieter gelieferten kommenden Abfahrten innerhalb der n
 Karten aus 0.13.0 enthalten noch keine Läden. Im Dashboard einmal **Kartendaten erneuern**, danach am Handy **Aktualisieren** und **Diese laden**.
 
 1. In der Karte **Optionen → Läden in der Nähe** und eine Gruppe wählen, oder **Nach Name suchen** für Namen und Küchen wie Edeka oder Pizza.
-2. Die Liste zeigt die 50 nächsten Treffer ab dem GPS-Standort, ohne GPS ab der Kartenmitte. Grün ist geöffnet, gelb schließt in höchstens 30 Minuten, rot ist geschlossen, grau ist ungewiss.
+2. Die Liste zeigt die 50 nächsten Treffer ab dem Standort, ohne Standort ab der Kartenmitte. Grün ist geöffnet, gelb schließt in höchstens 30 Minuten, rot ist geschlossen, grau ist ungewiss.
 3. Linke Taste: **Nur offene**. Ungewisse Läden fehlen dann. Mitteltaste: Details mit Adresse, allen Zeiten, **Auf der Karte** und **Anrufen**, falls eine Nummer eingetragen ist.
 4. **Optionen → Letzte Treffer** führt von der Karte zurück zur Liste.
 

@@ -1,33 +1,22 @@
-/** One GPS search. Only Gps touches JSR-179, so phones without that API can still run the app. */
+/** One look for the own position by mobile network cell. */
 final class Position implements Runnable {
     private final PhonePlanner owner;
-    private Gps gps;
-    private boolean stopped;
+    private final DeviceLink link;
 
-    Position(PhonePlanner owner) { this.owner=owner; }
-
-    /** Returns at once. The search thread switches GPS off. */
-    synchronized void stop() {
-        stopped=true;
-        if(gps!=null) gps.cancel();
-    }
-
-    void progress(String text) { owner.progress(this,text); }
+    Position(PhonePlanner owner,DeviceLink link) { this.owner=owner; this.link=link; }
 
     public void run() {
         String place=null,error=null;
         try {
-            if(System.getProperty("microedition.location.version")==null) error="Dieses Gerät bietet Apps kein GPS an.";
+            String cell=Cell.command();
+            if(cell==null) error=Cell.NONE;
             else {
-                synchronized(this) {
-                    if(stopped) return;
-                    gps=new Gps(this);
-                }
-                place=gps.find();
-                if(place==null) error=gps.problem;
+                String reply=link.send(cell);
+                int[] at=Cell.spot(reply);
+                if(at==null) error=Cell.refusal(reply);
+                else place=at[0]+" "+at[1]+" "+at[2];
             }
-        } catch(SecurityException ex) { error="Zugriff auf den Standort wurde nicht erlaubt."; }
-        catch(Throwable ex) { error="Standort nicht verfügbar ("+ex.getClass().getName()+")."; }
+        } catch(Throwable ex) { error="Keine Verbindung zum Server. Bitte erneut versuchen."; }
         owner.located(this,place,error);
     }
 }

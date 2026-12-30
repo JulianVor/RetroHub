@@ -98,7 +98,6 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private String person;
     private boolean storing;
     private Position position;
-    private StringItem state;
     private Departures kept;
     private final Command nearby=new Command("In der Nähe",Command.SCREEN,1);
 
@@ -138,12 +137,6 @@ public final class PhonePlanner implements CommandListener,Runnable {
         kept=null;
         boardPage=0;
         display.setCurrent(board!=null?(Displayable)board:home);
-    }
-
-    void progress(final Position from,final String text) {
-        display.callSerially(new Runnable() {
-            public void run() { if(position==from && state!=null) state.setText(text); }
-        });
     }
 
     private Podcasts podcasts;
@@ -250,19 +243,16 @@ public final class PhonePlanner implements CommandListener,Runnable {
         list=null;
         rows=null;
         board=null;
-        position=new Position(this);
+        position=new Position(this,link);
         Form f=new Form("In der Nähe");
-        state=new StringItem(null,"GPS startet …");
-        f.append(state);
-        f.append("\n\nUnter freiem Himmel dauert es meist unter einer Minute, in Gebäuden klappt es oft nicht. Zurück bricht ab.");
+        f.append("Suche Standort über Mobilfunk …");
         show(f);
         new Thread(position).start();
     }
 
     private void abort() {
-        Position old=position;
+        // A late answer is ignored.
         position=null;
-        if(old!=null) old.stop();
     }
 
     void located(final Position from,final String place,final String error) {

@@ -1,3 +1,11 @@
+# 0.30.0 · Standort über die Mobilfunkzelle
+
+- „In der Nähe“ und die Mitteltaste der Karte nutzen die Mobilfunkzelle statt GPS. Das klappt auch in Gebäuden, ist aber ungenauer.
+- Ist die Ortung ungenauer als der eingestellte Umkreis, sucht „In der Nähe“ entsprechend weiter, höchstens 1000 m.
+- GPS bleibt auf der Karte unter Optionen wählbar.
+- Optional ein zweites Zellverzeichnis über RH_OPENCELLID_KEY.
+- Server und JAR aktualisieren, zuerst den Server.
+
 # 0.29.0 · Fotoübersicht öffnet sofort
 
 - Die App speichert die letzte Übersicht und zeigt sie beim Öffnen direkt an.

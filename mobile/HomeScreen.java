@@ -8,7 +8,7 @@ final class HomeScreen extends Canvas {
     static final String DEFAULT="012345678";
     private String order=DEFAULT;
     private static final int[] ACCENT={0xffcf68,0x93bdff,0x76ebc3,0xff9189,0x77d6ff,0x97e5d7,0xfab27f,0xc3a3ff,0xbfe0a8};
-    private static final String[] HINT={"Vorhersage","Monatsansicht","Meine Listen","Fahrplan","Adressbuch","Chat öffnen","Fotos sichern","Mediathek","Offline mit GPS"};
+    private static final String[] HINT={"Vorhersage","Monatsansicht","Meine Listen","Fahrplan","Adressbuch","Chat öffnen","Fotos sichern","Mediathek","Offline und online"};
     private static final int WHITE=0xf5f8ff, SOFT=0xb6c4df, PANEL=0x1b253e;
     private final RetroHub owner;
     private final List apps;

@@ -11,6 +11,7 @@ services:
       RH_CONTACT: ${RH_CONTACT:-}
       RH_HVV_USER: ${RH_HVV_USER:-}
       RH_HVV_PASSWORD: ${RH_HVV_PASSWORD:-}
+      RH_OPENCELLID_KEY: ${RH_OPENCELLID_KEY:-}
     volumes:
       - data:/data
     mem_limit: 512m

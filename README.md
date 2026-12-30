@@ -1,4 +1,4 @@
-# RetroHub 0.29.0
+# RetroHub 0.30.0
 
 ## Hauptmenü auf dem W995
 
@@ -25,7 +25,7 @@ Das Download-Center funktioniert mit Servern ab 0.18.0.
 
 ## Karten
 
-Im [Dashboard](https://retrohub.fotosvorju.de/maps) Ort und Umkreis wählen. Der Server zeichnet die Karte, das W995 lädt sie über WLAN oder Mobilfunk auf die Speicherkarte und zeigt sie offline mit GPS-Standort, Straßensuche und Läden samt Öffnungszeiten. Den Kartentyp **Wandern** gibt es mit Routen, Gipfeln und Hütten. Ab 0.20.0 **Server und JAR gemeinsam aktualisieren**. **Optionen → Haltestellen** aktiviert das automatische Nachladen beim Verschieben und bei GPS-Nachführung, auch über Mobilfunk. Die letzten sechs Bereiche bleiben während der Anzeige im Speicher. Die Mitte öffnet Abfahrten ohne Favoritenfilter. Auf Wunsch lädt es fehlende Kartenteile übers Netz nach. [Einrichtung, Bedienung und Grenzen](docs/Karten.md)
+Im [Dashboard](https://retrohub.fotosvorju.de/maps) Ort und Umkreis wählen. Der Server zeichnet die Karte, das W995 lädt sie über WLAN oder Mobilfunk auf die Speicherkarte und zeigt sie offline mit Straßensuche und Läden samt Öffnungszeiten. Den Kartentyp **Wandern** gibt es mit Routen, Gipfeln und Hütten. Ab 0.20.0 **Server und JAR gemeinsam aktualisieren**. **Optionen → Haltestellen** aktiviert das automatische Nachladen beim Verschieben und beim Folgen des Standorts, auch über Mobilfunk. Die letzten sechs Bereiche bleiben während der Anzeige im Speicher. Die Mitte öffnet Abfahrten ohne Favoritenfilter. Auf Wunsch lädt es fehlende Kartenteile übers Netz nach. [Einrichtung, Bedienung und Grenzen](docs/Karten.md)
 
 ## Podcasts
 

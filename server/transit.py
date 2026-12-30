@@ -20,11 +20,11 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from planner.google import BERLIN
-from . import hvv, linestyle
+from . import cells, hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.29.0"
+VERSION = "0.30.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -165,15 +165,18 @@ def nearby_list(lat, lon, accuracy):
     except Exception:
         return "E\tFahrplandaten gerade nicht erreichbar.", []
     limit = radius()
-    inside = [r for r in found if r[0] <= limit][:NEAREST]
-    gps = f"±{accuracy} m" if accuracy else ""
+    # A mobile network cell is often wider than the chosen radius. The phone is anywhere inside.
+    rough = accuracy > limit
+    limit = max(limit, min(accuracy, RADIUS[1]))
+    inside = [r for r in found if r[0] <= limit][:NEAREST*2 if rough else NEAREST]
+    error = f"±{accuracy} m" if accuracy else ""
     if not inside:
         text = f"E\tKeine Haltestelle im Umkreis von {limit} m."
         if found:
             text += f" Die nächste ist {found[0][1]['name']}, {found[0][0]} m."
-        return text+(f" GPS-Genauigkeit {gps}." if gps else "")+" Der Umkreis lässt sich im Dashboard unter Abfahrten ändern.", []
-    title = f"Umkreis {limit} m"+(f" ({gps})" if gps else "")
-    rows = [f"{i}\t{metres} m · {stop['modes']}\t{stop['name']}" for i, (metres, stop) in enumerate(inside)]
+        return text+(f" Der Standort ist auf {error} genau." if error else "")+" Der Umkreis lässt sich im Dashboard unter Abfahrten ändern.", []
+    title = f"Umkreis {limit} m"+(f" ({error})" if error else "")
+    rows = [f"{i}\t{f'ca. {max(100, round(metres, -2))}' if rough else metres} m · {stop['modes']}\t{stop['name']}" for i, (metres, stop) in enumerate(inside)]
     return "\n".join([f"N\t0\t{len(rows)}\t{title}", *rows]), [stop for _, stop in inside]
 
 
@@ -535,7 +538,10 @@ def render(content=""):
     return page("/transit", "Abfahrten", "Diese Haltestellen stehen am gekoppelten W995 unter „Abfahrten“.",
         (f"<main>{content}</main>" if content else "")+(blocks or "<p>Noch keine Haltestelle eingerichtet.</p>")
         +f"<article><h2>Haltestelle hinzufügen</h2>{find}</article><article><h2>In der Nähe</h2>"
-        "<p>Am W995 findet „In der Nähe“ in den Optionen der Abfahrten per GPS alle Haltestellen um dich herum. Der Server speichert weder Standort noch gefundene Haltestellen.</p>"
+        "<p>Am W995 findet „In der Nähe“ in den Optionen der Abfahrten Haltestellen um dich herum, und zwar über die Mobilfunkzelle. Ist die Ortung ungenauer als dein Umkreis, "
+        f"sucht RetroHub entsprechend weiter, höchstens {RADIUS[1]} m. Der Server speichert weder Standort noch gefundene Haltestellen auf Dauer.</p>"
+        '<p>Zellstandorte: <a href="https://beacondb.net/">beaconDB</a>'
+        +(', <a href="https://opencellid.org/">OpenCellID</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)' if cells.key() else "")+'</p>'
         f"{around}</article>{home.card()}",
         "Gesucht wird bei den aktuellen Fahrten und am nächsten Werktag. Fehlt eine Linie, zum Beispiel ein Schulbus in den Ferien, später über „Linien ändern“ ergänzen. "
         'Fahrplan- und Echtzeitdaten: <a href="https://transitous.org/sources/">Transitous und Quellen</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-Mitwirkende</a>. '
