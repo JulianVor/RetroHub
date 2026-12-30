@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from html import escape
+from statistics import median
 from threading import Lock
 from urllib.parse import parse_qs, urlencode
 from urllib.request import Request as Upstream, build_opener
@@ -24,7 +25,7 @@ from . import cells, hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.31.0"
+VERSION = "0.32.0"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")
@@ -36,7 +37,8 @@ lock = Lock()
 favorites_lock = Lock()
 drafts = {}
 cache = {}
-nexts = {}  # Stop id to {(line, destination): (time, next stop)}
+nexts = {}  # Stop id to {(line, destination): (time, (next stop, larger stop))}
+HUB = .0005  # Least size of a larger stop. Hamburg: 0.09 main station, 0.01 suburban station, 0.0001 quiet bus stop.
 COURSES, KNOWN = 15, 43200  # New hvv trips to look up at once, seconds to remember.
 looks = {}
 unknown = {}  # Stops without a position, not asked again before this moment.
@@ -224,7 +226,7 @@ def directions(stop):
 
 
 class Group(str):
-    """Name of several destinations that leave by way of the same next stop."""
+    """Name of several destinations that lead to the same larger stop or leave by the same next stop."""
     pairs = frozenset()
 
 
@@ -238,8 +240,31 @@ def pair(x):
     return direction(x)[1], clean(x.get("headsign") or x.get("tripTo", {}).get("name"), 40)
 
 
+def hub(place, ahead):
+    """First clearly larger stop on the way, or else a similar one that stands out. Empty if there is none.
+
+    Transitous rates every stop by how much runs there.
+    """
+    size = {}
+    for x in ahead:
+        if x.get("name") and x["name"] != place.get("name"):
+            size[x["name"]] = max(size.get(x["name"], 0), x.get("importance") or 0)
+    here = place.get("importance") or 0
+    first = next((name for name, much in size.items() if much >= max(3*here, HUB)), "")
+    if first or not size:
+        return first
+    usual = median(size.values())
+    # Next to a large station its other stops are no direction.
+    for x in ahead:
+        if all(k in y for y in (place, x) for k in ("lat", "lon")) and 600 > 111320*math.hypot(
+                x["lat"]-place["lat"], (x["lon"]-place["lon"])*math.cos(math.radians(place["lat"]))):
+            size.pop(x.get("name"), None)
+    most = max(size, key=size.get, default="")
+    return most if most and size[most] >= max(here/3, HUB, 10*usual) else ""
+
+
 def following(stop, pairs):
-    """Next stop per line and destination. Whatever the provider does not tell is missing."""
+    """(next stop, larger stop or "") per line and destination. Whatever the provider does not tell is missing."""
     with lock:
         trips = {}
         for x in cache.get(stop["id"], (0, []))[1]:
@@ -252,7 +277,7 @@ def following(stop, pairs):
         jobs = [(k, pool.submit(hvv.following, stop["station"], trips[k])) for k in missing[:COURSES]]
         for k, job in jobs:
             try:
-                found[k] = clean(job.result(), 40)
+                found[k] = tuple(clean(name, 40) for name in job.result())
             except Exception as error:
                 print("Fahrtverlauf:", type(error).__name__, flush=True)
     elif missing:
@@ -267,23 +292,24 @@ def following(stop, pairs):
                 break
             for x in rows:
                 after = x.get("nextStops") or [{}]
-                found.setdefault(pair(x), clean(after[0].get("name"), 40))
+                found.setdefault(pair(x), (clean(after[0].get("name"), 40), clean(hub(x["place"], after), 40)))
             break
-    known.update({k: (time.monotonic(), name) for k, name in found.items()})
+    known.update({k: (time.monotonic(), names) for k, names in found.items()})
     with lock:
         nexts.pop(stop["id"], None)
         while len(nexts) >= 32:
             del nexts[next(iter(nexts))]
         nexts[stop["id"]] = known
-    ways = {k: name for k, (_, name) in known.items() if name}
+    ways = {k: names for k, (_, names) in known.items() if names[0]}
     # Trips of one line and direction leave the same way, so the others tell about a missing one.
     same = {}
     for k, x in trips.items():
         if k in ways:
-            same.setdefault(tuple(direction(x)), set()).add(ways[k])
+            same.setdefault(tuple(direction(x)), set()).add(ways[k][0])
     for k, x in trips.items():
         if k not in ways and len(same.get(tuple(direction(x)), ())) == 1:
-            ways[k] = min(same[tuple(direction(x))])
+            # A short trip may end before the larger stop.
+            ways[k] = min(same[tuple(direction(x))]), ""
     return ways
 
 

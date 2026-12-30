@@ -708,13 +708,9 @@ public class SyncSmoke extends RetroHub {
         listener.setAccessible(true);
         panel.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
         choices=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
-        if(choices.size()!=4 || !choices.getString(0).equals("Alle") || !choices.getString(3).startsWith("Süd")) throw new Exception("target menu");
-        for(int way=0;way<2;way++) {
-            if(way==0) ui.commandAction(Departures.homeward,panel);
-            else {
-                choices.setSelectedIndex(1,true);
-                ((DirectionPicker)listener.get(choices)).commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choices);
-            }
+        if(choices.size()!=3 || !choices.getString(0).equals("Alle") || !choices.getString(2).startsWith("Süd")) throw new Exception("target menu");
+        {
+            ui.commandAction(Departures.homeward,panel);
             HomeRoute route=(HomeRoute)await(display,HomeRoute.class);
             for(int n=0;n<200 && route.busy;n++) Thread.sleep(20);
             if(route.problem!=null || route.trips.length!=3 || route.trips[0].length!=3) throw new Exception("home "+route.problem);
@@ -728,7 +724,7 @@ public class SyncSmoke extends RetroHub {
             for(int n=0;n<100 && display.getCurrent()!=panel;n++) Thread.sleep(20);
             if(display.getCurrent()!=panel) throw new Exception("home back");
         }
-        choices.setSelectedIndex(3,true);
+        choices.setSelectedIndex(2,true);
         ((DirectionPicker)listener.get(choices)).commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choices);
         for(int n=0;n<100 && display.getCurrent()==panel;n++) Thread.sleep(20);
         panel=(Departures)await(display,Departures.class);
@@ -736,7 +732,7 @@ public class SyncSmoke extends RetroHub {
             throw new Exception("target filtering");
         panel.keyPressed(javax.microedition.lcdui.Canvas.KEY_NUM5);
         choices=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
-        if(choices.getSelectedIndex()!=3) throw new Exception("target selection");
+        if(choices.getSelectedIndex()!=2) throw new Exception("target selection");
         choices.setSelectedIndex(0,true);
         ((DirectionPicker)listener.get(choices)).commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,choices);
         for(int n=0;n<100 && display.getCurrent()==panel;n++) Thread.sleep(20);

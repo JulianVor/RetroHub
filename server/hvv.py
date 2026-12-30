@@ -119,15 +119,24 @@ def departures(station, start, minutes, limit):
 
 
 def following(station, trip):
-    """Name of the stop after this one, empty if the trip ends here."""
+    """Name of the stop after this one and of the first larger one on the way. Empty if there is none.
+
+    The course tells no traffic volume, but which services call. More kinds of trains than here make a stop larger.
+    """
     if not trip["course"]["lineKey"] or trip["course"]["serviceId"] is None:
-        return ""
+        return "", ""
     when = datetime.fromisoformat(trip["place"]["scheduledDeparture"]).astimezone(BERLIN)
     data = call("departureCourse", station=station, time=f"{when:%Y-%m-%dT%H:%M:%S}.000{when:%z}", segments="AFTER", **trip["course"])
     parts = data.get("courseElements") or []
-    here = next((p for p in parts if p.get("fromStation", {}).get("id") == station["id"]), parts[0] if parts else {})
-    stop = here.get("toStation", {})
-    return stop.get("combinedName") or stop.get("name") or ""
+    at = next((i for i, p in enumerate(parts) if p.get("fromStation", {}).get("id") == station["id"]), 0)
+    ahead = [p.get("toStation", {}) for p in parts[at:]]
+    here = trains(parts[at].get("fromStation", {})) if parts else 0
+    hub = next((s for s in ahead if trains(s) > here and s.get("id") != station["id"]), {})
+    return tuple(s.get("combinedName") or s.get("name") or "" for s in (ahead[0] if ahead else {}, hub))
+
+
+def trains(stop):
+    return len({"u", "s", "a", "r"} & {str(s).lower() for s in stop.get("serviceTypes") or []})
 
 
 def moment(stop, key):

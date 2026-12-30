@@ -1,3 +1,10 @@
+# 0.32.0 · Richtung zeigt größere Haltestellen
+
+- „Richtung“ nennt zuerst die größeren Haltestellen auf dem Weg, zum Beispiel „S Harburg Rathaus · 141, 146, 241“.
+- Fahrten ohne größere Haltestelle stehen darunter, wie bisher nach der nächsten Haltestelle zusammengefasst.
+- „Nach Hause“ steht nur noch unter Optionen.
+- Server und JAR aktualisieren, zuerst den Server.
+
 # 0.31.0 · Karte im Querformat
 
 - Die Karte dreht sich mit, wenn das Handy auf die Seite gedreht wird, und nutzt dann den ganzen Bildschirm.

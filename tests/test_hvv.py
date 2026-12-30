@@ -128,3 +128,14 @@ def test_directions_from_the_course(geofox, monkeypatch):
     t.nexts.clear()
     state["code"] = "ERROR_ROUTE"
     assert d.operate({}, dev, "dest near 0", None).splitlines()[1:] == ["AIRBUS\t146", "Meckelfeld\t141", "Neugraben\t141"]
+
+
+def test_larger_stops_on_the_course(monkeypatch):
+    stops = [dict(id=f"Master:{i}", name=f"H{i}", serviceTypes=kinds) for i, kinds in enumerate((["bus"], ["bus"], ["bus", "s"], ["bus", "u", "s"], []))]
+    monkeypatch.setattr(hvv, "call", lambda method, **q: dict(courseElements=[dict(fromStation=a, toStation=b) for a, b in zip(stops, stops[1:])]))
+    trip = dict(course=dict(lineKey="x", serviceId=1), place=dict(scheduledDeparture="2027-01-04T08:00:00+00:00"))
+    assert hvv.following(stops[0], trip) == ("H1", "H2")
+    assert hvv.following(stops[2], trip) == ("H3", "H3")
+    assert hvv.following(stops[3], trip) == ("H4", "")
+    monkeypatch.setattr(hvv, "call", lambda method, **q: {})
+    assert hvv.following(stops[0], trip) == ("", "")

@@ -2,14 +2,14 @@ import javax.microedition.lcdui.*;
 
 /** Temporary destination filter. No changes to the saved line selection. */
 final class DirectionPicker implements CommandListener,Runnable {
-    private static final int FIXED=2;  // Alle, Nach Hause
+    private static final int FIXED=1;  // Alle
     private final Display display;
     private final DeviceLink link;
     private final Departures board;
     private final List choices=new List("Richtung wählen",Choice.IMPLICIT);
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Form waiting=new Form("Richtungen");
-    private String query,token,ref;
+    private String query,token;
 
     DirectionPicker(Display display,DeviceLink link,Departures board) {
         this.display=display; this.link=link; this.board=board;
@@ -19,13 +19,9 @@ final class DirectionPicker implements CommandListener,Runnable {
         choices.setCommandListener(this);
     }
 
-    private void base() {
-        choices.append("Alle",null);
-        choices.append("Nach Hause",null);
-    }
+    private void base() { choices.append("Alle",null); }
 
     void open(String ref) {
-        this.ref=ref;
         query="dest "+ref;
         waiting.append("Lade Ziele …");
         waiting.addCommand(back);
@@ -36,7 +32,6 @@ final class DirectionPicker implements CommandListener,Runnable {
 
     public void commandAction(Command c,Displayable d) {
         int i=c==List.SELECT_COMMAND && d==choices?choices.getSelectedIndex():-1;
-        if(i==1) { new HomeRoute(display,link,board,ref).start(); return; }
         display.setCurrent(board);
         if(i>=0) board.choose(i==0?"":"to "+token+" "+(i-FIXED)+" ");
     }

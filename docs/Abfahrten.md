@@ -7,7 +7,7 @@ Busse, Trams, U-Bahnen, S-Bahnen und Fähren an ausgewählten Haltestellen, mit 
 Server und JAR gemeinsam aktualisieren, zuerst den Server.
 
 1. Im Dashboard unter **Abfahrten → Nach Hause** Straße, Hausnummer und Ort suchen und den richtigen Treffer übernehmen.
-2. Am W995 eine Haltestelle öffnen, egal ob Favorit, **In der Nähe** oder von der **Karte**. In den Optionen oder unter **5 → Richtung** den Punkt **Nach Hause** wählen.
+2. Am W995 eine Haltestelle öffnen, egal ob Favorit, **In der Nähe** oder von der **Karte**. In den Optionen **Nach Hause** wählen.
 
 Start ist die geöffnete Haltestelle. Die Übersicht zeigt bis zu sechs Verbindungen mit Abfahrt, Ankunft, Linien und Dauer. Ist der Weg zu Fuß in höchstens 30 Minuten zu schaffen, steht er oben. Die Mitteltaste öffnet Umstiege, Steige und Fußwege, links und rechts wechseln die Verbindung, **0** sucht neu. Gesucht werden Verbindungen mit allen Linien des Nahverkehrs, auch wenn der Favorit nur einzelne Linien enthält. Verbindungen mit gemeldetem Ausfall fehlen.
 
@@ -23,9 +23,13 @@ Die Lage jeder gespeicherten Haltestelle fragt der Server einmal beim Fahrplandi
 
 Auf einer Abfahrtstafel **5** drücken oder **Richtung** öffnen und die Richtung mit der Mitteltaste bestätigen. Die grüne Leiste zeigt den aktiven Filter. **0** aktualisiert die gefilterte Ansicht. Mit **5 → Alle** kehrt die vollständige Tafel zurück.
 
-Ab Server 0.24.1 steht jede Richtung nur einmal in der Liste. Zusammen gehören alle Fahrten mit derselben nächsten Haltestelle, zum Beispiel **über Krankenhaus Mariahilf · 141, 146, 241**, auch Kurzfahrten und Linien mit verschiedenen Zielen. Fährt in eine Richtung nur ein Ziel, steht dort dessen Name. Einzelne Ziele innerhalb einer Richtung stehen nicht mehr extra. An großen Bahnhöfen bleiben mehrere Richtungen, weil Linien an verschiedenen Haltestellen weiterfahren.
+Ab 0.32.0 nennt die Liste zuerst die größeren Haltestellen, zu denen du von hier fahren kannst, mit allen Linien dorthin, zum Beispiel **S Harburg Rathaus · 141, 146, 241**. Die Auswahl zeigt nur Fahrten, die dort auch ankommen.
 
-Die nächste Haltestelle liefert der Fahrplandienst. Beim hvv fragt der Server sie je Linie und Ziel einmal ab, höchstens 15 auf einmal, und merkt sie sich zwölf Stunden. Das erste Öffnen kann deshalb etwas länger dauern. Fehlt die Angabe oder fahren alle Fahrten zur selben nächsten Haltestelle, stehen die Ziele einzeln.
+- Als größer gilt die erste Haltestelle auf dem Weg, an der deutlich mehr fährt als an deiner. Transitous liefert dafür zu jeder Haltestelle einen Wert, RetroHub verlangt mindestens das Dreifache. Fehlt eine solche, zählt eine ähnlich große Haltestelle, die auf dem Weg klar herausragt.
+- Der hvv liefert keinen solchen Wert. Dort zählt die erste Haltestelle, an der mehr Arten von Bahnen halten (U, S, AKN, Regionalverkehr) als an deiner.
+- Darunter stehen Fahrten, die keine größere Haltestelle erreichen, zusammengefasst nach der nächsten Haltestelle, zum Beispiel **über Krankenhaus Mariahilf · 141, 146, 241**. Fährt dorthin nur ein Ziel, steht dessen Name.
+
+Den Fahrtverlauf liefert der Fahrplandienst. Beim hvv fragt der Server ihn je Linie und Ziel einmal ab, höchstens 15 auf einmal, und merkt sich das Ergebnis zwölf Stunden. Das erste Öffnen kann deshalb etwas länger dauern. Fehlt die Angabe oder führen alle Fahrten in dieselbe Richtung, stehen die Ziele einzeln.
 
 Die Auswahl ist vorübergehend. Bei Favoriten bleiben die gespeicherten Einschränkungen auch unter **Alle** gültig. Auf der Karte und bei **In der Nähe** stehen alle gemeldeten Linien zur Wahl.
 

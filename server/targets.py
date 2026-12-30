@@ -13,21 +13,20 @@ def lines_of(pairs):
 
 
 def directions(stop, routes):
-    """One entry per direction, which means per next stop. Only trips without a known next stop stay single."""
+    """One entry per larger stop ahead. The other trips are grouped by their next stop, unknown ones stay single."""
     pairs = {(line, name) for name, lines in routes.items() for line in lines}
     try:
         ways = transit.following(stop, pairs)
     except Exception:
         ways = {}
-    found, rest = {}, {}
+    hubs, found, rest = {}, {}, {}
     for line, name in pairs:
-        if (line, name) in ways:
-            found.setdefault(ways[line, name], set()).add((line, name))
-        else:
-            rest.setdefault(name, set()).add((line, name))
-    if len(found) == 1 and not rest:
+        after, hub = ways.get((line, name), ("", ""))
+        group, key = (hubs, hub) if hub else (found, after) if after else (rest, name)
+        group.setdefault(key, set()).add((line, name))
+    if len(hubs)+len(found) == 1 and not rest:
         # Everything leaves the same way. Only the destinations tell trips apart.
-        found, rest = {}, {name: {(line, name) for line in lines} for name, lines in routes.items()}
+        hubs, found, rest = {}, {}, {name: {(line, name) for line in lines} for name, lines in routes.items()}
     out = []
     for way, members in found.items():
         names = {name for _, name in members}
@@ -35,9 +34,16 @@ def directions(stop, routes):
         # A direction with one destination carries its name, unless that place is reached another way too.
         alone = len(names) == 1 and len(members) == len(routes[only])
         out.append((only if alone else "über "+way, members))
+    # Trips that end at a larger stop belong to it, even if their course is unknown.
+    for name, members in out+list(rest.items()):
+        if name in hubs:
+            hubs[name] |= members
+    out = [item for item in out if item[0] not in hubs]
+    rest = {name: members for name, members in rest.items() if name not in hubs}
     out.sort(key=lambda item: (not item[0].startswith("über "), item[0].casefold()))
+    first = sorted(hubs.items(), key=lambda item: (-len({line for line, _ in item[1]}), item[0].casefold()))
     labels = []
-    for name, members in out+sorted(rest.items(), key=lambda item: item[0].casefold()):
+    for name, members in first+out+sorted(rest.items(), key=lambda item: item[0].casefold()):
         label = transit.Group(name)
         label.pairs = frozenset(members)
         labels.append((label, lines_of(members)))

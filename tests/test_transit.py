@@ -367,5 +367,48 @@ def test_same_destination_two_ways(real, monkeypatch):
 
 def test_one_common_direction_is_no_group(real, monkeypatch):
     send, _, _ = real
-    monkeypatch.setattr(t, "following", lambda stop, pairs: dict.fromkeys(pairs, "Markt"))
+    monkeypatch.setattr(t, "following", lambda stop, pairs: dict.fromkeys(pairs, ("Markt", "")))
     assert "über" not in send("dest near 0")
+    monkeypatch.setattr(t, "following", lambda stop, pairs: dict.fromkeys(pairs, ("Markt", "Bahnhof")))
+    assert "Bahnhof" not in send("dest near 0") and len(send("dest near 0").splitlines()) == 9
+
+
+def test_larger_stops_come_first(real, monkeypatch):
+    send, _, events = real
+    # Sizes as Transitous gives them for these lines.
+    small, station, end = dict(name="Berkefeldweg", importance=.00013), dict(name="S Harburg Rathaus", importance=.0097), dict(name="S Neugraben", importance=.0088)
+    clinic, ring = dict(name="Krankenhaus Mariahilf", importance=.00012), dict(name="Harburger Ring", importance=.00054)
+    courses = {"Vorderkamp": [small, station, ring], "An der Eiche": [small, station, ring], "Freizeitbad MidSommerland": [dict(name="Am Fuchsberg", importance=.00003), station],
+               "S Neugraben": [clinic, end], "Bostelbek": [clinic], "AIRBUS": [clinic], "Heykenaubrook": [clinic]}
+
+    def with_courses(stop, **q):
+        rows = events(stop, **q)
+        for x in rows:
+            x["place"].update(name="Pferdeweg", importance=.00016)
+            if q.get("fetchStops"):
+                x["nextStops"] = courses.get(x["headsign"], [])
+        return rows
+    monkeypatch.setattr(t, "events", with_courses)
+    menu = send("dest near 0").splitlines()
+    # Meckelfeld has no course of its own, but leaves like An der Eiche.
+    assert menu[1:] == ["S Harburg Rathaus\t141, 146, 241", "S Neugraben\t141", "über Krankenhaus Mariahilf\t141, 146, 241", "Meckelfeld, Schulzentrum\t141"]
+    board = send("to "+menu[0].split("\t")[1]+" 0 stop 0").splitlines()
+    assert board[1].endswith("\tS Harburg Rathaus")
+    assert {r.split("\t")[4] for r in board[2:]} == {"Vorderkamp", "An der Eiche", "Freizeitbad MidSommerland"}
+
+
+def test_what_counts_as_larger():
+    def ahead(*sizes):
+        return [dict(name=f"H{i}", importance=s) for i, s in enumerate(sizes)]
+    here = dict(name="Hier", importance=.0002)
+    assert t.hub(here, ahead(.0003, .0007, .05)) == "H1"
+    assert t.hub(here, ahead(.0003, .0005)) == "" and t.hub(dict(name="Hier"), ahead(.0002, .0003)) == ""
+    assert t.hub(here, []) == "" and t.hub(here, [dict(name="Ohne Wert")]) == ""
+    # From a station: another station stands out, a slightly busier stop does not. Never back to the start.
+    station = dict(name="Bahnhof", importance=.009)
+    assert t.hub(station, ahead(.0001, .0002, .0001, .0088)) == "H3"
+    assert t.hub(station, ahead(.0001, .0002, .0001, .002)) == ""
+    at, far = dict(station, lat=53.55, lon=10.0), ahead(.0001, .0002, .0001, .0001)
+    for lat, name in ((53.553, ""), (53.56, "ZOB")):
+        assert t.hub(at, [dict(name="ZOB", importance=.0088, lat=lat, lon=10.001)]+far) == name
+    assert t.hub(station, ahead(.0001, .0001, .0001)+[dict(name="Bahnhof", importance=.05)]) == ""
