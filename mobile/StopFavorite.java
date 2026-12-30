@@ -8,7 +8,7 @@ final class StopFavorite implements CommandListener {
     private final PhonePlanner owner;
     private final Command save=new Command("Speichern",Command.OK,1);
     private final Command remove=new Command("Entfernen",Command.SCREEN,2);
-    private final Command confirm=new Command("Ja, entfernen",Command.OK,1);
+    private final Command confirm=new Command("Entfernen",Command.OK,1);
     private final Command back=new Command("Zurück",Command.BACK,1);
     private List lines;
     private String token,name;

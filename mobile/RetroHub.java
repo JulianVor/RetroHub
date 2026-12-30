@@ -5,7 +5,7 @@ import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
 public class RetroHub extends MIDlet implements CommandListener, Runnable {
-    static final String VERSION="0.33.0";
+    static final String VERSION="0.33.1";
     private List menu,options,layouts,previews;
     private volatile boolean previewAllowed;
     private Displayable parent;
@@ -18,7 +18,7 @@ public class RetroHub extends MIDlet implements CommandListener, Runnable {
     private Command save = new Command("Speichern", Command.OK, 1);
     private final Command openOptions = new Command("Optionen", Command.SCREEN, 1);
     private final Command quit=new Command("Beenden",Command.OK,1);
-    private final Command minimize=new Command("Minimieren",Command.SCREEN,1);
+    private final Command minimize=new Command("Mini",Command.SCREEN,1);
     private Command exit = new Command("Ende", Command.EXIT, 1);
     private String base = "https://retrohub.example.org";
     private boolean busy;

@@ -1,3 +1,11 @@
+# 0.33.1 · Kürzere Tastenbeschriftungen
+
+- Beschriftungen unten am Bildschirm sind so kurz, dass das W995 sie nicht mehr abschneidet: „Abrufen“ statt „Neu laden“, „Router“, „Speichern“, „Umkreis“, „Offene“, „Zur Karte“ und weitere.
+- Podcasts: Die Mitteltaste zeigt in der Folgenliste „Details“, links steht „Abrufen“.
+- Kontakte: Auch hier öffnet die Mitteltaste die Details, „Speichern“ liegt links in den Optionen.
+- In den Kontaktdetails steht zwischen Bezeichnung und Nummer ein Doppelpunkt.
+- Nur die JAR ändert sich. Der Server darf auf 0.32.0 bleiben.
+
 # 0.33.0 · Läden auf der Karte einblenden
 
 - „Optionen → Einblenden“ zeigt Restaurants, Imbisse, Supermärkte und elf weitere Gruppen direkt auf der Karte, auch mehrere zusammen und zusammen mit Haltestellen.

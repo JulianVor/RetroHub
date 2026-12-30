@@ -14,9 +14,9 @@ final class Maps implements CommandListener,Runnable,MapStore.Asker {
     private final Command update=new Command("Aktualisieren",Command.SCREEN,2);
     private final Command all=new Command("Alle laden",Command.SCREEN,3);
     private final Command one=new Command("Diese laden",Command.SCREEN,4);
-    private final Command drop=new Command("Vom Handy löschen",Command.SCREEN,5);
+    private final Command drop=new Command("Löschen",Command.SCREEN,5);
     private final Command yes=new Command("Löschen",Command.OK,1);
-    private final Command connect=new Command("Einschalten",Command.OK,1);
+    private final Command connect=new Command("Ja",Command.OK,1);
     private final Command cancel=new Command("Abbrechen",Command.STOP,1);
     private final Command locate=new Command("Standort",Command.SCREEN,1);
     private final Command times=new Command("Abfahrten",Command.SCREEN,1);
@@ -31,9 +31,9 @@ final class Maps implements CommandListener,Runnable,MapStore.Asker {
     private final Command more=new Command("Optionen",Command.OK,1);
     private final Command find=new Command("Suchen",Command.OK,1);
     private final Command details=new Command("Details",Command.SCREEN,1);
-    private final Command filter=new Command("Nur offene",Command.OK,1);
-    private final Command everything=new Command("Alle zeigen",Command.OK,1);
-    private final Command onMap=new Command("Auf der Karte",Command.OK,1);
+    private final Command filter=new Command("Offene",Command.OK,1);
+    private final Command everything=new Command("Alle",Command.OK,1);
+    private final Command onMap=new Command("Zur Karte",Command.OK,1);
     private final Command call=new Command("Anrufen",Command.SCREEN,2);
     static final String GROUPS="SRICKBDAPGTOWX";
     private static final String[] NAMES={"Supermarkt","Restaurant","Imbiss","Café und Eis","Kiosk und Tabak","Bäcker","Drogerie","Apotheke",

@@ -1,6 +1,6 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.33.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.33.1 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
@@ -49,7 +49,7 @@ Innerhalb einer Offline-Karte mit Läden kommt alles von der Speicherkarte. Sons
 
 1. **Optionen → Läden nach Name suchen** findet Namen und Küchen wie Edeka oder Pizza.
 2. Die Liste zeigt die 50 nächsten Treffer ab dem Standort, ohne Standort ab der Kartenmitte. Grün ist geöffnet, gelb schließt in höchstens 30 Minuten, rot ist geschlossen, grau ist ungewiss.
-3. Linke Taste: **Nur offene**. Ungewisse Läden fehlen dann. Mitteltaste: Details mit Adresse, allen Zeiten, **Auf der Karte** und **Anrufen**, falls eine Nummer eingetragen ist.
+3. Linke Taste: **Offene**. Ungewisse Läden fehlen dann. Mitteltaste: Details mit Adresse, allen Zeiten, **Zur Karte** und **Anrufen**, falls eine Nummer eingetragen ist.
 4. **Optionen → Letzte Treffer** führt von der Karte zurück zur Liste.
 
 - Die Angaben pflegen Freiwillige bei OpenStreetMap. Sie können fehlen oder veraltet sein. Bewertungen, Fotos und Auslastung gibt es nicht.
@@ -74,7 +74,7 @@ Innerhalb einer Offline-Karte mit Läden kommt alles von der Speicherkarte. Sons
 - In einer Offline-Karte ergänzt **Optionen → Einstellungen → Online nachladen** alles, was ihr fehlt: Gebiete jenseits des Rands, nähere Stufen und Läden. Der Schalter ist zunächst aus und gilt für alle Karten. Offline-Teile haben immer Vorrang.
 - Reicht die Detailstufe einer Offline-Karte nicht, einfach weiter heranzoomen. Die App fragt einmal, ob sie online nachladen darf. Bis die genauen Teile da sind, zeigt sie den Ausschnitt vergrößert. Online gibt es eine Stufe mehr als bei „sehr nah“, mit Hausnummern, soweit sie bei OpenStreetMap eingetragen sind.
 - Ein Bildschirm braucht je nach Gegend etwa 30 bis 70 KB. Das geht auch über Mobilfunk und kann dort Geld kosten. Bei EDGE sind grob drei bis zehn Sekunden je neuem Ausschnitt zu erwarten (geschätzt). **Hilfe und Quelle** zeigt die geladene Menge seit dem Öffnen.
-- Angesehene Teile bleiben bis zu einer Gesamtgröße von 60 MB auf der Speicherkarte und werden mit Netz nach 60 Tagen erneuert. Auf dem Eintrag Online-Karte leert **Vom Handy löschen** den Speicher.
+- Angesehene Teile bleiben bis zu einer Gesamtgröße von 60 MB auf der Speicherkarte und werden mit Netz nach 60 Tagen erneuert. Auf dem Eintrag Online-Karte leert **Löschen** den Speicher.
 - Läden kommen online aus einem Umkreis von etwa 4 km. Die erste Suche in einer Gegend dauert einige Sekunden, bei überlastetem Dienst bis zu einer Minute.
 - Ohne Verbindung versucht es die Karte nach 5 Sekunden erneut, danach in wachsenden Abständen bis zu einer Minute.
 
@@ -92,7 +92,7 @@ Auf dem Land sind Karten deutlich kleiner. Höchstens acht Karten, bis 15 km Umk
 
 - Keine Routenplanung, keine Abbiegehinweise und kein Verkehr.
 - Ab 0.19.0 laufen Kartenpakete im Download-Center auch über Mobilfunk. Die ausgewählte Karte wird bis zum Abschluss für andere Zugriffe gesperrt.
-- Die Dateien liegen auf der Speicherkarte unter Music/RetroHub/maps, damit nur ein Ordner freigegeben werden muss. **Vom Handy löschen** entfernt sie wieder.
+- Die Dateien liegen auf der Speicherkarte unter Music/RetroHub/maps, damit nur ein Ordner freigegeben werden muss. **Löschen** entfernt sie wieder.
 - Ohne Online-Karte, Online-Nachladen und Haltestellenabfrage bleibt der Standort in der Kartenansicht auf dem Handy. Online erfährt der eigene Server den sichtbaren Ausschnitt und bei der Ladensuche die Position. OpenFreeMap und private.coffee sehen nur die Server-IP und das ungefähre Gebiet. RetroHub speichert Positionen nicht dauerhaft, der Server hält Kartenteile und Ladenlisten nur im Arbeitsspeicher.
 - Der Server ruft Kacheln bei OpenFreeMap ab. Der Anbieter sieht die Server-IP und das gewählte Gebiet. RetroHub hält dessen Regeln für Offline-Karten ein: höchstens 3.000 Kacheln und 50 MB je Karte, höchstens vier Abrufe gleichzeitig (RetroHub nutzt drei), nur nach einem Klick.
 - Die fertigen Karten liegen im Datenvolume unter maps und sind nicht in einer reinen SQLite-Sicherung enthalten. Nach einem Restore **Kartendaten erneuern** wählen.

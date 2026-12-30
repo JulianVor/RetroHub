@@ -1,4 +1,4 @@
-# RetroHub 0.33.0
+# RetroHub 0.33.1
 
 ## Hauptmenü auf dem W995
 
@@ -17,7 +17,7 @@ Bei dauerhafter Kopplung und aktivem Startabruf werden für die Vorschau Kalende
 Auf dem W995 **Optionen → Download-Center** öffnen. Bei einer Podcastfolge **Laden** oder in der Kartenliste **Diese laden** bzw. **Alle laden** wählen. Das Download-Center zeigt die Warteschlange und die letzten zwölf Ergebnisse der laufenden Sitzung.
 
 - **Zurück** lässt die Übertragungen weiterlaufen. Die App bleibt benutzbar. **Details → Abbrechen** stoppt einen Auftrag.
-- **Minimieren** bittet das Telefon um Hintergrundbetrieb. Falls das Gerät die App anhält oder nach einer Berechtigung fragt, kann der Download warten oder abbrechen. **Beenden** beendet auch die Warteschlange.
+- **Minimieren** (als Taste **Mini**) bittet das Telefon um Hintergrundbetrieb. Falls das Gerät die App anhält oder nach einer Berechtigung fragt, kann der Download warten oder abbrechen. **Beenden** beendet auch die Warteschlange.
 - Nach dem letzten Auftrag bittet RetroHub bei minimierter App um eine Java-Meldung. Das Telefon kann diese erst bei der Rückkehr anzeigen. Im Vordergrund fordert die App eine kurze Vibration an.
 - Kartenpakete und Podcastfolgen nutzen auch Mobilfunk. Es können Datenkosten entstehen. Die Foto-Sicherung prüft weiterhin auf WLAN.
 

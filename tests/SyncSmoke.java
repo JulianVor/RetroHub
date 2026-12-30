@@ -261,6 +261,8 @@ public class SyncSmoke extends RetroHub {
         javax.microedition.lcdui.Form home=new javax.microedition.lcdui.Form("Menü");
         String host="podtest"+System.currentTimeMillis();
         Podcasts ui=new Podcasts(display,home,link,host);
+        // The lower priority number gets the middle key.
+        if(((javax.microedition.lcdui.Command)field(ui,"details",null)).getPriority()>=((javax.microedition.lcdui.Command)field(ui,"refresh",null)).getPriority()) throw new Exception("middle key");
         String sub=link.send("pod").substring(2,22);
         String id=link.send("pod list "+sub).substring(2,22);
         if(!link.send("pod page "+sub+" 0").startsWith("L\t0\t1\t10\n"+id)) throw new Exception("pod page");
@@ -863,6 +865,9 @@ public class SyncSmoke extends RetroHub {
         MapView walk=(MapView)field(ui,"view",null);
         if(walk==view || !ui.store.live.hike || walk.cx!=view.cx) throw new Exception("type");
         if(!walk.hasStops() || !walk.kinds.equals("S")) throw new Exception("layers lost");
+        // Both layers have to arrive before the map is closed again.
+        for(int n=0;n<250 && ((String[])field(walk,"stops",null)).length!=stops+3;n++) Thread.sleep(20);
+        if(((String[])field(walk,"stops",null)).length!=stops+3) throw new Exception("layers not reloaded "+walk.note);
         for(int n=0;n<300 && pictures(walk)<2;n++) Thread.sleep(20);
         for(int n=0;n<50 && ui.store.kept(true,13,walk.cx>>11,walk.cy>>11,false)==null;n++) Thread.sleep(20);
         // Every visible tile has to be on the card before the map closes, also those that have not been started yet.

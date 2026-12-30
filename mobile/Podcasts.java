@@ -11,7 +11,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     private final PodcastFiles files;
     private final boolean shared;
     private final Command back=new Command("Zurück",Command.BACK,1);
-    private final Command refresh=new Command("Neu laden",Command.SCREEN,1);
+    private final Command refresh=new Command("Abrufen",Command.SCREEN,2);
     private final Command start=new Command("Abspielen",Command.OK,1);
     private final Command resume=new Command("Weiter",Command.OK,1);
     private final Command fromStart=new Command("Von vorne",Command.SCREEN,1);

@@ -187,7 +187,7 @@ final class Downloads implements Runnable {
     private final class Panel extends Canvas implements CommandListener {
         private final Command back=new Command("Zurück",Command.BACK,1);
         private final Command details=new Command("Details",Command.SCREEN,1);
-        private final Command minimize=new Command("Minimieren",Command.OK,1);
+        private final Command minimize=new Command("Mini",Command.OK,1);
         private final Command cancel=new Command("Abbrechen",Command.OK,1);
         private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
         private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);

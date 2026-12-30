@@ -34,7 +34,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private int selected,target;
     private final Command openList=new Command("Öffnen",Command.OK,1);
     private final Command details=new Command("Details",Command.OK,1);
-    private final Command reload=new Command("Neu laden",Command.SCREEN,2);
+    // The W995 cuts softkey labels: about 8 letters on the left, 9 in the middle, never two words on the left.
+    // The lowest priority number takes the middle key, SCREEN before OK.
+    private final Command reload=new Command("Abrufen",Command.SCREEN,2);
     private TextBox code;
     private StringBuffer digits;
     private final Command next=new Command("Weiter",Command.OK,1);
@@ -67,7 +69,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         f.append(text);
         if(link!=null && service==null) f.addCommand(close);
         if(("near".equals(service) || "chat".equals(service) || "bus".equals(service)) && link!=null) f.addCommand(reload);
-        if("bus".equals(service) && link!=null) f.addCommand(nearby);
+        if("bus".equals(service) && link!=null) f.addCommand(around);
         show(f);
     }
 
@@ -93,13 +95,15 @@ public final class PhonePlanner implements CommandListener,Runnable {
     }
 
     static final int BUS=3, CONTACTS=4, CHAT=5, PHOTOS=6, PODCASTS=7, MAPS=8, PAIR=9;
-    private final Command store=new Command("Im Telefon speichern",Command.SCREEN,1);
+    private final Command store=new Command("Speichern",Command.SCREEN,2);
     private final java.util.Vector stored=new java.util.Vector();
     private String person;
     private boolean storing;
     private Position position;
     private Departures kept;
     private final Command nearby=new Command("In der Nähe",Command.SCREEN,1);
+    /** The same as a softkey. */
+    private final Command around=new Command("Umkreis",Command.SCREEN,1);
 
     private static boolean board(String cmd) { return cmd.equals("bus") || cmd.startsWith("stop "); }
 
@@ -472,7 +476,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
             String request="near".equals(service)?"fav near "+command.substring(5):"fav saved "+board.reference+" "+board.page();
             new StopFavorite(display,link,board,this).open(request);
         }
-        else if(c==nearby) { kept=board; service="near"; locate(); }
+        else if(c==nearby || c==around) { kept=board; service="near"; locate(); }
         else if(c==finish) fetch("done "+rows[selected][0]);
         else if(c==calendarMonth) month(0,0);
         else if(c==appointments && grid!=null && d==grid) grid.openDay();
@@ -588,7 +592,7 @@ public final class PhonePlanner implements CommandListener,Runnable {
         card.append(name);
         for(int i=1;i<lines.length;i++) {
             String[] part=split(lines[i],'\t');
-            StringItem item=new StringItem(part[1],part[2]);
+            StringItem item=new StringItem(part[1]+": ",part[2]);
             item.setLayout(Item.LAYOUT_NEWLINE_BEFORE|Item.LAYOUT_NEWLINE_AFTER);
             card.append(item);
         }

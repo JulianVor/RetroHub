@@ -11,7 +11,7 @@ final class HomeRoute extends Canvas implements CommandListener,Runnable {
     private final String query;
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Command details=new Command("Details",Command.SCREEN,0);
-    private final Command reload=new Command("Neu laden",Command.SCREEN,1);
+    private final Command reload=new Command("Abrufen",Command.SCREEN,1);
     private final Font normal=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
     private final Font bold=Font.getFont(0,Font.STYLE_BOLD,Font.SIZE_SMALL);
     /** Per connection its C row, followed by the steps. */

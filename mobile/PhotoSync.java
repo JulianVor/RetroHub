@@ -13,8 +13,8 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
     private final DeviceLink link;
     private final Command back=new Command("Zurück",Command.BACK,1);
     private final Command start=new Command("Hochladen",Command.OK,1);
-    private final Command again=new Command("Neu prüfen",Command.SCREEN,2);
-    private final Command router=new Command("Router-Adresse",Command.SCREEN,3);
+    private final Command again=new Command("Prüfen",Command.SCREEN,2);
+    private final Command router=new Command("Router",Command.SCREEN,3);
     private final Command keep=new Command("Speichern",Command.OK,1);
     private StringItem state;
     private Form form;
@@ -288,7 +288,7 @@ final class PhotoSync implements Camera.Owner,Runnable,CommandListener {
     private void check() throws Exception {
         if(!connected()) {
             if(!stop) throw new Problem("Kein WLAN erkannt. Fotos gehen nur über dein WLAN, damit kein Datenvolumen verbraucht wird.\n\n"
-                +"Bist du verbunden, trage in den Optionen unter Router-Adresse die Adresse deines Routers ein.\n\nPrüfung:"+details
+                +"Bist du verbunden, trage mit der linken Taste unter Router die Adresse deines Routers ein.\n\nPrüfung:"+details
                 +(details.indexOf("192.168.")<0?"\nRouter: keine Antwort":""));
             return;
         }

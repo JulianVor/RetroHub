@@ -20,7 +20,7 @@ Ohne [dauerhafte Kopplung](Kopplung.md) speichert die Vorschau Verbindungen im A
 2. Im Dashboard unter W995 & Konten „Google Kontakte“ verbinden. „Kontakte öffnen“ prüft den Zugriff.
 3. Oben auf derselben Seite bei „W995 · Gerätefreigabe“ die Kontakte freigeben. Eine neue Kopplung ist nicht nötig.
 4. Am W995 „Kontakte“ öffnen. Hoch und runter blättert, 2 bis 9 springt zu den Buchstaben der Taste, 1 zu Einträgen ohne Buchstaben am Anfang, 0 lädt neu. OK zeigt die Details.
-5. „Im Telefon speichern“ in den Optionen der Liste oder der Details legt den Kontakt im Telefonbuch an. Das Telefon fragt dafür nach der Erlaubnis.
+5. „Speichern“ in den Optionen der Liste oder der Details legt den Kontakt im Telefonbuch an. Das Telefon fragt dafür nach der Erlaubnis.
 
 Übernommen werden Name, Nummern, E-Mail-Adressen, Firma, Position und Adresse, soweit das Telefonbuch Platz dafür hat. Die App nennt die Zahl der ausgelassenen Angaben. Ist ein Nummerntyp schon belegt, landet die Nummer unter einem freien Typ. Der Geburtstag wird nur angezeigt. Das ist eine einmalige Kopie ohne Abgleich. Die App liest das Telefonbuch nicht und erkennt deshalb vorhandene Einträge nicht. Nur ein zweites Speichern in derselben Sitzung verhindert sie.
 
@@ -54,7 +54,7 @@ python -m venv .venv
 
 RetroHub-Planer.cmd starten, **Google verbinden** wählen und die JSON-Datei öffnen. Im Systembrowser das Konto und die Rechte prüfen. Das Anmeldefenster wartet maximal drei Minuten. Bei Ablehnung oder Zeitüberschreitung erneut verbinden.
 
-Oben links einen Kalender oder eine Aufgabenliste wählen. Kalender zeigen sieben Tage ab heute in Berliner Zeit inklusive wiederkehrender Termine und ganztägiger Einträge. Mit den Pfeiltasten im Fenster jeweils sieben Tage wechseln. Aufgaben erscheinen pro Liste mit Fälligkeitsdatum. Die Anzeige ist flach, Unteraufgaben werden nicht eingerückt. Für einen ersten Schreibtest eine eigens angelegte Testaufgabe wählen und **Abhaken** bestätigen. Dies ändert die Aufgabe bei Google. Bei unklarer Rückmeldung zuerst aktualisieren. **Neu laden** aktualisiert auch die verfügbaren Kalender und Listen.
+Oben links einen Kalender oder eine Aufgabenliste wählen. Kalender zeigen sieben Tage ab heute in Berliner Zeit inklusive wiederkehrender Termine und ganztägiger Einträge. Mit den Pfeiltasten im Fenster jeweils sieben Tage wechseln. Aufgaben erscheinen pro Liste mit Fälligkeitsdatum. Die Anzeige ist flach, Unteraufgaben werden nicht eingerückt. Für einen ersten Schreibtest eine eigens angelegte Testaufgabe wählen und **Abhaken** bestätigen. Dies ändert die Aufgabe bei Google. Bei unklarer Rückmeldung zuerst aktualisieren. **Abrufen** aktualisiert auch die verfügbaren Kalender und Listen.
 
 ## Grenzen
 
