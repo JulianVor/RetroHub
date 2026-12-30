@@ -25,7 +25,7 @@ from . import cells, hvv, linestyle
 from .layout import confirm, page
 from .weather import NoRedirect
 
-VERSION = "0.33.1"
+VERSION = "0.33.2"
 API = "https://api.transitous.org/api/"
 MODES = {"BUS": "Bus", "TRAM": "Tram", "SUBWAY": "U-Bahn", "SUBURBAN": "S-Bahn", "FERRY": "Fähre"}
 MODE_ORDER = ("Bus", "Tram", "U-Bahn", "S-Bahn", "AKN", "Fähre")

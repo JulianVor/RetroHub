@@ -178,6 +178,11 @@ public class MenuSmoke extends RetroHub implements Runnable {
             Command appointments=(Command)field(planner,PhonePlanner.class,"appointments");
             if(appointments.getCommandType()!=Command.OK || !"Termine".equals(appointments.getLabel()))
                 throw new AssertionError("calendar command");
+            // Opening gets the middle key: lower priority number than the month.
+            int monthly=((Command)field(planner,PhonePlanner.class,"calendarMonth")).getPriority();
+            if(((Command)field(planner,PhonePlanner.class,"openList")).getPriority()>=monthly || details.getPriority()>=monthly
+                    || appointments.getPriority()>=((Command)field(planner,PhonePlanner.class,"agenda")).getPriority())
+                throw new AssertionError("calendar middle key");
             // No device link in this fixture. Check the request, then supply the day locally.
             java.lang.reflect.Field home=PhonePlanner.class.getDeclaredField("home");
             home.setAccessible(true);

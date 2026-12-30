@@ -1,3 +1,10 @@
+# 0.33.2 · Kalender öffnet mit der Mitteltaste
+
+- In der Kalenderauswahl zeigt die Mitteltaste „Öffnen“, in der Agenda „Details“. „Monat“ liegt links, in der Kalenderauswahl zusammen mit „Abrufen“ in den Optionen. Die Taste # öffnet weiterhin den Monat.
+- Im Monatsblatt öffnet die Mitteltaste „Termine“, „Agenda“ liegt links.
+- Fotos: Der Hinweis „Nicht aktualisiert“ geht nicht mehr verloren, wenn gleichzeitig ein neues Foto auftaucht.
+- Nur die JAR ändert sich. Der Server darf auf 0.32.0 bleiben.
+
 # 0.33.1 · Kürzere Tastenbeschriftungen
 
 - Beschriftungen unten am Bildschirm sind so kurz, dass das W995 sie nicht mehr abschneidet: „Abrufen“ statt „Neu laden“, „Router“, „Speichern“, „Umkreis“, „Offene“, „Zur Karte“ und weitere.

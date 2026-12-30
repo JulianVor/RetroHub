@@ -1143,6 +1143,17 @@ public class SyncSmoke extends RetroHub {
         quiet(g);
         if(g.total!=all || g.cloud[0]>=0 || !((String)((Camera)field(g,"camera",null)).urls.elementAt(g.local[0])).endsWith("LATE.JPG")
             || !String.valueOf(field(g,"place",null)).startsWith("Nicht aktualisiert")) throw new Exception("patched "+g.total+" "+field(g,"place",null));
+        // The server fails before the new state has reached the screen: the hint must survive.
+        java.lang.reflect.Method offer=null, trouble=Gallery.class.getDeclaredMethod("trouble",new Class[]{String.class});
+        java.lang.reflect.Method[] all2=Gallery.class.getDeclaredMethods();
+        for(int i=0;i<all2.length;i++) if(all2[i].getName().equals("offer")) offer=all2[i];
+        offer.setAccessible(true); trouble.setAccessible(true);
+        synchronized(g) {
+            offer.invoke(g,new Object[]{field(g,"latest",null),field(g,"epoch",null)});
+            trouble.invoke(g,new Object[]{"Probe"});
+        }
+        for(int i=0;i<250 && field(g,"pending",null)!=null;i++) Thread.sleep(20);
+        if(!"Nicht aktualisiert: Probe".equals(field(g,"place",null))) throw new Exception("hint lost "+field(g,"place",null));
         g.commandAction(leave=(javax.microedition.lcdui.Command)field(g,"back",null),g);
         late.delete();
         new java.io.File("build/card/away").renameTo(new java.io.File("build/card/e/DCIM/101MSDCF/NEU.JPG"));

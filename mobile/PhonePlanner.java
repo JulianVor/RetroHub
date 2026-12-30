@@ -48,9 +48,9 @@ public final class PhonePlanner implements CommandListener,Runnable {
     private int boardPage;
     private String rideFilter="";
     private int focus;
-    private final Command calendarMonth=new Command("Monat",Command.SCREEN,1);
+    private final Command calendarMonth=new Command("Monat",Command.SCREEN,2);
     private final Command appointments=new Command("Termine",Command.OK,1);
-    private final Command agenda=new Command("Agenda",Command.SCREEN,1);
+    private final Command agenda=new Command("Agenda",Command.SCREEN,2);
     private String[][] rows;
     private long expiry;
 
@@ -672,7 +672,10 @@ public final class PhonePlanner implements CommandListener,Runnable {
             } else if(grid==null) {
                 if(service.equals("calendar")) {
                     list.addCommand(calendarMonth);
-                    if(mode.equals("S")) list.addCommand(reload);
+                    if(mode.equals("S")) {
+                        if(rows.length>0) list.addCommand(openList);
+                        list.addCommand(reload);
+                    }
                     else if(rows.length>0) list.addCommand(details);
                 } else {
                     if(rows.length>0) list.addCommand(mode.equals("T")?details:openList);

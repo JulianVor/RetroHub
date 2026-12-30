@@ -364,7 +364,11 @@ final class Gallery extends Canvas implements CommandListener,Runnable,Camera.Ow
     /** The stored overview stays, but says that it may be out of date. */
     private synchronized void trouble(String text) {
         if(urgent) { urgent=false; problem=text; }
-        else place="Nicht aktualisiert: "+text;
+        else {
+            place="Nicht aktualisiert: "+text;
+            // A new state that is not on the screen yet would wipe the hint.
+            if(pending!=null) pending.place=place;
+        }
         repaint();
     }
 
