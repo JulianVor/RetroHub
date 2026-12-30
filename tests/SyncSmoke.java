@@ -412,6 +412,99 @@ public class SyncSmoke extends RetroHub {
         if(MapStore.places(view.area,'W',"",view.cx,view.cy,false,2,new String[1],ui).size()!=0) throw new Exception("no such places");
     }
 
+    private static void held(int x,int y,int z) {
+        javax.microedition.sensor.SensorManager.x=x;
+        javax.microedition.sensor.SensorManager.y=y;
+        javax.microedition.sensor.SensorManager.z=z;
+    }
+
+    private static void turned(MapView view,int side) throws Exception {
+        for(int n=0;n<150;n++) {
+            if(Integer.valueOf(side).equals(field(view,"turned",null))) return;
+            Thread.sleep(20);
+        }
+        throw new Exception("turned "+field(view,"turned",null)+" instead of "+side);
+    }
+
+    private static int[] pixels(javax.microedition.lcdui.Image image) {
+        int[] p=new int[image.getWidth()*image.getHeight()];
+        image.getRGB(p,0,image.getWidth(),0,0,image.getWidth(),image.getHeight());
+        return p;
+    }
+
+    /** Landscape by sensor and by hand. */
+    private void turning(javax.microedition.lcdui.Display display,Maps ui,MapView view) throws Exception {
+        double[][] cases={{0,1,0,0,0},{.9,.2,.3,0,90},{-.9,.2,.3,0,270},{.1,.1,1,90,90},{.7,.7,0,90,90},{.7,.7,0,0,0},{.2,.9,.3,270,0}};
+        for(int i=0;i<cases.length;i++) if(Tilt.side(cases[i][0],cases[i][1],cases[i][2],(int)cases[i][3])!=(int)cases[i][4]) throw new Exception("side "+i);
+        int x=view.cx,y=view.cy;
+        int[] sides={90,270};
+        for(int i=0;i<2;i++) {
+            held(i==0?950:-950,100,200);
+            turned(view,sides[i]);
+            view.cx=x; view.cy=y;
+            // The key that points up now moves the map up.
+            view.keyPressed(view.getKeyCode(i==0?javax.microedition.lcdui.Canvas.RIGHT:javax.microedition.lcdui.Canvas.LEFT));
+            if(view.cx!=x || view.cy>=y+1 || view.cy==y && y!=view.area.y-view.area.reach()*5/4) throw new Exception("turned up "+(view.cx-x)+" "+(view.cy-y));
+            int before=view.cx;
+            view.keyPressed(i==0?javax.microedition.lcdui.Canvas.KEY_NUM8:javax.microedition.lcdui.Canvas.KEY_NUM2);
+            if(view.cx!=before+56) throw new Exception("turned right "+(view.cx-before));
+            view.cx=view.area.x; view.cy=view.area.y;
+            view.refresh();
+            Thread.sleep(700);
+            int w=view.getWidth(),h=view.getHeight();
+            javax.microedition.lcdui.Image screen=javax.microedition.lcdui.Image.createImage(w,h);
+            view.paint(screen.getGraphics());
+            javax.microedition.lcdui.Image wide=(javax.microedition.lcdui.Image)field(view,"sideways",null);
+            if(wide.getWidth()!=h || wide.getHeight()!=w) throw new Exception("wide "+wide.getWidth());
+            int[] a=pixels(screen),b=pixels(wide);
+            for(int v=0;v<w;v++) for(int u=0;u<h;u++)
+                if(a[i==0?u*w+w-1-v:(h-1-u)*w+v]!=b[v*h+u]) throw new Exception("rotation "+sides[i]+" "+u+" "+v);
+            java.awt.image.BufferedImage out=new java.awt.image.BufferedImage(h,w,1);
+            out.setRGB(0,0,h,w,b,0,h);
+            javax.imageio.ImageIO.write(out,"png",new java.io.File("build/landscape.png"));
+        }
+        // Flat on the table nothing changes. Upright it returns.
+        held(20,30,1000);
+        Thread.sleep(900);
+        turned(view,270);
+        held(0,1000,0);
+        turned(view,0);
+        // A sensor with the opposite sign is recognised while upright.
+        held(0,-1000,0);
+        Thread.sleep(900);
+        held(-950,-100,0);
+        turned(view,90);
+        held(0,1000,0);
+        turned(view,0);
+        Thread.sleep(400);
+        // By hand: landscape, portrait, automatic.
+        String[] names={"Querformat","Hochformat","Automatisch"};
+        for(int i=0;i<3;i++) {
+            ui.commandAction((javax.microedition.lcdui.Command)field(ui,"more",null),view);
+            javax.microedition.lcdui.List options=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+            int reads=javax.microedition.sensor.SensorManager.reads;
+            for(int n=0;n<options.size();n++) if(options.getString(n).startsWith("Drehung")) options.setSelectedIndex(n,true);
+            Thread.sleep(700);
+            if(javax.microedition.sensor.SensorManager.reads>reads+1) throw new Exception("sensor read behind the menu");
+            ui.commandAction(javax.microedition.lcdui.List.SELECT_COMMAND,options);
+            if(await(display,MapView.class)!=view || !("Drehung: "+names[i]).equals(view.note)) throw new Exception("choice "+view.note);
+            turned(view,i==0?90:0);
+        }
+        view.cx=x; view.cy=y;
+        // Leaving the maps releases the sensor. Without permission only the choice by hand is left.
+        if(!javax.microedition.sensor.SensorManager.open) throw new Exception("sensor closed early");
+        java.lang.reflect.Method end=Maps.class.getDeclaredMethod("still",new Class[0]);
+        end.setAccessible(true);
+        end.invoke(ui,new Object[0]);
+        for(int n=0;n<100 && javax.microedition.sensor.SensorManager.open;n++) Thread.sleep(20);
+        if(javax.microedition.sensor.SensorManager.open) throw new Exception("sensor still open");
+        javax.microedition.sensor.SensorManager.denied=true;
+        field(ui,"tilt",Tilt.start(ui));
+        for(int n=0;n<100 && !((Boolean)field(ui,"blind",null)).booleanValue();n++) Thread.sleep(20);
+        if(!((Boolean)field(ui,"blind",null)).booleanValue()) throw new Exception("denied sensor");
+        javax.microedition.sensor.SensorManager.denied=false;
+    }
+
     /** List, cancelled and continued download, tiles, search, GPS, offline start, delete. */
     private void maps(DeviceLink link) throws Exception {
         if(Math.abs(MapView.ln(10)-Math.log(10))>1e-12 || Math.abs(MapView.ln(.01)-Math.log(.01))>1e-12) throw new Exception("ln");
@@ -526,6 +619,7 @@ public class SyncSmoke extends RetroHub {
         if(pictures<4) throw new Exception("tiles "+pictures+" of "+tiles.size());
         for(int i=0;i<200;i++) view.keyPressed(view.getKeyCode(javax.microedition.lcdui.Canvas.UP));
         if(view.cy!=a.y-a.reach()*5/4) throw new Exception("edge");
+        turning(display,offline,view);
         // GPS
         System.setProperty("microedition.location.version","1.0");
         view.locate();

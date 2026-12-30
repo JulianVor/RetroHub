@@ -1,3 +1,9 @@
+# 0.31.0 · Karte im Querformat
+
+- Die Karte dreht sich mit, wenn das Handy auf die Seite gedreht wird, und nutzt dann den ganzen Bildschirm.
+- „Optionen → Drehung“ stellt Querformat oder Hochformat fest ein.
+- Nur die JAR ändert sich. Der Server darf auf 0.30.0 bleiben.
+
 # 0.30.0 · Standort über die Mobilfunkzelle
 
 - „In der Nähe“ und die Mitteltaste der Karte nutzen die Mobilfunkzelle statt GPS. Das klappt auch in Gebäuden, ist aber ungenauer.

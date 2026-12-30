@@ -46,6 +46,10 @@ final class Maps implements CommandListener,Runnable {
     private int fromX,fromY;
     private String[] holidays={""};
     private MapView view;
+    private Object tilt;
+    /** The user's choice, and what the sensor says. */
+    private static final String[] TURN={"Automatisch","Querformat","Hochformat"};
+    private int turn,tilted;
     private Form working;
     private Gauge gauge;
     private StringItem state;
@@ -106,7 +110,28 @@ final class Maps implements CommandListener,Runnable {
         else { list(0); show(list); }
     }
 
-    void shutdown() { closed=cancelled=true; leave(); }
+    void shutdown() { closed=cancelled=true; still(); leave(); }
+
+    // ---- landscape
+
+    private int angle() { return turn==0?tilted:turn==1?tilted==0?90:tilted:0; }
+
+    private void still() {
+        if(tilt!=null && tilt!=this) Tilt.stop(tilt);
+        tilt=null;
+    }
+
+    /** The sensor only matters while the map is on the screen. */
+    boolean watching() { return !closed && view!=null && display.getCurrent()==view; }
+
+    void tilted(final int side) {
+        later(new Runnable() { public void run() { tilted=side; if(view!=null) view.turn(angle()); } });
+    }
+
+    /** No sensor, or not allowed. The options still offer landscape. */
+    void untilted() { later(new Runnable() { public void run() { blind=true; } }); }
+
+    private boolean blind;
 
     private void leave() {
         if(view==null) return;
@@ -172,8 +197,10 @@ final class Maps implements CommandListener,Runnable {
         view.addCommand(locate);
         view.addCommand(more);
         view.addCommand(back);
+        view.turn(angle());
         view.begin();
         show(view);
+        if(tilt==null) try { tilt=Tilt.start(this); } catch(Throwable missing) { tilt=this; untilted(); }
         if(a==store.live && link!=null) view.say(COST);
     }
 
@@ -187,7 +214,7 @@ final class Maps implements CommandListener,Runnable {
             else if(c==favorite) new StopFavorite(display,link,board,null).open("fav map "+stopToken+" "+stopIndex);
             else rides(0);
         } else if(d==list) {
-            if(c==back) { closed=true; display.setCurrent(home); return; }
+            if(c==back) { closed=true; still(); display.setCurrent(home); return; }
             if(c==update) {
                 if(RetroHub.downloads.maps()!=null) alert("Bitte laufende Karten-Downloads abwarten.",list);
                 else task("list");
@@ -242,6 +269,7 @@ final class Maps implements CommandListener,Runnable {
                 options.append(view.rough()?"Standort ausschalten":view.tracking()?"GPS ausschalten":"GPS einschalten",null);
                 options.append("Ganze Karte zeigen",null);
                 options.append("Hilfe und Quelle",null);
+                options.append("Drehung: "+(blind && turn==0?"Hochformat (kein Sensor)":TURN[turn]),null);
                 if(link!=null && area!=store.live) options.append("Online nachladen: "+(store.online?"Ein":"Aus"),null);
                 if(area==store.live) options.append("Kartentyp: "+(area.hike?"Wandern":"Standard"),null);
                 options.append(view.hasStops()?"Haltestellen neu laden":"Haltestellen",null);
@@ -284,6 +312,13 @@ final class Maps implements CommandListener,Runnable {
                 map(area);
                 if(on) view.track(!rough);
             }
+            else if(picked.startsWith("Drehung")) {
+                turn=(turn+1)%3;
+                if(blind && turn==2) turn=0;
+                view.turn(angle());
+                show(view);
+                view.say("Drehung: "+(blind && turn==0?"Hochformat":TURN[turn]));
+            }
             else if(picked.startsWith("Online nachladen")) {
                 store.online=!store.online;
                 store.remember();
@@ -299,7 +334,7 @@ final class Maps implements CommandListener,Runnable {
                 show(input);
             } else if(i==3) {
                 Form f=new Form("Karten");
-                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: ungefährer Standort über Mobilfunk\nGenauer: GPS unter Optionen\n0: ganze Karte\n\nHaltestellen (online)\nAutomatisch nachladen bei Bewegung. Ausblenden stoppt den Abruf.\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
+                f.append("Pfeile oder 2 4 6 8: verschieben\n1 oder *: weiter weg\n3 oder #: näher heran\nMitte oder 5: ungefährer Standort über Mobilfunk\nGenauer: GPS unter Optionen\n0: ganze Karte\n\nHandy drehen: Querformat. Die Tasten unter dem Bildschirm behalten ihre Aufgabe, auch ohne Beschriftung. Fest einstellen unter Optionen, Drehung.\n\nHaltestellen (online)\nAutomatisch nachladen bei Bewegung. Ausblenden stoppt den Abruf.\n7 / 9: wechseln\nMitte: Abfahrten\nLinks / rechts: blättern\n0: neu laden\n\n"
                     +(link==null?"":"Online geladen seit dem Öffnen: "+view.received()+"\n\n")
                     +(area.hike?"Wanderwege\nRot: Fernweg\nOrange: regional\nViolett: örtlich\nSchild: Nummer oder Wegzeichen\nGestrichelt: Pfad oder Feldweg\n\n"
                         +"Zeichen\nDreieck: Gipfel mit Höhe\nHaus: Hütte oder Campingplatz\nStern: Aussicht\nTropfen: Trinkwasser\nBlaues Viereck: Parkplatz\nPfeil: Wegweiser\n\n":"")

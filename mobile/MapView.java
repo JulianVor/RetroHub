@@ -1,5 +1,6 @@
 import java.util.*;
 import javax.microedition.lcdui.*;
+import javax.microedition.lcdui.game.Sprite;
 
 /** Draws one offline map. All positions are world pixels at zoom 16. */
 final class MapView extends Canvas implements Runnable {
@@ -31,6 +32,26 @@ final class MapView extends Canvas implements Runnable {
     private String[] stops;
     private String source;
     int selected=-1;
+    /** 90 or 270 if the map is drawn sideways, because the phone lies on its side. */
+    private int turned;
+    private Image sideways;
+
+    /** A phone that turns its own screen needs no help. */
+    private int side() { return getWidth()>getHeight()?0:turned; }
+
+    /** Size of the picture as the user sees it. */
+    private int across() { return side()==0?getWidth():getHeight(); }
+
+    private int down() { return side()==0?getHeight():getWidth(); }
+
+    void turn(int to) {
+        if(to==turned || closed) return;
+        turned=to;
+        sideways=null;
+        // The softkey labels would stand upright. The keys still work.
+        setFullScreenMode(to!=0);
+        wake(true);
+    }
 
     // A window includes a margin around the display. Never persist the GPS trail.
     private final Vector windows=new Vector();
@@ -44,8 +65,8 @@ final class MapView extends Canvas implements Runnable {
 
     private final class Window extends TimerTask {
         final int x=cx,y=cy;
-        final int w=Math.min(65536,back(getWidth(),zoom));
-        final int h=Math.min(65536,back(getHeight(),zoom));
+        final int w=Math.min(65536,back(across(),zoom));
+        final int h=Math.min(65536,back(down(),zoom));
         // At low zoom the provider's 1.1 km search is smaller than the screen.
         final int radius=Math.max(1,450000000/micro());
         int[] xs,ys;
@@ -56,8 +77,8 @@ final class MapView extends Canvas implements Runnable {
         boolean covers() {
             int dx=Math.abs(cx-x),dy=Math.abs(cy-y);
             return dx<=radius && dy<=radius &&
-                dx+Math.min(radius,back(getWidth()/2,zoom))<=w &&
-                dy+Math.min(radius,back(getHeight()/2,zoom))<=h;
+                dx+Math.min(radius,back(across()/2,zoom))<=w &&
+                dy+Math.min(radius,back(down()/2,zoom))<=h;
         }
 
         public void run() {
@@ -179,7 +200,7 @@ final class MapView extends Canvas implements Runnable {
     }
 
     private boolean visibleStop(int i) {
-        return Math.abs(at(sx[i]-cx,zoom))<getWidth()/2 && Math.abs(at(sy[i]-cy,zoom))<getHeight()/2;
+        return Math.abs(at(sx[i]-cx,zoom))<across()/2 && Math.abs(at(sy[i]-cy,zoom))<down()/2;
     }
 
     private void nearestStop() {
@@ -322,7 +343,7 @@ final class MapView extends Canvas implements Runnable {
         while(zoom>10 && 2*area.reach()>>16-zoom>width) zoom--;
     }
 
-    void whole() { follow=false; whole(getWidth()); wake(); }
+    void whole() { follow=false; whole(Math.min(across(),down())); wake(); }
 
     void show(String name,int x,int y) {
         follow=false;
@@ -366,6 +387,11 @@ final class MapView extends Canvas implements Runnable {
             dy=a==UP?-1:a==DOWN?1:0;
         }
         if(dx==0 && dy==0) return;
+        if(side()!=0) {
+            int right=dx;
+            dx=side()==90?dy:-dy;
+            dy=side()==90?-right:right;
+        }
         follow=false;
         cx+=back(dx*56,zoom);
         cy+=back(dy*56,zoom);
@@ -634,7 +660,22 @@ final class MapView extends Canvas implements Runnable {
 
     // ---- drawing
 
-    protected void paint(Graphics g) { draw(g,getWidth(),getHeight()); }
+    protected void paint(Graphics g) {
+        int side=side();
+        if(side!=0) try {
+            int w=getHeight(),h=getWidth();
+            if(sideways==null || sideways.getWidth()!=w || sideways.getHeight()!=h) sideways=Image.createImage(w,h);
+            draw(sideways.getGraphics(),w,h);
+            g.drawRegion(sideways,0,0,w,h,side==90?Sprite.TRANS_ROT90:Sprite.TRANS_ROT270,0,0,Graphics.TOP|Graphics.LEFT);
+            return;
+        } catch(OutOfMemoryError full) {
+            turned=0;
+            sideways=null;
+            setFullScreenMode(false);
+            say("Zu wenig Speicher für das Querformat");
+        }
+        draw(g,getWidth(),getHeight());
+    }
 
     void draw(Graphics g,int w,int h) {
         if(w!=wide || h!=high) synchronized(this) { wide=w; high=h; notifyAll(); }

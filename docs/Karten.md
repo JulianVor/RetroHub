@@ -1,6 +1,6 @@
 # Offline-Karten auf dem W995
 
-Server und JAR gemeinsam auf 0.30.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
+Server und JAR gemeinsam auf 0.31.0 aktualisieren. Kopplung, Caddy und Google-Freigaben bleiben unverändert. Es wird kein Schlüssel und kein Konto benötigt. Der Container darf jetzt 512 MB statt 256 MB Arbeitsspeicher nutzen, weil er die Karten selbst zeichnet.
 
 ## Einrichten
 
@@ -14,6 +14,7 @@ Ein abgebrochener Download geht beim nächsten Laden dort weiter, wo er aufgehö
 ## Bedienung
 
 - **Pfeile** oder **2 4 6 8** verschieben, **1** oder **\*** weiter weg, **3** oder **#** näher heran, **0** ganze Karte.
+- **Querformat ab 0.31.0:** Handy auf die Seite drehen, links oder rechts herum. Die Karte dreht nach etwa einer halben Sekunde mit und füllt den ganzen Bildschirm. Pfeile und Zifferntasten zum Verschieben folgen der Drehung, die Tasten unter dem Bildschirm behalten ihre Aufgabe, nur ihre Beschriftung fehlt. Listen und Menüs bleiben im Hochformat. Flach auf dem Tisch bleibt die letzte Ansicht. **Optionen → Drehung** wechselt zwischen Automatisch, Querformat und Hochformat und gilt, bis die Karten geschlossen werden. Fragt das Handy nach dem Zugriff auf den Sensor, bitte erlauben.
 - **Mitteltaste** oder **5**: ungefähren Standort über die Mobilfunkzelle zeigen und ihm folgen. Der blaue Kreis zeigt die Ungenauigkeit. Das braucht Kopplung und Netz, gefragt wird nur bei einer neuen Zelle. Wer die Karte verschiebt, schaut frei, ein weiterer Druck springt zurück.
 - **Optionen → GPS einschalten** gibt es weiterhin für den genauen Standort, etwa beim Wandern. Ohne Kopplung startet die Mitteltaste GPS. Ist der ungefähre Standort an, ihn dort zuerst ausschalten. Beides endet beim Verlassen der Karte.
 - **Optionen → Straße oder Ort suchen** findet Straßen, Orte, Bahnhöfe und wichtige Ziele der Karte ohne Netz. Die Zahl dahinter ist die Luftlinie ab Standort oder Kartenmitte. Hausnummern findet die Suche nicht.
