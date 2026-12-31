@@ -314,6 +314,9 @@ public class SyncSmoke extends RetroHub {
         panel.keyPressed(left);
         if(player.state!=TestPlayer.PREFETCHED || player.time!=813900000L || t.seconds!=813)
             throw new Exception("skip while paused");
+        extras(display,ui,panel,player);
+        player.time=803900000L;
+        panel.keyPressed(right);
         ui.shutdown();
         PodcastFiles restored=new PodcastFiles(host);
         restored.load();
@@ -343,6 +346,97 @@ public class SyncSmoke extends RetroHub {
         saved.url=""; restored.save(saved);
     }
 
+
+    /** Media keys, their light and the headset. */
+    private void extras(javax.microedition.lcdui.Display display,Podcasts ui,PodcastPanel panel,TestPlayer player) throws Exception {
+        PlayerExtras extra=(PlayerExtras)field(ui,"extras",null);
+        java.lang.reflect.Method controls=Podcasts.class.getDeclaredMethod("controls",new Class[]{boolean.class});
+        controls.setAccessible(true);
+        javax.microedition.lcdui.Command select=javax.microedition.lcdui.List.SELECT_COMMAND, back=(javax.microedition.lcdui.Command)field(extra,"back",null);
+        panel.setCommandListener(ui);
+        display.setCurrent(panel);
+        controls.invoke(ui,new Object[]{Boolean.FALSE});
+        // Play and pause are known, the light follows.
+        panel.keyPressed(-23);
+        if(player.state!=TestPlayer.STARTED || !panel.active || !com.nokia.mid.ui.DeviceControl.last.equals("1 100")) throw new Exception("play key");
+        panel.keyPressed(-23);
+        if(player.state!=TestPlayer.PREFETCHED || panel.active || !com.nokia.mid.ui.DeviceControl.last.equals("1 0")) throw new Exception("pause key");
+        // Volume and Walkman ask nothing. Others are learned once.
+        panel.keyPressed(-36); panel.keyPressed(-22);
+        Thread.sleep(80);
+        if(display.getCurrent()!=panel) throw new Exception("reserved keys");
+        for(int i=0;i<2;i++) {
+            panel.keyPressed(-101-i);
+            javax.microedition.lcdui.List ask=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+            ask.setSelectedIndex(i,true);
+            extra.commandAction(select,ask);
+            reached(display,panel);
+        }
+        player.time=100000000L;
+        panel.keyPressed(-102);
+        if(player.time!=110000000L) throw new Exception("forward key");
+        panel.keyPressed(-101); panel.keyPressed(-101);
+        if(player.time!=90000000L) throw new Exception("back key");
+        // The headset: chosen from the paired devices, asked only while it plays.
+        Headset.every=40;
+        ui.commandAction((javax.microedition.lcdui.Command)field(ui,"settings",null),panel);
+        javax.microedition.lcdui.List options=(javax.microedition.lcdui.List)await(display,javax.microedition.lcdui.List.class);
+        javax.bluetooth.LocalDevice.on=false;
+        extra.commandAction(select,options);
+        await(display,javax.microedition.lcdui.Alert.class);
+        display.setCurrent(options);
+        reached(display,options);
+        javax.bluetooth.LocalDevice.on=true;
+        extra.commandAction(select,options);
+        for(int n=0;n<100 && display.getCurrent()==options;n++) Thread.sleep(20);
+        javax.microedition.lcdui.List devices=(javax.microedition.lcdui.List)display.getCurrent();
+        if(devices.size()!=3 || !devices.getString(2).equals("Kopfhörer")) throw new Exception("paired");
+        devices.setSelectedIndex(2,true);
+        extra.commandAction(select,devices);
+        for(int n=0;n<100 && display.getCurrent()==devices;n++) Thread.sleep(20);
+        options=(javax.microedition.lcdui.List)display.getCurrent();
+        if(!options.getString(0).equals("Headset: Kopfhörer")) throw new Exception("headset name");
+        extra.commandAction(back,options);
+        reached(display,panel);
+        panel.keyPressed(-23);
+        Thread.sleep(300);
+        if(player.state!=TestPlayer.STARTED || javax.bluetooth.RemoteDevice.asked<3) throw new Exception("headset present "+javax.bluetooth.RemoteDevice.asked);
+        javax.bluetooth.RemoteDevice.reachable=false;
+        for(int n=0;n<100 && player.state==TestPlayer.STARTED;n++) Thread.sleep(20);
+        if(player.state!=TestPlayer.PREFETCHED || panel.active) throw new Exception("headset gone");
+        // Without the headset the loudspeaker is what the user wants, and nobody keeps calling.
+        int asked=javax.bluetooth.RemoteDevice.asked;
+        panel.keyPressed(-23);
+        Thread.sleep(300);
+        if(player.state!=TestPlayer.STARTED || javax.bluetooth.RemoteDevice.asked!=asked+1) throw new Exception("without headset");
+        // Everything is stored.
+        PlayerExtras again=new PlayerExtras(ui,display);
+        if(!"00AA".equals(field(again,"address",null)) || ((int[])field(again,"keys",null)).length!=4) throw new Exception("not stored");
+        // Device test.
+        extra.options(panel);
+        for(int n=0;n<100 && !(display.getCurrent() instanceof javax.microedition.lcdui.List);n++) Thread.sleep(20);
+        options=(javax.microedition.lcdui.List)display.getCurrent();
+        options.setSelectedIndex(2,true);
+        extra.commandAction(select,options);
+        reached(display,(javax.microedition.lcdui.Displayable)field(extra,"test",null));
+        javax.microedition.lcdui.Canvas test=(javax.microedition.lcdui.Canvas)display.getCurrent();
+        java.lang.reflect.Method press=test.getClass().getDeclaredMethod("keyPressed",new Class[]{int.class});
+        press.setAccessible(true);
+        press.invoke(test,new Object[]{Integer.valueOf('1')});
+        press.invoke(test,new Object[]{Integer.valueOf('7')});
+        press.invoke(test,new Object[]{Integer.valueOf(-105)});
+        ui.playerUpdate(player,"accessory","x");
+        Thread.sleep(200);
+        String log=field(extra,"lines",null).toString();
+        if(log.indexOf("Ereignis accessory x")<0 || log.indexOf("Taste -105")<0 || log.indexOf("Licht 1: an?")<0 || log.indexOf("Licht 7: gibt es nicht")<0
+            || log.indexOf("Sensoren: acceleration")<0 || log.indexOf("Headset weg")<0) throw new Exception("log "+log);
+        extra.commandAction(back,test);
+        for(int n=0;n<100 && display.getCurrent()==test;n++) Thread.sleep(20);
+        extra.commandAction(back,display.getCurrent());
+        reached(display,panel);
+        ui.pause();
+        Headset.every=3000;
+    }
 
     private static javax.microedition.lcdui.List maplist(javax.microedition.lcdui.Display display,String start) throws Exception {
         for(int n=0;n<1500;n++) {

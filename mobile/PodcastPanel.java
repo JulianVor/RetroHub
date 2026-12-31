@@ -120,6 +120,7 @@ final class PodcastPanel extends PodcastCanvas {
     }
 
     protected void keyPressed(int key) {
+        if((mode==PLAYER || mode==DETAIL) && owner.key(this,mode==PLAYER,key)) return;
         int a=getGameAction(key);
         if(mode==PLAYER && (a==LEFT || a==RIGHT)) {
             owner.skip(this,a==LEFT?-10:10);

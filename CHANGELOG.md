@@ -1,3 +1,10 @@
+# 0.34.0 · Podcasts mit Medientasten
+
+- Die Taste Wiedergabe / Pause an der Seite steuert den Podcast. Vor und Zurück springen 10 Sekunden, nachdem sie einmal angelernt sind.
+- Ein ausgewähltes Bluetooth-Headset wird während der Wiedergabe überwacht. Antwortet es nicht mehr, pausiert die Folge.
+- „Optionen → Gerätetest“ zeigt, was das W995 über Tasten, Lichter und Zubehör verrät.
+- Nur die JAR ändert sich. Der Server darf auf 0.32.0 bleiben.
+
 # 0.33.2 · Kalender öffnet mit der Mitteltaste
 
 - In der Kalenderauswahl zeigt die Mitteltaste „Öffnen“, in der Agenda „Details“. „Monat“ liegt links, in der Kalenderauswahl zusammen mit „Abrufen“ in den Optionen. Die Taste # öffnet weiterhin den Monat.

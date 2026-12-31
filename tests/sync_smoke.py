@@ -16,8 +16,8 @@ from lan_test import create
 
 cp=os.pathsep.join(["build/microemulator-2.0.4.jar","dist/RetroHub.jar","build","build/gps"])
 os.makedirs("build/gps",exist_ok=True)
-stubs=[*Path("mobile/jsr179").rglob("*.java"),*Path("mobile/jsr75").rglob("*.java"),*Path("mobile/jsr256").rglob("*.java")]
-fakes=[*Path("tests/location").rglob("*.java"),*Path("tests/pim").rglob("*.java"),*Path("tests/files").rglob("*.java"),*Path("tests/sensor").rglob("*.java")]
+stubs=[*Path("mobile/jsr179").rglob("*.java"),*Path("mobile/jsr75").rglob("*.java"),*Path("mobile/jsr256").rglob("*.java"),*Path("mobile/jsr82").rglob("*.java"),*Path("mobile/nokia").rglob("*.java")]
+fakes=[*Path("tests/location").rglob("*.java"),*Path("tests/pim").rglob("*.java"),*Path("tests/files").rglob("*.java"),*Path("tests/sensor").rglob("*.java"),*Path("tests/bluetooth").rglob("*.java"),*Path("tests/nokia").rglob("*.java")]
 subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",cp,"-d","build/gps",*map(str,fakes),
                 *(str(p) for p in stubs if p.name not in [f.name for f in fakes])],check=True)
 subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",cp,"-d","build","tests/SyncSmoke.java"],check=True)

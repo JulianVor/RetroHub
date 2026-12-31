@@ -42,7 +42,21 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         PodcastFiles active=RetroHub.downloads.library(host);
         shared=active!=null;
         files=shared?active:new PodcastFiles(host);
+        extras=new PlayerExtras(this,display);
     }
+
+    private final PlayerExtras extras;
+    private final Command settings=new Command("Optionen",Command.SCREEN,2);
+
+    /** Media keys of the phone. */
+    boolean key(PodcastPanel screen,boolean playerShown,int code) { return extras.key(screen,playerShown,code); }
+
+    void toggle(PodcastPanel screen) {
+        if(busy || closed || screen.primary==null || screen.primary==download) return;
+        commandAction(screen.primary,screen);
+    }
+
+    Player player() { return player; }
 
     static Image icon() {
         Image im=Image.createImage(24,24);
@@ -84,6 +98,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         };
         root=new PodcastPanel(this,PodcastPanel.LIBRARY,null,options,partial>0?0:count>0?1:2);
         root.action(open);
+        root.addCommand(settings);
         shows=null; episodes=null; detail=null;
         rows.removeAllElements();
         show(root);
@@ -238,6 +253,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
             else { stop(); card(); }
             return;
         }
+        if(c==settings) { extras.options(d); return; }
         if(c==details && d==episodes) { openTrack(); return; }
         if(c==open) {
             if(d==root) {
@@ -357,6 +373,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
 
     private void controls(boolean active) {
         playing.active=active;
+        extras.playing(active);
         playing.action(active?pause:resume);
         playing.update((int)(player.getMediaTime()/1000000L),(int)(player.getDuration()/1000000L));
     }
@@ -368,6 +385,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
         p.start();
         files.markRecent(track);
         controls(true);
+        playing.addCommand(settings);
         show(playing);
         new Thread(new Runnable() {
             public void run() {
@@ -428,6 +446,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     private void stop() {
         Player p=player;
         player=null;
+        extras.playing(false);
         if(p!=null) {
             if(p.getState()==Player.STARTED) checkpoint(p);
             p.close();
@@ -436,6 +455,7 @@ final class Podcasts implements CommandListener, PlayerListener, Runnable {
     }
 
     public void playerUpdate(final Player p,final String event,Object data) {
+        extras.log("Ereignis "+event+(data==null?"":" "+data));
         if(PlayerListener.DEVICE_UNAVAILABLE.equals(event) || PlayerListener.STOPPED.equals(event)) {
             display.callSerially(new Runnable() {
                 public void run() {
