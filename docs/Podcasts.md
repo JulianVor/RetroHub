@@ -33,7 +33,8 @@ Mit **Bis hierhin gehört** markierst du die gewählte Folge und alle darunter s
 ## Medientasten und Headset ab 0.34.0
 
 - **Wiedergabe / Pause** an der Seite des W995 hält die Folge an und setzt sie fort, auch in den Folgendetails.
-- **Vor** und **Zurück** springen 10 Sekunden. Beim ersten Druck während der Wiedergabe fragt die App einmal, was die Taste tun soll, und merkt es sich. **Optionen → Medientasten neu anlernen** setzt das zurück.
+- **Vor** und **Zurück** an der Seite meldet das W995 nicht an Java-Apps. Für 10 Sekunden zurück oder vor dient die Navigationstaste links und rechts. Meldet das Handy eine andere unbekannte Taste, fragt die App einmal, was sie tun soll. **Optionen → Medientasten neu anlernen** setzt das zurück.
+- **Kopfhörer abziehen** pausiert ab 0.34.1. Dafür dient der Sensor `handsfree_presence` des W995. Seine Werte sind nicht dokumentiert, 0 gilt als „nicht angeschlossen“.
 - **Optionen → Headset** zeigt die gekoppelten Bluetooth-Geräte. Ist dort das eigene Headset gewählt, fragt die App es während der Wiedergabe alle drei Sekunden an und pausiert, sobald es nicht mehr antwortet. Das kann einige Sekunden dauern. War es schon beim Start aus, läuft die Folge normal über den Lautsprecher.
 - Die Tasten wirken nur, solange RetroHub im Vordergrund ist.
-- Ob das W995 die Beleuchtung der Medientasten für Java freigibt und ob es das Abziehen eines Kabels meldet, ist nicht dokumentiert. **Optionen → Gerätetest** zeigt Tastencodes, Player-Ereignisse und Sensoren und probiert mit **1** bis **9** die Lichter durch. **#** merkt sich das zuletzt gewählte Licht für die Wiedergabe, **\*** schaltet alle aus.
+- Ob das W995 die Beleuchtung der Medientasten für Java freigibt, ist nicht dokumentiert. **Optionen → Gerätetest** zeigt Tastencodes, Player-Ereignisse und Sensoren und probiert mit **1** bis **9** die Lichter durch. **#** merkt sich das zuletzt gewählte Licht für die Wiedergabe, **\*** schaltet alle aus.

@@ -47,13 +47,13 @@ with zipfile.ZipFile(zx) as src:
             src.extract(name,sources.name)
 library,license_text=bc.prepare(sources.name)
 run("build/ecj-4.6.1.jar","-1.3","-target","1.1","-encoding","UTF-8","-bootclasspath",
-    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/HomeScreen.java","mobile/Podcasts.java","mobile/PodcastPanel.java","mobile/PlayerExtras.java","mobile/Headset.java","mobile/Lights.java","mobile/Probe.java","mobile/PodcastView.java","mobile/PodcastFiles.java","mobile/Downloads.java","mobile/Maps.java","mobile/MapStore.java","mobile/MapView.java","mobile/MapTrack.java","mobile/Tilt.java","mobile/PlaceList.java","mobile/ShopIcon.java","mobile/Hours.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/Agenda.java","mobile/MonthView.java","mobile/Departures.java","mobile/DirectionPicker.java","mobile/HomeRoute.java","mobile/StopFavorite.java","mobile/Position.java","mobile/Cell.java","mobile/AddressBook.java","mobile/Chat.java","mobile/PhotoSync.java","mobile/Gallery.java","mobile/Jpeg.java","mobile/Camera.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Snapshot.java","mobile/Qr.java",*library)
+    os.pathsep.join(apis),"-sourcepath",sources.name,"-d",classes.name,"mobile/RetroHub.java","mobile/HomeScreen.java","mobile/Podcasts.java","mobile/PodcastPanel.java","mobile/PlayerExtras.java","mobile/Headset.java","mobile/Presence.java","mobile/Lights.java","mobile/Probe.java","mobile/PodcastView.java","mobile/PodcastFiles.java","mobile/Downloads.java","mobile/Maps.java","mobile/MapStore.java","mobile/MapView.java","mobile/MapTrack.java","mobile/Tilt.java","mobile/PlaceList.java","mobile/ShopIcon.java","mobile/Hours.java","mobile/WeatherCanvas.java","mobile/PhonePlanner.java","mobile/Agenda.java","mobile/MonthView.java","mobile/Departures.java","mobile/DirectionPicker.java","mobile/HomeRoute.java","mobile/StopFavorite.java","mobile/Position.java","mobile/Cell.java","mobile/AddressBook.java","mobile/Chat.java","mobile/PhotoSync.java","mobile/Gallery.java","mobile/Jpeg.java","mobile/Camera.java","mobile/DeviceLink.java","mobile/Scan.java","mobile/Snapshot.java","mobile/Qr.java",*library)
 run("build/proguard-base-6.2.2.jar","-injars",classes.name,"-outjars","build/pre.jar",
     "-libraryjars",os.pathsep.join(apis),"-microedition","-dontshrink","-dontoptimize",
     "-dontobfuscate","-keep","class RetroHub { *; }")
 
 attrs = """MIDlet-Name: RetroHub
-MIDlet-Version: 0.34.0
+MIDlet-Version: 0.34.1
 MIDlet-Vendor: RetroHub
 MIDlet-1: RetroHub,,RetroHub
 MicroEdition-Configuration: CLDC-1.1

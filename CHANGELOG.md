@@ -1,3 +1,10 @@
+# 0.34.1 · Pause beim Ausstöpseln
+
+- Der Podcast pausiert, wenn der Kopfhörersensor des W995 „nicht mehr angeschlossen“ meldet.
+- Der Gerätetest zeigt den Wert dieses Sensors und nennt die Sensorliste nur noch einmal.
+- Vor und Zurück an der Seite meldet das W995 nicht an Java-Apps. Die Anleitung nennt dafür die Navigationstaste.
+- Nur die JAR ändert sich. Der Server darf auf 0.32.0 bleiben.
+
 # 0.34.0 · Podcasts mit Medientasten
 
 - Die Taste Wiedergabe / Pause an der Seite steuert den Podcast. Vor und Zurück springen 10 Sekunden, nachdem sie einmal angelernt sind.

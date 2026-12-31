@@ -4,4 +4,5 @@ public interface Data {
     ChannelInfo getChannelInfo();
     int[] getIntValues();
     double[] getDoubleValues();
+    Object[] getObjectValues();
 }

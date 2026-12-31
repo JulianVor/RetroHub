@@ -409,6 +409,19 @@ public class SyncSmoke extends RetroHub {
         panel.keyPressed(-23);
         Thread.sleep(300);
         if(player.state!=TestPlayer.STARTED || javax.bluetooth.RemoteDevice.asked!=asked+1) throw new Exception("without headset");
+        // Headphones: plugging in changes nothing, unplugging pauses, starting without them is fine.
+        ui.pause();
+        Presence.every=20;
+        for(int n=0;n<100 && javax.microedition.sensor.SensorManager.plugOpen;n++) Thread.sleep(20);
+        panel.keyPressed(-23);
+        Thread.sleep(150);
+        if(player.state!=TestPlayer.STARTED || !javax.microedition.sensor.SensorManager.plugOpen) throw new Exception("no headphones");
+        javax.microedition.sensor.SensorManager.plugged=1;
+        Thread.sleep(150);
+        if(player.state!=TestPlayer.STARTED) throw new Exception("plugged in");
+        javax.microedition.sensor.SensorManager.plugged=0;
+        for(int n=0;n<100 && (player.state==TestPlayer.STARTED || javax.microedition.sensor.SensorManager.plugOpen);n++) Thread.sleep(20);
+        if(player.state!=TestPlayer.PREFETCHED || panel.active || javax.microedition.sensor.SensorManager.plugOpen) throw new Exception("unplugged");
         // Everything is stored.
         PlayerExtras again=new PlayerExtras(ui,display);
         if(!"00AA".equals(field(again,"address",null)) || ((int[])field(again,"keys",null)).length!=4) throw new Exception("not stored");
@@ -429,13 +442,14 @@ public class SyncSmoke extends RetroHub {
         Thread.sleep(200);
         String log=field(extra,"lines",null).toString();
         if(log.indexOf("Ereignis accessory x")<0 || log.indexOf("Taste -105")<0 || log.indexOf("Licht 1: an?")<0 || log.indexOf("Licht 7: gibt es nicht")<0
-            || log.indexOf("Sensoren: acceleration")<0 || log.indexOf("Headset weg")<0) throw new Exception("log "+log);
+            || log.indexOf("Sensoren: acceleration")<0 || log.indexOf("Headset weg")<0 || log.indexOf("Kopfhörer: 1")<0) throw new Exception("log "+log);
         extra.commandAction(back,test);
         for(int n=0;n<100 && display.getCurrent()==test;n++) Thread.sleep(20);
         extra.commandAction(back,display.getCurrent());
         reached(display,panel);
         ui.pause();
         Headset.every=3000;
+        Presence.every=500;
     }
 
     private static javax.microedition.lcdui.List maplist(javax.microedition.lcdui.Display display,String start) throws Exception {

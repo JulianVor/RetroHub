@@ -19,7 +19,8 @@ final class PlayerExtras implements CommandListener {
     private int[] keys=new int[0];
     private int light=1;
     private boolean active;
-    private Object watch;
+    private Object watch,plug;
+    private boolean listed;
     private List options,ask,devices;
     private Vector paired;
     private Displayable from;
@@ -104,6 +105,21 @@ final class PlayerExtras implements CommandListener {
         log(now?"Wiedergabe":"Pause");
         try { Lights.set(light,now?100:0); } catch(Throwable missing) {}
         watch(now);
+        plug();
+    }
+
+    /** Headphones with a cable. The device test shows them without playback too. */
+    private void plug() {
+        boolean on=active || test!=null;
+        if(on==(plug!=null)) return;
+        try {
+            if(on) plug=Presence.watch(this);
+            else { Object old=plug; plug=null; Presence.stop(old); }
+        } catch(Throwable missing) { plug=null; }
+    }
+
+    void unplugged(final Object who) {
+        display.callSerially(new Runnable() { public void run() { if(active && plug==who) owner.pause(); } });
     }
 
     private void watch(boolean on) {
@@ -142,7 +158,7 @@ final class PlayerExtras implements CommandListener {
 
     public void commandAction(Command c,Displayable d) {
         if(c==back) {
-            if(d==test || d==devices) { test=null; options(from); }
+            if(d==test || d==devices) { test=null; plug(); options(from); }
             else display.setCurrent(from);
             return;
         }
@@ -162,8 +178,8 @@ final class PlayerExtras implements CommandListener {
             else if(i==1) {
                 keys=new int[0];
                 save();
-                alert("Bei laufender Wiedergabe die Tasten an der Seite drücken. Die App fragt dann, was sie tun sollen. Wiedergabe / Pause ist schon bekannt.",from);
-            } else { test=new Test(); open(test); }
+                alert("Bei laufender Wiedergabe eine Taste drücken. Meldet das Handy sie an die App, fragt die App, was sie tun soll. Vor und Zurück an der Seite des W995 meldet es nicht.",from);
+            } else { test=new Test(); plug(); open(test); }
         }
     }
 
@@ -201,7 +217,10 @@ final class PlayerExtras implements CommandListener {
     /** Shows what the phone reveals about keys, lights and accessories. */
     private final class Test extends Canvas implements Runnable {
         private final Font font=Font.getFont(0,Font.STYLE_PLAIN,Font.SIZE_SMALL);
-        private int chosen;
+        private int chosen,pressed;
+
+        /** Some keys only show up when released. */
+        protected void keyReleased(int key) { if(key!=pressed) log("Losgelassen "+key); pressed=0; }
 
         protected void showNotify() { new Thread(this).start(); }
 
@@ -217,7 +236,7 @@ final class PlayerExtras implements CommandListener {
                 } catch(Throwable closing) {}
                 String all=sensors+"|"+now;
                 if(!all.equals(before)) {
-                    if(!before.startsWith(sensors+"|")) log("Sensoren: "+sensors);
+                    if(!listed) { listed=true; log("Sensoren: "+sensors); }
                     if(now.length()>0) log(now);
                     before=all;
                 }
@@ -226,6 +245,7 @@ final class PlayerExtras implements CommandListener {
         }
 
         protected void keyPressed(int key) {
+            pressed=key;
             if(key>=KEY_NUM0 && key<=KEY_NUM9) {
                 String problem;
                 chosen=key-KEY_NUM0;
